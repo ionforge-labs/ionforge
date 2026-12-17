@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from ._common import _GREY, PreparedMesh
+from ._common import _GREY, _OUTLINE, PreparedMesh
 
 
 def render(
@@ -123,10 +123,13 @@ def _add_segment_traces(
     opacity: float,
     three_d: bool,
 ) -> None:
-    """Add one line trace per group for the R-Z segments."""
-    by_group: dict[int, list[tuple[int, int]]] = {}
+    """Add one line trace per group for the R-Z segments.
+
+    In 2-D each group gets its own legend entry, drawn over a dark outline.
+    """
+    by_group: dict[int | None, list[tuple[int, int]]] = {}
     for sd in prepared.segments:
-        gi = _find_group_index(sd.color, prepared.groups)
+        gi = _find_group_index(sd.color, prepared.groups) if three_d else sd.group_index
         by_group.setdefault(gi, []).append(sd.vertex_indices)
 
     for gi, pairs in by_group.items():
@@ -142,18 +145,41 @@ def _add_segment_traces(
             xs.append(None)
             ys.append(None)
             zs.append(None)
-        group = prepared.groups[gi] if prepared.groups else None
+        group = prepared.groups[gi] if gi is not None and prepared.groups else None
+        color = group.color if group else _GREY
         common = {
             "mode": "lines",
-            "line": {"color": group.color if group else _GREY},
             "opacity": opacity,
             "name": group.name if group else "segments",
             "showlegend": True,
         }
         if three_d:
-            fig.add_trace(go.Scatter3d(x=xs, y=ys, z=zs, **common))
-        else:
-            fig.add_trace(go.Scatter(x=zs, y=xs, **common))
+            fig.add_trace(
+                go.Scatter3d(x=xs, y=ys, z=zs, line={"color": color}, **common)
+            )
+            continue
+        legendgroup = f"rz-{gi}"
+        fig.add_trace(
+            go.Scatter(
+                x=zs,
+                y=xs,
+                mode="lines",
+                line={"color": _OUTLINE, "width": 4},
+                opacity=opacity,
+                legendgroup=legendgroup,
+                showlegend=False,
+                hoverinfo="skip",
+            )
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=zs,
+                y=xs,
+                line={"color": color, "width": 2},
+                legendgroup=legendgroup,
+                **common,
+            )
+        )
 
 
 def _find_group_index(color: str, groups: list[Any]) -> int:

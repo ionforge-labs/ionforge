@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from ._common import PreparedMesh
+from ._common import _OUTLINE, PreparedMesh
 
 
 def render(
@@ -18,8 +18,9 @@ def render(
 ) -> Any:
     """Render *prepared* mesh using PyVista.
 
-    R-Z segments are drawn as lines in the y = 0 plane; a geometry made only
-    of R-Z segments is shown looking along y, at the (r, z) plane.
+    R-Z segments are drawn as lines in the y = 0 plane. A geometry made only
+    of R-Z segments is shown flat on the (r, z) plane, z across and r up, with
+    each line over a dark outline.
     """
     try:
         import pyvista as pv  # ty: ignore[unresolved-import]
@@ -39,11 +40,13 @@ def render(
     if prepared.faces:
         _add_faces(pv, plotter, prepared, opacity=opacity)
     if prepared.segments:
-        _add_segments(pv, plotter, prepared, opacity=opacity)
+        _add_segments(
+            pv, plotter, prepared, opacity=opacity, outline=prepared.is_rz_only
+        )
 
     plotter.add_axes()
     if prepared.is_rz_only:
-        plotter.view_xz()
+        plotter.view_vector((0.0, 1.0, 0.0), viewup=(1.0, 0.0, 0.0))
 
     if show:
         plotter.show()
@@ -57,9 +60,9 @@ def _rgb(color: str) -> list[int]:
 
 
 def _add_segments(
-    pv: Any, plotter: Any, prepared: PreparedMesh, *, opacity: float
+    pv: Any, plotter: Any, prepared: PreparedMesh, *, opacity: float, outline: bool
 ) -> None:
-    """Add R-Z segments as a line mesh coloured per segment."""
+    """Add R-Z segments as a line mesh coloured per segment, optionally outlined."""
     n = len(prepared.segments)
     lines = np.empty(n * 3, dtype=np.int64)
     colors = np.empty((n, 3), dtype=np.uint8)
@@ -70,6 +73,8 @@ def _add_segments(
         colors[si] = _rgb(sd.color)
 
     mesh = pv.PolyData(prepared.positions, lines=lines)
+    if outline:
+        plotter.add_mesh(mesh.copy(), color=_OUTLINE, opacity=opacity, line_width=4)
     mesh.cell_data["colors"] = colors
     plotter.add_mesh(
         mesh,

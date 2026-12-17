@@ -27,6 +27,7 @@ class SegmentData:
 
     vertex_indices: tuple[int, int]
     color: str  # resolved hex colour
+    group_index: int | None = None
 
 
 @dataclass
@@ -59,6 +60,7 @@ class PreparedMesh:
 # ------------------------------------------------------------------
 
 _GREY = "#808080"
+_OUTLINE = "#000000"  # stroke under 2-D R-Z lines so light colours stay visible
 
 
 def voltage_to_color(
@@ -154,7 +156,9 @@ def prepare_mesh(
         color = group_colors[gi] if gi is not None else _GREY
         if len(face.vertex_ids) == 2:
             i0, i1 = (vid_to_idx[vid] for vid in face.vertex_ids)
-            segment_data.append(SegmentData(vertex_indices=(i0, i1), color=color))
+            segment_data.append(
+                SegmentData(vertex_indices=(i0, i1), color=color, group_index=gi)
+            )
             continue
         i0, i1, i2 = (vid_to_idx[vid] for vid in face.vertex_ids[:3])
         face_data.append(FaceData(vertex_indices=(i0, i1, i2), color=color))

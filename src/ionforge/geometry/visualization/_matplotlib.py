@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from ._common import PreparedMesh
+from ._common import _OUTLINE, PreparedMesh
 
 
 def render(
@@ -112,7 +112,7 @@ def _render_rz(
     title: str | None,
     opacity: float,
 ) -> Any:
-    """Draw R-Z segments in the (z, r) plane, with z along the horizontal axis."""
+    """Draw R-Z segments over a dark outline in the (z, r) plane, z horizontal."""
     import matplotlib.colors as mcolors
     import matplotlib.patches as mpatches
     import matplotlib.pyplot as plt
@@ -127,6 +127,8 @@ def _render_rz(
         for sd in prepared.segments
     ]
     colors = [mcolors.to_rgba(sd.color, alpha=opacity) for sd in prepared.segments]
+    outline = mcolors.to_rgba(_OUTLINE, alpha=opacity)
+    ax.add_collection(LineCollection(segments, colors=outline, linewidths=3.5))
     ax.add_collection(LineCollection(segments, colors=colors, linewidths=1.5))
     ax.autoscale()
     ax.set_aspect("equal")
@@ -134,7 +136,8 @@ def _render_rz(
     ax.set_ylabel("r (m)")
 
     legend_handles = [
-        mpatches.Patch(color=g.color, label=g.name) for g in prepared.groups
+        mpatches.Patch(facecolor=g.color, edgecolor=_OUTLINE, label=g.name)
+        for g in prepared.groups
     ]
     if legend_handles:
         ax.legend(handles=legend_handles, loc="upper left", fontsize="small")
