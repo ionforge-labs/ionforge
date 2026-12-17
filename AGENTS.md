@@ -85,6 +85,16 @@ the subpackages:
   and `.transmission_curve_dataframe()` need the `pandas` extra.
   `client.load_results` downloads and parses in one call. Needs no `client`
   extra; `ionforge.client.results_io` still re-exports it.
+- `ionforge.desktop`: `Engine(library, executable=None)` runs the installed
+  desktop app as a windowless engine on a library folder (one process per
+  folder) and exposes `projects`, `geometries`, `models`, `runs`; models and
+  runs carry methods (`set_voltage`, `run`, `export`, `wait`, `cancel`,
+  `result`, `raise_for_status`, `export_result_file`). Standard library,
+  pydantic and numpy only. Its models in `ionforge/desktop/_generated.py` are
+  generated from the vendored `_protocol/engine-protocol.json`: run
+  `just engine-codegen`, or `just engine-vendor <file>` for a new protocol
+  file; never edit either by hand. Hand-written code imports only the
+  path-derived names (`RunsGetOutput`, `ModelsRunsCreateParams`, ...).
 - `ionforge._types._generated`: request/response and parameter models
   (`ModelParams`, `BeamParams`, `SolverParams`, `IntegratorParams`, ...)
   generated from the public OpenAPI spec. Regenerate with

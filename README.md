@@ -334,6 +334,74 @@ Simulation runs are configured with `ModelParams` (beam, solver, integrator, and
 
 See [`examples/run_simulation.py`](examples/run_simulation.py) for a complete, runnable end-to-end workflow that builds an einzel lens, uploads it, runs a simulation, and downloads the results.
 
+## Drive the desktop app from Python
+
+`ionforge.desktop` runs the installed IonForge desktop app without its window, as an *engine* on a library folder, and drives it from Python. It needs no extra dependencies and no network.
+
+```python
+from pathlib import Path
+
+from ionforge.desktop import Engine
+
+library = Path("ionforge-library")  # a folder of its own for scripts
+library.mkdir(exist_ok=True)
+
+with Engine(library) as engine:  # finds the installed app, or set IONFORGE_ENGINE
+    project = engine.projects.create(name="Lens study")
+    template = next(
+        t for t in engine.models.list_templates() if t.name == "Einzel Lens"
+    )
+    model = engine.models.clone(
+        template_id=template.id, project_id=project.id, name="Einzel"
+    )
+
+    model.set_voltage("Focus Electrode", -1500.0)  # volts
+    run = model.run().wait(timeout=600)
+    run.raise_for_status()  # raises RunFailed with the reason if it failed
+
+    print("transmission:", run.result().summary["transmission"])
+    run.export_result_file("field", "einzel-field.npz", overwrite=True)
+```
+
+`Engine` finds the app in this order: the `executable=` argument, the `IONFORGE_ENGINE` environment variable, then the default install location (`%LOCALAPPDATA%\IonForge\ionforge-desktop.exe` on Windows, `IonForge.app` in `/Applications` or `~/Applications` on macOS, `ionforge-desktop` on `PATH` on Linux). Leaving the `with` block stops the engine: it answers every call it has read, stops its unfinished runs (they are marked interrupted) and exits.
+
+- **One process per library.** A library folder is open in one IonForge process at a time: the app window or one engine. A second one on the same folder raises `LibraryBusy`. Use a folder of its own for scripts; the engine refuses the app's own data folder.
+- **Resources.** `engine.projects`, `engine.geometries`, `engine.models` and `engine.runs` use the same method names as the cloud client (`create`, `list`, `get`, `update`, `delete`, `clone`, `list_templates`). `engine.call(path, input)` calls any engine procedure directly; it sends the input unchecked.
+- **Files.** `run.result_files()` lists a run's files: `result` (JSON) and `field` (the solved field as a NumPy `.npz`). `run.export_result_file(name, path)` writes one to a path outside the library. `model.export(path)` writes a `.ionforge` file that the app opens with **File**, **Import Model**; `engine.import_model(path, project_id=...)` reads one.
+- **Voltages.** `model.set_voltage(group, volts)` changes the geometry, which every model that uses that geometry shares. A model made with `models.clone` gets its own copy of the geometry.
+- **Waiting.** `run.wait(timeout=...)` wakes on the engine's run events, with a slow polling fallback. A failed run gives its reason in `run.error_message`.
+- **Types.** Replies are Pydantic models generated from the engine's protocol file; fields the SDK does not know yet are kept in `model_extra`. All generated models are in `ionforge.desktop.types`.
+
+Examples in [`examples/desktop/`](examples/desktop/), each a single file you can copy. Each takes the library folder as its first argument and `--engine PATH`:
+
+- [`quickstart.py`](examples/desktop/quickstart.py): the flow above, plus the exported field's arrays.
+- [`build_geometry.py`](examples/desktop/build_geometry.py): an Einzel lens built from `RzRect` rings, created and run.
+- [`voltage_scan.py`](examples/desktop/voltage_scan.py): transmission and spot size over a list of focus voltages, written to CSV.
+- [`voltage_search.py`](examples/desktop/voltage_search.py): a golden-section search for the focus voltage with the smallest spot.
+- [`handle_errors.py`](examples/desktop/handle_errors.py): `LibraryBusy`, a timed-out wait and `cancel`, `RunFailed`, and a refused export.
+
+Errors from the engine or the process are subclasses of `EngineError`. Input that does not fit the protocol (for example `n_particles=0`) raises `ValueError` before anything is sent: a pydantic `ValidationError`, which is a `ValueError`.
+
+| Exception | When |
+|---|---|
+| `EngineNotFound` | No app executable was found. |
+| `EngineExited` | The engine exited, or refused to start; has `exit_code` and `stderr_tail`. |
+| `LibraryBusy` | The library is open in another IonForge process (an `EngineExited`). |
+| `ProtocolMismatch` | The app speaks a protocol version this SDK does not support. |
+| `ProtocolError` | The engine sent a reply that does not match this SDK's protocol file; has `path` and `reason`. |
+| `EngineTimeout` | A call or a wait passed its timeout (also a `TimeoutError`). |
+| `RunFailed` | `raise_for_status()` or `result()` on a run that did not complete. |
+| `EngineCallError` | The engine answered with an error; has `code`, `status`, `message`, `data`. Subclasses: `BadRequestError`, `ForbiddenError`, `NotFoundError`, `ConflictError`, `InternalServerError`. |
+
+Limits:
+
+- The engine protocol is not stable yet: install the SDK release that matches your app version.
+- The desktop app must be installed; the SDK does not download or install it.
+- Built-in templates are read-only: clone one with `models.clone` before you change or run it.
+- One process per library: the app must not have the same library folder open while a script uses it.
+- On macOS and Linux, if the engine crashes, is killed or has to be terminated, the processes it started are stopped too. On Windows, terminating the engine ends it at once, and the app ends its own solver processes when the engine process ends.
+- Each engine reply is one line in memory; a very large reply needs as much memory as its size.
+
 ## Development
 
 ```bash
