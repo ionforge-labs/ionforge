@@ -47,7 +47,7 @@ class Geometry:
     axisymmetric cross-section and can only be added to an
     ``"axisymmetric"`` geometry::
 
-        geo = Geometry(bounding_box=(0.04, 0.0, 0.06), symmetry="axisymmetric")
+        geo = Geometry(bounding_box=(0.04, 0.04, 0.06), symmetry="axisymmetric")
         geo.add(RzRect(r=(0.005, 0.015), z=(0.0, 0.005), voltage=0, name="tube"))
     """
 
