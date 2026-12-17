@@ -16,7 +16,16 @@ from .models import (
     Vec3,
     Vertex,
 )
-from .primitives import AnnularDisk, Cone, Cylinder, Sphere
+from .primitives import (
+    AnnularDisk,
+    Cone,
+    Cylinder,
+    RzLine,
+    RzPoint,
+    RzPolygon,
+    RzRect,
+    Sphere,
+)
 
 __all__ = [
     "AnnularDisk",
@@ -27,6 +36,10 @@ __all__ = [
     "Face",
     "Geometry",
     "Group",
+    "RzLine",
+    "RzPoint",
+    "RzPolygon",
+    "RzRect",
     "SerializedGeometry",
     "Sphere",
     "Symmetry",

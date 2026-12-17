@@ -14,9 +14,18 @@ from .models import (
     Vec3,
     Vertex,
 )
-from .primitives import AnnularDisk, Cone, Cylinder, Sphere, _MeshResult
+from .primitives import (
+    AnnularDisk,
+    Cone,
+    Cylinder,
+    RzLine,
+    RzPolygon,
+    RzRect,
+    Sphere,
+    _MeshResult,
+)
 
-Primitive = Cylinder | AnnularDisk | Cone | Sphere
+Primitive = Cylinder | AnnularDisk | Cone | Sphere | RzLine | RzRect | RzPolygon
 
 
 class Geometry:
@@ -33,6 +42,13 @@ class Geometry:
     symmetric about the z axis (or ``"planar"`` for a mirror-plane symmetry) so
     downstream solvers can exploit it. The value is carried through to
     :attr:`SerializedGeometry.symmetry`.
+
+    The R-Z primitives (``RzLine``, ``RzRect``, ``RzPolygon``) describe an
+    axisymmetric cross-section and can only be added to an
+    ``"axisymmetric"`` geometry::
+
+        geo = Geometry(bounding_box=(0.04, 0.0, 0.06), symmetry="axisymmetric")
+        geo.add(RzRect(r=(0.005, 0.015), z=(0.0, 0.005), voltage=0, name="tube"))
     """
 
     def __init__(
@@ -48,7 +64,20 @@ class Geometry:
         self._groups: list[_PendingGroup] = []
 
     def add(self, primitive: Primitive, z: float = 0.0) -> None:
-        """Add a primitive to the geometry at the given z position."""
+        """Add a primitive to the geometry at the given z position.
+
+        Raises ``ValueError`` when an R-Z primitive is added to a geometry whose
+        symmetry is not ``"axisymmetric"``.
+        """
+        if (
+            isinstance(primitive, (RzLine, RzPolygon))
+            and self._symmetry != Symmetry.axisymmetric
+        ):
+            msg = (
+                f"{type(primitive).__name__} '{primitive.name}' needs "
+                f"symmetry='axisymmetric', got {self._symmetry.value!r}"
+            )
+            raise ValueError(msg)
         self._groups.append(_PendingGroup(primitive=primitive, z=z))
 
     def visualize(

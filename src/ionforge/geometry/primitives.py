@@ -1,12 +1,16 @@
 """Parametric geometry primitives for charged particle optics.
 
-Each primitive generates a triangulated surface mesh as lists of
-Vertex, Edge, and Face objects. Primitives are added to a Geometry
-via its .add() method.
+Each 3-D primitive generates a triangulated surface mesh as lists of
+Vertex, Edge, and Face objects. The R-Z primitives (``RzLine``,
+``RzRect``, ``RzPolygon``) instead describe the cross-section of an
+axisymmetric electrode as line segments in the (r, z) half-plane.
+Primitives are added to a Geometry via its .add() method.
 """
 
 from __future__ import annotations
 
+import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -438,3 +442,178 @@ class Sphere:
             _add_tri(v_id_map[(last_ring, j)], north_id, v_id_map[(last_ring, j_next)])
 
         return _MeshResult(vertices=vertices, edges=edges, faces=faces)
+
+
+RzPoint = tuple[float, float]
+
+
+def _finite_pair(value: object, what: str, shape: str) -> tuple[float, float]:
+    """Validate a pair of finite real numbers and return it as floats.
+
+    Booleans are rejected even though ``bool`` subclasses ``int``.
+    """
+    if not isinstance(value, Sequence) or isinstance(value, str) or len(value) != 2:
+        msg = f"{what} must be a {shape} pair of numbers, got {value!r}"
+        raise ValueError(msg)
+    a, b = value
+    if (
+        not isinstance(a, (int, float))
+        or not isinstance(b, (int, float))
+        or isinstance(a, bool)
+        or isinstance(b, bool)
+    ):
+        msg = f"{what} must be a {shape} pair of numbers, got {value!r}"
+        raise ValueError(msg)
+    if not (math.isfinite(a) and math.isfinite(b)):
+        msg = f"{what} must be finite, got {value!r}"
+        raise ValueError(msg)
+    return (float(a), float(b))
+
+
+def _rz_point(value: object, what: str) -> RzPoint:
+    """Validate an ``(r, z)`` point with ``r >= 0``."""
+    r, z = _finite_pair(value, what, "(r, z)")
+    if r < 0.0:
+        msg = f"{what} radius must be >= 0, got {r}"
+        raise ValueError(msg)
+    return (r, z)
+
+
+def _rz_range(value: object, what: str) -> tuple[float, float]:
+    """Validate a ``(low, high)`` range with ``low < high``."""
+    low, high = _finite_pair(value, what, "(low, high)")
+    if not low < high:
+        msg = f"{what} must satisfy low < high, got {value!r}"
+        raise ValueError(msg)
+    return (low, high)
+
+
+def _mesh_rz_segments(
+    points: list[RzPoint],
+    prefix: str,
+    z_offset: float,
+    *,
+    closed: bool,
+) -> _MeshResult:
+    """Emit one 2-vertex face (and its edge) per segment of an R-Z path.
+
+    Vertices sit in the y = 0 half-plane: ``position = [r, 0, z]``.
+    """
+    vertices = [
+        Vertex(id=f"{prefix}_v{i}", position=[r, 0.0, z + z_offset])
+        for i, (r, z) in enumerate(points)
+    ]
+    n_segments = len(points) if closed else len(points) - 1
+
+    edges: list[Edge] = []
+    faces: list[Face] = []
+    for i in range(n_segments):
+        v0 = vertices[i].id
+        v1 = vertices[(i + 1) % len(points)].id
+        f_id = f"{prefix}_f{i}"
+        e_id = f"{prefix}_e{i}"
+        edges.append(Edge(id=e_id, v0=v0, v1=v1, face_ids=[f_id]))
+        faces.append(Face(id=f_id, vertex_ids=[v0, v1], edge_ids=[e_id]))
+
+    return _MeshResult(vertices=vertices, edges=edges, faces=faces)
+
+
+class RzLine:
+    """Single straight segment in the (r, z) half-plane.
+
+    Describes a thin axisymmetric electrode: a segment at constant r is a
+    tube wall, one at constant z is a flat annular plate, and any other
+    segment is a conical surface. ``start`` and ``end`` are ``(r, z)``
+    pairs in metres. Requires ``symmetry="axisymmetric"`` on the Geometry.
+    """
+
+    def __init__(
+        self,
+        start: RzPoint,
+        end: RzPoint,
+        voltage: float | None = None,
+        name: str = "rz_line",
+    ) -> None:
+        self.start = _rz_point(start, "start")
+        self.end = _rz_point(end, "end")
+        if self.start == self.end:
+            msg = f"start and end must differ, both are {self.start!r}"
+            raise ValueError(msg)
+        if self.start[0] == 0.0 and self.end[0] == 0.0:
+            msg = "segment lies on the axis (r = 0) and encloses no surface"
+            raise ValueError(msg)
+        self.voltage = voltage
+        self.name = name
+
+    def mesh(self, prefix: str, z_offset: float) -> _MeshResult:
+        return _mesh_rz_segments([self.start, self.end], prefix, z_offset, closed=False)
+
+
+class RzPolygon:
+    """Closed outline in the (r, z) half-plane.
+
+    Describes a solid axisymmetric electrode by its cross-section. ``points``
+    lists the ``(r, z)`` corners in metres, without repeating the first point;
+    the outline closes back to it. Requires ``symmetry="axisymmetric"`` on
+    the Geometry.
+    """
+
+    def __init__(
+        self,
+        points: Sequence[RzPoint],
+        voltage: float | None = None,
+        name: str = "rz_polygon",
+    ) -> None:
+        pts = [_rz_point(p, f"points[{i}]") for i, p in enumerate(points)]
+        if len(pts) < 3:
+            msg = f"points must have at least 3 corners, got {len(pts)}"
+            raise ValueError(msg)
+        for i, p in enumerate(pts):
+            j = (i + 1) % len(pts)
+            if p == pts[j]:
+                msg = f"points[{i}] and points[{j}] coincide at {p!r}"
+                raise ValueError(msg)
+        twice_area = sum(
+            r0 * z1 - r1 * z0
+            for (r0, z0), (r1, z1) in zip(pts, pts[1:] + pts[:1], strict=True)
+        )
+        if twice_area == 0.0:
+            msg = "points enclose zero area"
+            raise ValueError(msg)
+        self.points = pts
+        self.voltage = voltage
+        self.name = name
+
+    def mesh(self, prefix: str, z_offset: float) -> _MeshResult:
+        return _mesh_rz_segments(self.points, prefix, z_offset, closed=True)
+
+
+class RzRect(RzPolygon):
+    """Axis-aligned rectangle in the (r, z) half-plane.
+
+    Describes a thick tube or plate electrode: the solid ring between radii
+    ``r = (inner, outer)`` and axial positions ``z = (start, end)``, in
+    metres. ``inner`` may be 0 for a solid rod on the axis. The outline runs
+    (inner, start), (outer, start), (outer, end), (inner, end). Requires
+    ``symmetry="axisymmetric"`` on the Geometry.
+    """
+
+    def __init__(
+        self,
+        r: tuple[float, float],
+        z: tuple[float, float],
+        voltage: float | None = None,
+        name: str = "rz_rect",
+    ) -> None:
+        r_in, r_out = _rz_range(r, "r")
+        z0, z1 = _rz_range(z, "z")
+        if r_in < 0.0:
+            msg = f"r inner radius must be >= 0, got {r_in}"
+            raise ValueError(msg)
+        self.r = (r_in, r_out)
+        self.z = (z0, z1)
+        super().__init__(
+            [(r_in, z0), (r_out, z0), (r_out, z1), (r_in, z1)],
+            voltage=voltage,
+            name=name,
+        )

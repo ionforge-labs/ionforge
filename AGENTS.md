@@ -62,7 +62,8 @@ the subpackages:
 
 - `ionforge.geometry`: `Geometry` builder (`add`, `to_serialized_geometry`,
   and `SerializedGeometry.validate_consistency()` on the result); primitives
-  `Cylinder`, `AnnularDisk`, `Cone`, `Sphere`; serialization models `SerializedGeometry`,
+  `Cylinder`, `AnnularDisk`, `Cone`, `Sphere`; R-Z cross-section primitives
+  `RzLine`, `RzRect`, `RzPolygon` (axisymmetric only); serialization models `SerializedGeometry`,
   `BoundingBox`, `Vertex`, `Edge`, `Face`, `Group`, `Symmetry`, `Vec3`; STL I/O
   in `ionforge.geometry.stl_import` (`load_stl`, `mesh_stats`, `write_stl`);
   3-D rendering in `ionforge.geometry.visualization` (`render`, or

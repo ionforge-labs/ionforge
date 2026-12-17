@@ -67,6 +67,20 @@ serialized = geo.to_serialized_geometry()
 
 See [`examples/build_geometry.py`](examples/build_geometry.py) for a full runnable version.
 
+### R-Z primitives
+
+For an axisymmetric geometry you can describe each electrode by its cross-section in the (r, z) half-plane instead of a 3-D mesh. `RzRect` is a solid ring between two radii and two axial positions, `RzLine` is a thin segment (a tube wall, a flat plate, or a cone), and `RzPolygon` is any closed outline. Each one is written as 2-vertex line-segment faces with vertices at `[r, 0, z]`, and needs `symmetry="axisymmetric"`.
+
+```python
+from ionforge.geometry import Geometry, RzRect
+
+geo = Geometry(bounding_box=(0.04, 0.0, 0.06), symmetry="axisymmetric")
+for name, z0, volts in [("in", -0.011, 0.0), ("mid", -0.003, -700.0), ("out", 0.005, 0.0)]:
+    geo.add(RzRect(r=(0.005, 0.015), z=(z0, z0 + 0.005), voltage=volts, name=name))
+
+serialized = geo.to_serialized_geometry()
+```
+
 ### STL import and export
 
 Load a mesh from an STL file, inspect quality metrics, and re-export.
