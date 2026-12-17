@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ionforge.geometry import AnnularDisk, Cylinder, Geometry
+from ionforge.geometry import AnnularDisk, Cylinder, Geometry, RzLine, RzRect
 from ionforge.geometry.visualization._common import (
     prepare_mesh,
     resolve_color_by,
@@ -47,6 +47,21 @@ def _geometry_with_none_voltage() -> Geometry:
         ),
         z=0.06,
     )
+    return geo
+
+
+def _rz_geometry() -> Geometry:
+    """Axisymmetric geometry made only of R-Z segments."""
+    geo = Geometry(bounding_box=(0.04, 0.04, 0.06), symmetry="axisymmetric")
+    geo.add(RzRect(r=(0.005, 0.015), z=(0.0, 0.005), voltage=-700, name="tube"))
+    geo.add(RzLine(start=(0.02, 0.0), end=(0.02, 0.01), voltage=0, name="wall"))
+    return geo
+
+
+def _mixed_geometry() -> Geometry:
+    """Axisymmetric geometry with both triangle faces and R-Z segments."""
+    geo = _rz_geometry()
+    geo.add(Cylinder(r=0.01, length=0.01, voltage=0, name="cyl", n_segments=4))
     return geo
 
 
@@ -149,6 +164,21 @@ class TestPrepareMesh:
         assert len(pm.faces) == 0
         assert len(pm.groups) == 0
 
+    def test_rz_faces_become_segments(self) -> None:
+        sg = _rz_geometry().to_serialized_geometry()
+        pm = prepare_mesh(sg, "group")
+        assert pm.faces == []
+        assert len(pm.segments) == 5
+        assert pm.is_rz_only
+        assert {sd.color for sd in pm.segments} == {g.color for g in pm.groups}
+
+    def test_mixed_geometry_keeps_faces_and_segments(self) -> None:
+        sg = _mixed_geometry().to_serialized_geometry()
+        pm = prepare_mesh(sg, "group")
+        assert len(pm.faces) == 8
+        assert len(pm.segments) == 5
+        assert not pm.is_rz_only
+
 
 # ------------------------------------------------------------------
 # Matplotlib backend
@@ -199,6 +229,100 @@ class TestMatplotlibBackend:
         fig = geo.visualize(backend="matplotlib", show=False, title="Test Title")
         assert fig is not None
         plt.close(fig)
+
+    def test_rz_geometry_is_2d_rz_plot(self) -> None:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        fig = _rz_geometry().visualize(backend="matplotlib", show=False)
+        (ax,) = fig.axes
+        assert ax.name == "rectilinear"
+        assert ax.get_xlabel() == "z (m)"
+        assert ax.get_ylabel() == "r (m)"
+        (lines,) = ax.collections
+        assert len(lines.get_segments()) == 5
+        assert ax.get_xlim()[0] <= 0.0 and ax.get_xlim()[1] >= 0.01
+        assert ax.get_ylim()[0] <= 0.005 and ax.get_ylim()[1] >= 0.02
+        plt.close(fig)
+
+    def test_mixed_geometry_draws_segments_in_3d(self) -> None:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from mpl_toolkits.mplot3d.art3d import Line3DCollection
+
+        fig = _mixed_geometry().visualize(backend="matplotlib", show=False)
+        (ax,) = fig.axes
+        assert ax.name == "3d"
+        assert any(isinstance(c, Line3DCollection) for c in ax.collections)
+        plt.close(fig)
+
+
+# ------------------------------------------------------------------
+# Plotly backend (optional dependency)
+# ------------------------------------------------------------------
+
+
+class TestPlotlyBackend:
+    def test_rz_geometry_is_2d_line_traces(self) -> None:
+        pytest.importorskip("plotly")
+        fig = _rz_geometry().visualize(backend="plotly", show=False)
+        assert [t.type for t in fig.data] == ["scatter", "scatter"]
+        assert [t.name for t in fig.data] == ["tube", "wall"]
+        tube = fig.data[0]
+        assert [x for x in tube.x if x is not None] == pytest.approx(
+            [0.0, 0.0, 0.0, 0.005, 0.005, 0.005, 0.005, 0.0]
+        )
+        assert fig.layout.xaxis.title.text == "z (m)"
+        assert fig.layout.yaxis.title.text == "r (m)"
+
+    def test_mixed_geometry_adds_3d_lines(self) -> None:
+        pytest.importorskip("plotly")
+        fig = _mixed_geometry().visualize(backend="plotly", show=False)
+        assert sorted(t.type for t in fig.data) == [
+            "mesh3d",
+            "scatter3d",
+            "scatter3d",
+        ]
+
+
+# ------------------------------------------------------------------
+# PyVista backend (optional dependency)
+# ------------------------------------------------------------------
+
+
+class TestPyvistaBackend:
+    def test_rz_geometry_draws_line_mesh(self) -> None:
+        pv = pytest.importorskip("pyvista")
+        pv.OFF_SCREEN = True
+        plotter = _rz_geometry().visualize(backend="pyvista", show=False)
+        meshes = [
+            a.mapper.dataset
+            for a in plotter.renderer.actors.values()
+            if hasattr(a, "mapper")
+            and a.mapper is not None
+            and getattr(a.mapper, "dataset", None) is not None
+        ]
+        assert any(m.n_lines == 5 for m in meshes)
+        plotter.close()
+
+    def test_mixed_geometry_draws_faces_and_lines(self) -> None:
+        pv = pytest.importorskip("pyvista")
+        pv.OFF_SCREEN = True
+        plotter = _mixed_geometry().visualize(backend="pyvista", show=False)
+        meshes = [
+            a.mapper.dataset
+            for a in plotter.renderer.actors.values()
+            if hasattr(a, "mapper")
+            and a.mapper is not None
+            and getattr(a.mapper, "dataset", None) is not None
+        ]
+        assert any(m.n_lines == 5 for m in meshes)
+        assert any(m.n_faces_strict == 8 for m in meshes)
+        plotter.close()
 
 
 # ------------------------------------------------------------------
