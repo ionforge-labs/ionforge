@@ -1,0 +1,7869 @@
+{
+	"jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+	"protocol": 0,
+	"frames": {
+		"request": {
+			"type": "object",
+			"properties": {
+				"id": {},
+				"path": {
+					"type": "string"
+				},
+				"input": {}
+			},
+			"required": [
+				"path"
+			],
+			"additionalProperties": false
+		},
+		"okReply": {
+			"type": "object",
+			"properties": {
+				"id": {},
+				"ok": {
+					"const": true
+				},
+				"value": {}
+			},
+			"required": [
+				"id",
+				"ok",
+				"value"
+			]
+		},
+		"errorReply": {
+			"type": "object",
+			"properties": {
+				"id": {},
+				"ok": {
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/EngineError"
+				}
+			},
+			"required": [
+				"id",
+				"ok",
+				"error"
+			],
+			"$defs": {
+				"ErrorCode": {
+					"oneOf": [
+						{
+							"const": "NOT_FOUND",
+							"type": "string"
+						},
+						{
+							"const": "CONFLICT",
+							"type": "string"
+						},
+						{
+							"const": "BAD_REQUEST",
+							"type": "string"
+						},
+						{
+							"const": "INTERNAL_SERVER_ERROR",
+							"type": "string"
+						},
+						{
+							"const": "NOT_IMPLEMENTED",
+							"type": "string"
+						},
+						{
+							"type": "string",
+							"const": "FORBIDDEN"
+						}
+					]
+				},
+				"ErrorData": {
+					"anyOf": [
+						{
+							"required": [
+								"parentFieldGone"
+							],
+							"type": "object",
+							"properties": {
+								"parentFieldGone": {
+									"$ref": "#/$defs/ParentFieldGone"
+								}
+							}
+						},
+						{
+							"required": [
+								"fileTaken"
+							],
+							"type": "object",
+							"properties": {
+								"fileTaken": {
+									"$ref": "#/$defs/FileTaken"
+								}
+							}
+						}
+					]
+				},
+				"ParentFieldGone": {
+					"oneOf": [
+						{
+							"const": "run-deleted",
+							"type": "string"
+						},
+						{
+							"const": "files-deleted",
+							"type": "string"
+						}
+					]
+				},
+				"FileTaken": {
+					"type": "boolean",
+					"const": true
+				},
+				"EngineError": {
+					"required": [
+						"code",
+						"status",
+						"message"
+					],
+					"title": "EngineError",
+					"properties": {
+						"code": {
+							"$ref": "#/$defs/ErrorCode"
+						},
+						"status": {
+							"maximum": 65535,
+							"type": "integer",
+							"format": "uint16",
+							"minimum": 0
+						},
+						"message": {
+							"type": "string"
+						},
+						"data": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/ErrorData"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"type": "object"
+				}
+			}
+		},
+		"event": {
+			"type": "object",
+			"properties": {
+				"event": {
+					"type": "string",
+					"enum": [
+						"run://updated",
+						"solver://exited",
+						"solver://started"
+					]
+				},
+				"payload": {
+					"type": "object"
+				}
+			},
+			"required": [
+				"event",
+				"payload"
+			]
+		}
+	},
+	"errorCodes": {
+		"NOT_FOUND": 404,
+		"CONFLICT": 409,
+		"BAD_REQUEST": 400,
+		"INTERNAL_SERVER_ERROR": 500,
+		"NOT_IMPLEMENTED": 501,
+		"FORBIDDEN": 403
+	},
+	"exitCodes": {
+		"clean": 0,
+		"refused": 2,
+		"unclean": 3
+	},
+	"events": {
+		"run://updated": {
+			"required": [
+				"runId"
+			],
+			"title": "RunUpdated",
+			"type": "object",
+			"properties": {
+				"runId": {
+					"type": "string"
+				}
+			}
+		},
+		"solver://exited": {
+			"required": [
+				"runId",
+				"outcome",
+				"exitCode",
+				"signal",
+				"error",
+				"startedAtMs",
+				"finishedAtMs"
+			],
+			"title": "SolverExited",
+			"$defs": {
+				"Outcome": {
+					"oneOf": [
+						{
+							"type": "string",
+							"enum": [
+								"succeeded",
+								"failed",
+								"cancelled"
+							]
+						},
+						{
+							"const": "interrupted",
+							"type": "string"
+						},
+						{
+							"const": "timed_out",
+							"type": "string"
+						}
+					]
+				}
+			},
+			"type": "object",
+			"properties": {
+				"runId": {
+					"type": "string"
+				},
+				"outcome": {
+					"$ref": "#/$defs/Outcome"
+				},
+				"exitCode": {
+					"type": [
+						"integer",
+						"null"
+					],
+					"format": "int32"
+				},
+				"signal": {
+					"type": [
+						"integer",
+						"null"
+					],
+					"format": "int32"
+				},
+				"error": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"startedAtMs": {
+					"format": "int64",
+					"type": [
+						"integer",
+						"null"
+					]
+				},
+				"finishedAtMs": {
+					"type": "integer",
+					"format": "int64"
+				}
+			}
+		},
+		"solver://started": {
+			"properties": {
+				"runId": {
+					"type": "string"
+				},
+				"startedAtMs": {
+					"type": "integer",
+					"format": "int64"
+				}
+			},
+			"title": "StartedEvent",
+			"required": [
+				"runId",
+				"startedAtMs"
+			],
+			"type": "object"
+		}
+	},
+	"hello": {
+		"path": "engine.hello",
+		"input": {
+			"type": "object"
+		},
+		"output": {
+			"properties": {
+				"protocol": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"appVersion": {
+					"type": "string"
+				},
+				"solver": {
+					"type": "string"
+				}
+			},
+			"title": "Hello",
+			"required": [
+				"protocol",
+				"appVersion",
+				"solver"
+			],
+			"type": "object"
+		}
+	},
+	"procedures": {
+		"bundles.exportTo": {
+			"input": {
+				"required": [
+					"modelId",
+					"includeRuns",
+					"includeBundle",
+					"path"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"modelId": {
+						"type": "string"
+					},
+					"includeRuns": {
+						"type": "boolean"
+					},
+					"includeBundle": {
+						"type": "boolean"
+					},
+					"path": {
+						"type": "string",
+						"minLength": 1
+					},
+					"overwrite": {
+						"type": "boolean",
+						"default": false
+					}
+				}
+			},
+			"output": {
+				"required": [
+					"path",
+					"sizeBytes"
+				],
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string"
+					},
+					"sizeBytes": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991
+					}
+				}
+			}
+		},
+		"bundles.importFrom": {
+			"input": {
+				"required": [
+					"projectId",
+					"path"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"projectId": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string",
+						"minLength": 1
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"Imported": {
+						"type": "object",
+						"properties": {
+							"modelId": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"runs": {
+								"type": "integer",
+								"format": "int64"
+							}
+						},
+						"required": [
+							"modelId",
+							"name",
+							"runs"
+						]
+					}
+				},
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"imported": {
+						"$ref": "#/$defs/Imported"
+					}
+				},
+				"required": [
+					"imported"
+				]
+			}
+		},
+		"geometries.create": {
+			"input": {
+				"$defs": {
+					"SerializedGeometry": {
+						"type": "object",
+						"properties": {
+							"version": {
+								"const": 1
+							},
+							"units": {
+								"$ref": "#/$defs/Units"
+							},
+							"symmetry": {
+								"$ref": "#/$defs/Symmetry",
+								"default": "none"
+							},
+							"vertices": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Vertex"
+								}
+							},
+							"edges": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Edge"
+								}
+							},
+							"faces": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Face"
+								}
+							},
+							"boundingBox": {
+								"$ref": "#/$defs/BoundingBox"
+							},
+							"groups": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Group"
+								}
+							},
+							"groupOrder": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"importSource": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/GeometryImportSource"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"required": [
+							"version",
+							"units",
+							"vertices",
+							"edges",
+							"faces",
+							"boundingBox",
+							"groups",
+							"groupOrder"
+						]
+					},
+					"Units": {
+						"type": "string",
+						"enum": [
+							"m"
+						]
+					},
+					"Symmetry": {
+						"type": "string",
+						"enum": [
+							"none",
+							"axisymmetric",
+							"planar"
+						]
+					},
+					"Vertex": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"position": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							}
+						},
+						"required": [
+							"id",
+							"position"
+						]
+					},
+					"Edge": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"v0": {
+								"type": "string"
+							},
+							"v1": {
+								"type": "string"
+							},
+							"faceIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							}
+						},
+						"required": [
+							"id",
+							"v0",
+							"v1"
+						]
+					},
+					"Face": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"vertexIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"edgeIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"id",
+							"vertexIds",
+							"edgeIds"
+						]
+					},
+					"BoundingBox": {
+						"type": "object",
+						"properties": {
+							"size": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							},
+							"voltage": {
+								"type": "number",
+								"format": "double"
+							}
+						},
+						"required": [
+							"size",
+							"voltage"
+						]
+					},
+					"Group": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"color": {
+								"type": "string"
+							},
+							"voltage": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"faceIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							},
+							"edgeIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"color",
+							"voltage"
+						]
+					},
+					"GeometryImportSource": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "stl"
+									}
+								},
+								"$ref": "#/$defs/StlImportSource",
+								"required": [
+									"kind"
+								]
+							}
+						]
+					},
+					"StlMode": {
+						"type": "string",
+						"enum": [
+							"run_only"
+						]
+					},
+					"StlImportSource": {
+						"type": "object",
+						"properties": {
+							"mode": {
+								"$ref": "#/$defs/StlMode"
+							},
+							"filename": {
+								"type": "string",
+								"minLength": 1
+							},
+							"unitScaleMeters": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"componentCount": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							}
+						},
+						"required": [
+							"mode",
+							"filename",
+							"unitScaleMeters",
+							"componentCount"
+						]
+					},
+					"Base64Bytes": {
+						"type": "string",
+						"contentEncoding": "base64"
+					}
+				},
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"projectId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"description": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"geometryData": {
+						"$ref": "#/$defs/SerializedGeometry"
+					},
+					"geometryFile": {
+						"$ref": "#/$defs/Base64Bytes"
+					}
+				},
+				"required": [
+					"projectId",
+					"name"
+				]
+			},
+			"output": {
+				"$defs": {
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"title": "Geometry",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"projectId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sizeBytes": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"vertexCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"faceCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"groupCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"nullVoltageGroups": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"updatedAt": {
+						"$ref": "#/$defs/Timestamp"
+					}
+				},
+				"required": [
+					"id",
+					"projectId",
+					"name",
+					"description",
+					"sizeBytes",
+					"vertexCount",
+					"faceCount",
+					"groupCount",
+					"nullVoltageGroups",
+					"createdAt",
+					"updatedAt"
+				]
+			}
+		},
+		"geometries.delete": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"required": [
+					"deleted"
+				],
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"deleted": {
+						"type": "boolean",
+						"const": true
+					}
+				}
+			}
+		},
+		"geometries.get": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"includeData": {
+						"type": "boolean",
+						"default": true
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"SerializedGeometry": {
+						"type": "object",
+						"properties": {
+							"version": {
+								"const": 1
+							},
+							"units": {
+								"$ref": "#/$defs/Units"
+							},
+							"symmetry": {
+								"$ref": "#/$defs/Symmetry",
+								"default": "none"
+							},
+							"vertices": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Vertex"
+								}
+							},
+							"edges": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Edge"
+								}
+							},
+							"faces": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Face"
+								}
+							},
+							"boundingBox": {
+								"$ref": "#/$defs/BoundingBox"
+							},
+							"groups": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Group"
+								}
+							},
+							"groupOrder": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"importSource": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/GeometryImportSource"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"required": [
+							"version",
+							"units",
+							"symmetry",
+							"vertices",
+							"edges",
+							"faces",
+							"boundingBox",
+							"groups",
+							"groupOrder"
+						]
+					},
+					"Units": {
+						"type": "string",
+						"enum": [
+							"m"
+						]
+					},
+					"Symmetry": {
+						"type": "string",
+						"enum": [
+							"none",
+							"axisymmetric",
+							"planar"
+						]
+					},
+					"Vertex": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"position": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							}
+						},
+						"required": [
+							"id",
+							"position"
+						]
+					},
+					"Edge": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"v0": {
+								"type": "string"
+							},
+							"v1": {
+								"type": "string"
+							},
+							"faceIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							}
+						},
+						"required": [
+							"id",
+							"v0",
+							"v1",
+							"faceIds"
+						]
+					},
+					"Face": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"vertexIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"edgeIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"id",
+							"vertexIds",
+							"edgeIds"
+						]
+					},
+					"BoundingBox": {
+						"type": "object",
+						"properties": {
+							"size": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							},
+							"voltage": {
+								"type": "number",
+								"format": "double"
+							}
+						},
+						"required": [
+							"size",
+							"voltage"
+						]
+					},
+					"Group": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"color": {
+								"type": "string"
+							},
+							"voltage": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"faceIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							},
+							"edgeIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"color",
+							"voltage",
+							"faceIds",
+							"edgeIds"
+						]
+					},
+					"GeometryImportSource": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "stl"
+									}
+								},
+								"$ref": "#/$defs/StlImportSource",
+								"required": [
+									"kind"
+								]
+							}
+						]
+					},
+					"StlMode": {
+						"type": "string",
+						"enum": [
+							"run_only"
+						]
+					},
+					"StlImportSource": {
+						"type": "object",
+						"properties": {
+							"mode": {
+								"$ref": "#/$defs/StlMode"
+							},
+							"filename": {
+								"type": "string",
+								"minLength": 1
+							},
+							"unitScaleMeters": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"componentCount": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							}
+						},
+						"required": [
+							"mode",
+							"filename",
+							"unitScaleMeters",
+							"componentCount"
+						]
+					}
+				},
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"projectId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sizeBytes": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"vertexCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"faceCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"groupCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"nullVoltageGroups": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"updatedAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"geometryData": {
+						"$ref": "#/$defs/SerializedGeometry"
+					}
+				},
+				"required": [
+					"id",
+					"projectId",
+					"name",
+					"description",
+					"sizeBytes",
+					"vertexCount",
+					"faceCount",
+					"groupCount",
+					"nullVoltageGroups",
+					"createdAt",
+					"updatedAt"
+				]
+			}
+		},
+		"geometries.list": {
+			"input": {
+				"properties": {
+					"projectId": {
+						"type": "string"
+					},
+					"limit": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 1,
+						"maximum": 100,
+						"default": 25
+					},
+					"offset": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"default": 0
+					},
+					"search": {
+						"type": "string"
+					}
+				},
+				"title": "Input",
+				"type": "object"
+			},
+			"output": {
+				"required": [
+					"items",
+					"total"
+				],
+				"title": "Page",
+				"$defs": {
+					"Geometry": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"projectId": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"name": {
+								"type": "string"
+							},
+							"description": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"sizeBytes": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991
+							},
+							"vertexCount": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991
+							},
+							"faceCount": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991
+							},
+							"groupCount": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991
+							},
+							"nullVoltageGroups": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"createdAt": {
+								"$ref": "#/$defs/Timestamp"
+							},
+							"updatedAt": {
+								"$ref": "#/$defs/Timestamp"
+							}
+						},
+						"required": [
+							"id",
+							"projectId",
+							"name",
+							"description",
+							"sizeBytes",
+							"vertexCount",
+							"faceCount",
+							"groupCount",
+							"nullVoltageGroups",
+							"createdAt",
+							"updatedAt"
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"type": "object",
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/$defs/Geometry"
+						},
+						"type": "array"
+					},
+					"total": {
+						"format": "int64",
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"geometries.update": {
+			"input": {
+				"$defs": {
+					"SerializedGeometry": {
+						"type": "object",
+						"properties": {
+							"version": {
+								"const": 1
+							},
+							"units": {
+								"$ref": "#/$defs/Units"
+							},
+							"symmetry": {
+								"$ref": "#/$defs/Symmetry",
+								"default": "none"
+							},
+							"vertices": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Vertex"
+								}
+							},
+							"edges": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Edge"
+								}
+							},
+							"faces": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Face"
+								}
+							},
+							"boundingBox": {
+								"$ref": "#/$defs/BoundingBox"
+							},
+							"groups": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Group"
+								}
+							},
+							"groupOrder": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"importSource": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/GeometryImportSource"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"required": [
+							"version",
+							"units",
+							"vertices",
+							"edges",
+							"faces",
+							"boundingBox",
+							"groups",
+							"groupOrder"
+						]
+					},
+					"Units": {
+						"type": "string",
+						"enum": [
+							"m"
+						]
+					},
+					"Symmetry": {
+						"type": "string",
+						"enum": [
+							"none",
+							"axisymmetric",
+							"planar"
+						]
+					},
+					"Vertex": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"position": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							}
+						},
+						"required": [
+							"id",
+							"position"
+						]
+					},
+					"Edge": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"v0": {
+								"type": "string"
+							},
+							"v1": {
+								"type": "string"
+							},
+							"faceIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							}
+						},
+						"required": [
+							"id",
+							"v0",
+							"v1"
+						]
+					},
+					"Face": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"vertexIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"edgeIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"id",
+							"vertexIds",
+							"edgeIds"
+						]
+					},
+					"BoundingBox": {
+						"type": "object",
+						"properties": {
+							"size": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							},
+							"voltage": {
+								"type": "number",
+								"format": "double"
+							}
+						},
+						"required": [
+							"size",
+							"voltage"
+						]
+					},
+					"Group": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"color": {
+								"type": "string"
+							},
+							"voltage": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"faceIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							},
+							"edgeIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"color",
+							"voltage"
+						]
+					},
+					"GeometryImportSource": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "stl"
+									}
+								},
+								"$ref": "#/$defs/StlImportSource",
+								"required": [
+									"kind"
+								]
+							}
+						]
+					},
+					"StlMode": {
+						"type": "string",
+						"enum": [
+							"run_only"
+						]
+					},
+					"StlImportSource": {
+						"type": "object",
+						"properties": {
+							"mode": {
+								"$ref": "#/$defs/StlMode"
+							},
+							"filename": {
+								"type": "string",
+								"minLength": 1
+							},
+							"unitScaleMeters": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"componentCount": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							}
+						},
+						"required": [
+							"mode",
+							"filename",
+							"unitScaleMeters",
+							"componentCount"
+						]
+					}
+				},
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"description": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"geometryData": {
+						"$ref": "#/$defs/SerializedGeometry"
+					}
+				},
+				"required": [
+					"id"
+				]
+			},
+			"output": {
+				"$defs": {
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"title": "Geometry",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"projectId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sizeBytes": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"vertexCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"faceCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"groupCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"nullVoltageGroups": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"updatedAt": {
+						"$ref": "#/$defs/Timestamp"
+					}
+				},
+				"required": [
+					"id",
+					"projectId",
+					"name",
+					"description",
+					"sizeBytes",
+					"vertexCount",
+					"faceCount",
+					"groupCount",
+					"nullVoltageGroups",
+					"createdAt",
+					"updatedAt"
+				]
+			}
+		},
+		"models.clone": {
+			"input": {
+				"required": [
+					"templateId",
+					"projectId",
+					"name"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"templateId": {
+						"type": "string"
+					},
+					"projectId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"description": {
+						"type": "string",
+						"maxLength": 2000
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"title": "Model",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"projectId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"simulatorType": {
+						"type": "string"
+					},
+					"geometryId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"params": true,
+					"isTemplate": {
+						"type": "boolean"
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"updatedAt": {
+						"$ref": "#/$defs/Timestamp"
+					}
+				},
+				"required": [
+					"id",
+					"projectId",
+					"name",
+					"description",
+					"simulatorType",
+					"geometryId",
+					"params",
+					"isTemplate",
+					"createdAt",
+					"updatedAt"
+				]
+			}
+		},
+		"models.create": {
+			"input": {
+				"$defs": {
+					"SimulatorType": {
+						"type": "string",
+						"enum": [
+							"ion_optics"
+						]
+					},
+					"IonOpticsParams": {
+						"type": "object",
+						"properties": {
+							"solver": {
+								"$ref": "#/$defs/SolverParams"
+							},
+							"beam": {
+								"$ref": "#/$defs/BeamParams"
+							},
+							"integrator": {
+								"$ref": "#/$defs/IntegratorParams"
+							},
+							"ensemble": {
+								"$ref": "#/$defs/EnsembleParams"
+							},
+							"spaceCharge": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/SpaceChargeParams"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"magneticField": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/MagneticFieldParams"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"symmetry": {
+								"$ref": "#/$defs/SymmetryParams"
+							},
+							"callbacks": {
+								"$ref": "#/$defs/CallbackParams"
+							},
+							"unit_fields": {
+								"$ref": "#/$defs/UnitFieldsParams"
+							},
+							"live_tuning": {
+								"$ref": "#/$defs/LiveTuningParams"
+							},
+							"target": {
+								"$ref": "#/$defs/TargetParams"
+							}
+						}
+					},
+					"SolverParams": {
+						"type": "object",
+						"properties": {
+							"solver_type": {
+								"$ref": "#/$defs/SolverType"
+							},
+							"resolution": {
+								"$ref": "#/$defs/SolverResolution"
+							}
+						},
+						"required": [
+							"solver_type"
+						]
+					},
+					"SolverType": {
+						"type": "string",
+						"enum": [
+							"bem_axisym",
+							"fd_axisym",
+							"fd_2d",
+							"bem_3d",
+							"fd",
+							"fd_3d",
+							"bem_2d",
+							"hybrid"
+						]
+					},
+					"SolverResolution": {
+						"type": "object",
+						"properties": {
+							"n_segments": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"quadrature_order": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"rtol": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"max_iter": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nr": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nz": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nx": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"ny": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"z_max": {
+								"type": "number",
+								"format": "double"
+							}
+						}
+					},
+					"BeamParams": {
+						"type": "object",
+						"properties": {
+							"position": {
+								"$ref": "#/$defs/BeamVector",
+								"default": [
+									-0.05,
+									0.0
+								]
+							},
+							"direction": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/BeamVector"
+									},
+									{
+										"type": "null"
+									}
+								],
+								"default": null
+							},
+							"E_nominal": {
+								"type": "number",
+								"format": "double",
+								"minimum": 0,
+								"default": 50.0
+							},
+							"dE_fwhm": {
+								"type": "number",
+								"format": "double",
+								"minimum": 0,
+								"default": 0.0
+							},
+							"angle_fwhm_deg": {
+								"type": "number",
+								"format": "double",
+								"minimum": 0,
+								"default": 0.0
+							},
+							"mass_amu": {
+								"type": "number",
+								"format": "double",
+								"default": 1.0,
+								"exclusiveMinimum": 0
+							},
+							"charge_number": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991,
+								"default": 1
+							},
+							"n_particles": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"default": 100
+							},
+							"seed": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991,
+								"default": 42
+							}
+						}
+					},
+					"BeamVector": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 2,
+								"maxItems": 2
+							},
+							{
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							}
+						]
+					},
+					"IntegratorParams": {
+						"type": "object",
+						"properties": {
+							"mechanics": {
+								"$ref": "#/$defs/Mechanics",
+								"default": "relativistic"
+							},
+							"dt_init": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-12,
+								"exclusiveMinimum": 0
+							},
+							"dt_min": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-16,
+								"exclusiveMinimum": 0
+							},
+							"dt_max": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-9,
+								"exclusiveMinimum": 0
+							},
+							"rtol": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-9,
+								"exclusiveMinimum": 0
+							},
+							"atol": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-15,
+								"exclusiveMinimum": 0
+							},
+							"max_steps": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"default": 20000
+							},
+							"t_max": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-6,
+								"exclusiveMinimum": 0
+							},
+							"store_every": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"default": 10
+							}
+						}
+					},
+					"Mechanics": {
+						"type": "string",
+						"enum": [
+							"relativistic",
+							"classical"
+						]
+					},
+					"EnsembleParams": {
+						"type": "object",
+						"properties": {
+							"exit_plane": {
+								"$ref": "#/$defs/ExitPlane"
+							},
+							"slit_centre": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double",
+								"default": null
+							},
+							"slit_half_width": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double",
+								"default": null
+							},
+							"detector_plane_z": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double",
+								"default": null
+							},
+							"store_trajectories": {
+								"type": "boolean",
+								"default": false
+							}
+						},
+						"required": [
+							"exit_plane"
+						]
+					},
+					"ExitPlane": {
+						"type": "string",
+						"enum": [
+							"y_cross_zero",
+							"y_cross_positive"
+						]
+					},
+					"SpaceChargeParams": {
+						"type": "object",
+						"properties": {
+							"beam_current": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"r_max": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"z_min": {
+								"type": "number",
+								"format": "double"
+							},
+							"z_max": {
+								"type": "number",
+								"format": "double"
+							},
+							"nr": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nz": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"max_iter": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"default": 20
+							},
+							"tol": {
+								"type": "number",
+								"format": "double",
+								"default": 0.001,
+								"exclusiveMinimum": 0
+							}
+						},
+						"required": [
+							"beam_current",
+							"r_max",
+							"z_min",
+							"z_max",
+							"nr",
+							"nz"
+						]
+					},
+					"MagneticFieldParams": {
+						"type": "object",
+						"properties": {
+							"coils": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Coil"
+								}
+							}
+						},
+						"required": [
+							"coils"
+						]
+					},
+					"Coil": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "circular_loop"
+									},
+									"centre": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"axis": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"R": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"I": {
+										"type": "number",
+										"format": "double"
+									}
+								},
+								"required": [
+									"type",
+									"centre",
+									"axis",
+									"R",
+									"I"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "solenoid"
+									},
+									"centre": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"axis": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"R": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"I": {
+										"type": "number",
+										"format": "double"
+									},
+									"N": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									},
+									"length": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									}
+								},
+								"required": [
+									"type",
+									"centre",
+									"axis",
+									"R",
+									"I",
+									"N",
+									"length"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "helmholtz"
+									},
+									"centre": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"axis": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"R": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"I": {
+										"type": "number",
+										"format": "double"
+									},
+									"N": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991,
+										"default": 1
+									},
+									"spacing": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									}
+								},
+								"required": [
+									"type",
+									"centre",
+									"axis",
+									"R",
+									"I",
+									"spacing"
+								]
+							}
+						]
+					},
+					"SymmetryParams": {
+						"type": "object",
+						"properties": {
+							"mirrorMode": {
+								"$ref": "#/$defs/MirrorMode",
+								"default": "none"
+							}
+						}
+					},
+					"MirrorMode": {
+						"type": "string",
+						"enum": [
+							"none",
+							"mirror",
+							"biaxial"
+						]
+					},
+					"CallbackParams": {
+						"type": "object",
+						"properties": {
+							"drag": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/ViscousDragParams"
+									},
+									{
+										"type": "null"
+									}
+								],
+								"default": null
+							},
+							"rf_drives": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/RfDriveParams"
+								},
+								"default": []
+							},
+							"radial_aperture": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/RadialApertureParams"
+									},
+									{
+										"type": "null"
+									}
+								],
+								"default": null
+							}
+						}
+					},
+					"ViscousDragParams": {
+						"type": "object",
+						"properties": {
+							"drag_coeff": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							}
+						},
+						"required": [
+							"drag_coeff"
+						]
+					},
+					"RfDriveParams": {
+						"type": "object",
+						"properties": {
+							"electrode": {
+								"type": "string",
+								"minLength": 1
+							},
+							"V_dc": {
+								"type": "number",
+								"format": "double"
+							},
+							"V_rf": {
+								"type": "number",
+								"format": "double"
+							},
+							"omega": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"phase": {
+								"type": "number",
+								"format": "double",
+								"default": 0.0
+							}
+						},
+						"required": [
+							"electrode",
+							"V_dc",
+							"V_rf",
+							"omega"
+						]
+					},
+					"RadialApertureParams": {
+						"type": "object",
+						"properties": {
+							"r_max": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"z_min": {
+								"type": "number",
+								"format": "double"
+							},
+							"z_max": {
+								"type": "number",
+								"format": "double"
+							}
+						},
+						"required": [
+							"r_max",
+							"z_min",
+							"z_max"
+						]
+					},
+					"UnitFieldsParams": {
+						"type": "object",
+						"properties": {
+							"voltages": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "number",
+									"format": "double"
+								}
+							}
+						},
+						"required": [
+							"voltages"
+						]
+					},
+					"LiveTuningParams": {
+						"type": "object",
+						"properties": {
+							"enabled": {
+								"type": "boolean"
+							},
+							"preview_rays": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 10,
+								"maximum": 1000
+							}
+						}
+					},
+					"TargetParams": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"$ref": "#/$defs/TargetType"
+							}
+						},
+						"required": [
+							"type"
+						]
+					},
+					"TargetType": {
+						"type": "string",
+						"enum": [
+							"aperture",
+							"plane",
+							"slit"
+						]
+					}
+				},
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"projectId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"description": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"simulatorType": {
+						"$ref": "#/$defs/SimulatorType",
+						"default": "ion_optics"
+					},
+					"geometryId": {
+						"type": "string"
+					},
+					"params": {
+						"$ref": "#/$defs/IonOpticsParams"
+					}
+				},
+				"required": [
+					"projectId",
+					"name"
+				]
+			},
+			"output": {
+				"$defs": {
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"title": "Model",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"projectId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"simulatorType": {
+						"type": "string"
+					},
+					"geometryId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"params": true,
+					"isTemplate": {
+						"type": "boolean"
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"updatedAt": {
+						"$ref": "#/$defs/Timestamp"
+					}
+				},
+				"required": [
+					"id",
+					"projectId",
+					"name",
+					"description",
+					"simulatorType",
+					"geometryId",
+					"params",
+					"isTemplate",
+					"createdAt",
+					"updatedAt"
+				]
+			}
+		},
+		"models.delete": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"required": [
+					"deleted"
+				],
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"deleted": {
+						"type": "boolean",
+						"const": true
+					}
+				}
+			}
+		},
+		"models.get": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"ResultWarningSummary": {
+						"type": "object",
+						"properties": {
+							"count": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"worstSeverity": {
+								"$ref": "#/$defs/ResultWarningSeverity"
+							}
+						},
+						"required": [
+							"count",
+							"worstSeverity"
+						]
+					},
+					"ResultWarningSeverity": {
+						"type": "string",
+						"enum": [
+							"severe",
+							"caution"
+						]
+					}
+				},
+				"title": "ModelWithCounts",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"projectId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"simulatorType": {
+						"type": "string"
+					},
+					"geometryId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"params": true,
+					"isTemplate": {
+						"type": "boolean"
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"updatedAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"runCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"latestRunStatus": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"latestRunWarningSummary": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/ResultWarningSummary"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"id",
+					"projectId",
+					"name",
+					"description",
+					"simulatorType",
+					"geometryId",
+					"params",
+					"isTemplate",
+					"createdAt",
+					"updatedAt",
+					"runCount",
+					"latestRunStatus",
+					"latestRunWarningSummary"
+				]
+			}
+		},
+		"models.list": {
+			"input": {
+				"$defs": {
+					"SimulatorType": {
+						"type": "string",
+						"enum": [
+							"ion_optics"
+						]
+					}
+				},
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"simulatorType": {
+						"$ref": "#/$defs/SimulatorType"
+					},
+					"search": {
+						"type": "string"
+					},
+					"projectId": {
+						"type": "string"
+					},
+					"limit": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 1,
+						"maximum": 100,
+						"default": 25
+					},
+					"offset": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"default": 0
+					}
+				}
+			},
+			"output": {
+				"required": [
+					"items",
+					"total"
+				],
+				"title": "Page",
+				"$defs": {
+					"Model": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"projectId": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"name": {
+								"type": "string"
+							},
+							"description": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"simulatorType": {
+								"type": "string"
+							},
+							"geometryId": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"params": true,
+							"isTemplate": {
+								"type": "boolean"
+							},
+							"createdAt": {
+								"$ref": "#/$defs/Timestamp"
+							},
+							"updatedAt": {
+								"$ref": "#/$defs/Timestamp"
+							}
+						},
+						"required": [
+							"id",
+							"projectId",
+							"name",
+							"description",
+							"simulatorType",
+							"geometryId",
+							"params",
+							"isTemplate",
+							"createdAt",
+							"updatedAt"
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"type": "object",
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/$defs/Model"
+						},
+						"type": "array"
+					},
+					"total": {
+						"format": "int64",
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"models.listTemplates": {
+			"input": {
+				"properties": {
+					"search": {
+						"type": "string"
+					},
+					"limit": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 1,
+						"maximum": 100,
+						"default": 50
+					},
+					"offset": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"default": 0
+					}
+				},
+				"title": "Input",
+				"type": "object"
+			},
+			"output": {
+				"required": [
+					"items",
+					"total"
+				],
+				"title": "Page",
+				"$defs": {
+					"Model": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"projectId": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"name": {
+								"type": "string"
+							},
+							"description": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"simulatorType": {
+								"type": "string"
+							},
+							"geometryId": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"params": true,
+							"isTemplate": {
+								"type": "boolean"
+							},
+							"createdAt": {
+								"$ref": "#/$defs/Timestamp"
+							},
+							"updatedAt": {
+								"$ref": "#/$defs/Timestamp"
+							}
+						},
+						"required": [
+							"id",
+							"projectId",
+							"name",
+							"description",
+							"simulatorType",
+							"geometryId",
+							"params",
+							"isTemplate",
+							"createdAt",
+							"updatedAt"
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"type": "object",
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/$defs/Model"
+						},
+						"type": "array"
+					},
+					"total": {
+						"format": "int64",
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"models.runs.create": {
+			"input": {
+				"$defs": {
+					"IonOpticsParams": {
+						"type": "object",
+						"properties": {
+							"solver": {
+								"$ref": "#/$defs/SolverParams"
+							},
+							"beam": {
+								"$ref": "#/$defs/BeamParams"
+							},
+							"integrator": {
+								"$ref": "#/$defs/IntegratorParams"
+							},
+							"ensemble": {
+								"$ref": "#/$defs/EnsembleParams"
+							},
+							"spaceCharge": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/SpaceChargeParams"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"magneticField": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/MagneticFieldParams"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"symmetry": {
+								"$ref": "#/$defs/SymmetryParams"
+							},
+							"callbacks": {
+								"$ref": "#/$defs/CallbackParams"
+							},
+							"unit_fields": {
+								"$ref": "#/$defs/UnitFieldsParams"
+							},
+							"live_tuning": {
+								"$ref": "#/$defs/LiveTuningParams"
+							},
+							"target": {
+								"$ref": "#/$defs/TargetParams"
+							}
+						}
+					},
+					"SolverParams": {
+						"type": "object",
+						"properties": {
+							"solver_type": {
+								"$ref": "#/$defs/SolverType"
+							},
+							"resolution": {
+								"$ref": "#/$defs/SolverResolution"
+							}
+						},
+						"required": [
+							"solver_type"
+						]
+					},
+					"SolverType": {
+						"type": "string",
+						"enum": [
+							"bem_axisym",
+							"fd_axisym",
+							"fd_2d",
+							"bem_3d",
+							"fd",
+							"fd_3d",
+							"bem_2d",
+							"hybrid"
+						]
+					},
+					"SolverResolution": {
+						"type": "object",
+						"properties": {
+							"n_segments": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"quadrature_order": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"rtol": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"max_iter": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nr": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nz": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nx": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"ny": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"z_max": {
+								"type": "number",
+								"format": "double"
+							}
+						}
+					},
+					"BeamParams": {
+						"type": "object",
+						"properties": {
+							"position": {
+								"$ref": "#/$defs/BeamVector",
+								"default": [
+									-0.05,
+									0.0
+								]
+							},
+							"direction": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/BeamVector"
+									},
+									{
+										"type": "null"
+									}
+								],
+								"default": null
+							},
+							"E_nominal": {
+								"type": "number",
+								"format": "double",
+								"minimum": 0,
+								"default": 50.0
+							},
+							"dE_fwhm": {
+								"type": "number",
+								"format": "double",
+								"minimum": 0,
+								"default": 0.0
+							},
+							"angle_fwhm_deg": {
+								"type": "number",
+								"format": "double",
+								"minimum": 0,
+								"default": 0.0
+							},
+							"mass_amu": {
+								"type": "number",
+								"format": "double",
+								"default": 1.0,
+								"exclusiveMinimum": 0
+							},
+							"charge_number": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991,
+								"default": 1
+							},
+							"n_particles": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"default": 100
+							},
+							"seed": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991,
+								"default": 42
+							}
+						}
+					},
+					"BeamVector": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 2,
+								"maxItems": 2
+							},
+							{
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							}
+						]
+					},
+					"IntegratorParams": {
+						"type": "object",
+						"properties": {
+							"mechanics": {
+								"$ref": "#/$defs/Mechanics",
+								"default": "relativistic"
+							},
+							"dt_init": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-12,
+								"exclusiveMinimum": 0
+							},
+							"dt_min": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-16,
+								"exclusiveMinimum": 0
+							},
+							"dt_max": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-9,
+								"exclusiveMinimum": 0
+							},
+							"rtol": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-9,
+								"exclusiveMinimum": 0
+							},
+							"atol": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-15,
+								"exclusiveMinimum": 0
+							},
+							"max_steps": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"default": 20000
+							},
+							"t_max": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-6,
+								"exclusiveMinimum": 0
+							},
+							"store_every": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"default": 10
+							}
+						}
+					},
+					"Mechanics": {
+						"type": "string",
+						"enum": [
+							"relativistic",
+							"classical"
+						]
+					},
+					"EnsembleParams": {
+						"type": "object",
+						"properties": {
+							"exit_plane": {
+								"$ref": "#/$defs/ExitPlane"
+							},
+							"slit_centre": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double",
+								"default": null
+							},
+							"slit_half_width": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double",
+								"default": null
+							},
+							"detector_plane_z": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double",
+								"default": null
+							},
+							"store_trajectories": {
+								"type": "boolean",
+								"default": false
+							}
+						},
+						"required": [
+							"exit_plane"
+						]
+					},
+					"ExitPlane": {
+						"type": "string",
+						"enum": [
+							"y_cross_zero",
+							"y_cross_positive"
+						]
+					},
+					"SpaceChargeParams": {
+						"type": "object",
+						"properties": {
+							"beam_current": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"r_max": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"z_min": {
+								"type": "number",
+								"format": "double"
+							},
+							"z_max": {
+								"type": "number",
+								"format": "double"
+							},
+							"nr": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nz": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"max_iter": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"default": 20
+							},
+							"tol": {
+								"type": "number",
+								"format": "double",
+								"default": 0.001,
+								"exclusiveMinimum": 0
+							}
+						},
+						"required": [
+							"beam_current",
+							"r_max",
+							"z_min",
+							"z_max",
+							"nr",
+							"nz"
+						]
+					},
+					"MagneticFieldParams": {
+						"type": "object",
+						"properties": {
+							"coils": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Coil"
+								}
+							}
+						},
+						"required": [
+							"coils"
+						]
+					},
+					"Coil": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "circular_loop"
+									},
+									"centre": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"axis": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"R": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"I": {
+										"type": "number",
+										"format": "double"
+									}
+								},
+								"required": [
+									"type",
+									"centre",
+									"axis",
+									"R",
+									"I"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "solenoid"
+									},
+									"centre": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"axis": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"R": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"I": {
+										"type": "number",
+										"format": "double"
+									},
+									"N": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									},
+									"length": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									}
+								},
+								"required": [
+									"type",
+									"centre",
+									"axis",
+									"R",
+									"I",
+									"N",
+									"length"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "helmholtz"
+									},
+									"centre": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"axis": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"R": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"I": {
+										"type": "number",
+										"format": "double"
+									},
+									"N": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991,
+										"default": 1
+									},
+									"spacing": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									}
+								},
+								"required": [
+									"type",
+									"centre",
+									"axis",
+									"R",
+									"I",
+									"spacing"
+								]
+							}
+						]
+					},
+					"SymmetryParams": {
+						"type": "object",
+						"properties": {
+							"mirrorMode": {
+								"$ref": "#/$defs/MirrorMode",
+								"default": "none"
+							}
+						}
+					},
+					"MirrorMode": {
+						"type": "string",
+						"enum": [
+							"none",
+							"mirror",
+							"biaxial"
+						]
+					},
+					"CallbackParams": {
+						"type": "object",
+						"properties": {
+							"drag": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/ViscousDragParams"
+									},
+									{
+										"type": "null"
+									}
+								],
+								"default": null
+							},
+							"rf_drives": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/RfDriveParams"
+								},
+								"default": []
+							},
+							"radial_aperture": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/RadialApertureParams"
+									},
+									{
+										"type": "null"
+									}
+								],
+								"default": null
+							}
+						}
+					},
+					"ViscousDragParams": {
+						"type": "object",
+						"properties": {
+							"drag_coeff": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							}
+						},
+						"required": [
+							"drag_coeff"
+						]
+					},
+					"RfDriveParams": {
+						"type": "object",
+						"properties": {
+							"electrode": {
+								"type": "string",
+								"minLength": 1
+							},
+							"V_dc": {
+								"type": "number",
+								"format": "double"
+							},
+							"V_rf": {
+								"type": "number",
+								"format": "double"
+							},
+							"omega": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"phase": {
+								"type": "number",
+								"format": "double",
+								"default": 0.0
+							}
+						},
+						"required": [
+							"electrode",
+							"V_dc",
+							"V_rf",
+							"omega"
+						]
+					},
+					"RadialApertureParams": {
+						"type": "object",
+						"properties": {
+							"r_max": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"z_min": {
+								"type": "number",
+								"format": "double"
+							},
+							"z_max": {
+								"type": "number",
+								"format": "double"
+							}
+						},
+						"required": [
+							"r_max",
+							"z_min",
+							"z_max"
+						]
+					},
+					"UnitFieldsParams": {
+						"type": "object",
+						"properties": {
+							"voltages": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "number",
+									"format": "double"
+								}
+							}
+						},
+						"required": [
+							"voltages"
+						]
+					},
+					"LiveTuningParams": {
+						"type": "object",
+						"properties": {
+							"enabled": {
+								"type": "boolean"
+							},
+							"preview_rays": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 10,
+								"maximum": 1000
+							}
+						}
+					},
+					"TargetParams": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"$ref": "#/$defs/TargetType"
+							}
+						},
+						"required": [
+							"type"
+						]
+					},
+					"TargetType": {
+						"type": "string",
+						"enum": [
+							"aperture",
+							"plane",
+							"slit"
+						]
+					},
+					"CreateKind": {
+						"type": "string",
+						"enum": [
+							"simulate",
+							"solve",
+							"run_bundle"
+						]
+					}
+				},
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"modelId": {
+						"type": "string"
+					},
+					"params": {
+						"$ref": "#/$defs/IonOpticsParams"
+					},
+					"kind": {
+						"$ref": "#/$defs/CreateKind"
+					},
+					"parentRunId": {
+						"type": "string"
+					},
+					"rerunOf": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"modelId"
+				]
+			},
+			"output": {
+				"$defs": {
+					"RunStatus": {
+						"type": "string",
+						"enum": [
+							"queued",
+							"running",
+							"completed",
+							"failed",
+							"cancelled",
+							"interrupted"
+						]
+					},
+					"RunKind": {
+						"type": "string",
+						"enum": [
+							"simulation"
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"Mechanics": {
+						"type": "string",
+						"enum": [
+							"relativistic",
+							"classical"
+						]
+					}
+				},
+				"title": "Run",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"modelId": {
+						"type": "string"
+					},
+					"seq": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"status": {
+						"$ref": "#/$defs/RunStatus"
+					},
+					"simulatorType": {
+						"type": "string"
+					},
+					"geometryId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"params": true,
+					"kind": {
+						"$ref": "#/$defs/RunKind"
+					},
+					"errorMessage": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"errorCode": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"startedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"completedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"filesDeletedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"mechanics": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Mechanics"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"solverCommit": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"appVersion": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"parentRunId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"note": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"modelId",
+					"seq",
+					"status",
+					"simulatorType",
+					"geometryId",
+					"params",
+					"kind",
+					"errorMessage",
+					"errorCode",
+					"createdAt",
+					"startedAt",
+					"completedAt",
+					"filesDeletedAt",
+					"mechanics",
+					"solverCommit",
+					"appVersion",
+					"parentRunId",
+					"note"
+				]
+			}
+		},
+		"models.runs.list": {
+			"input": {
+				"$defs": {
+					"RunStatus": {
+						"type": "string",
+						"enum": [
+							"queued",
+							"running",
+							"completed",
+							"failed",
+							"cancelled",
+							"interrupted"
+						]
+					}
+				},
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"modelId": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/$defs/RunStatus"
+					},
+					"limit": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 1,
+						"maximum": 100,
+						"default": 25
+					},
+					"offset": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"default": 0
+					}
+				},
+				"required": [
+					"modelId"
+				]
+			},
+			"output": {
+				"required": [
+					"items",
+					"total"
+				],
+				"title": "Page",
+				"$defs": {
+					"RunListItem": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"modelId": {
+								"type": "string"
+							},
+							"seq": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991
+							},
+							"status": {
+								"$ref": "#/$defs/RunStatus"
+							},
+							"simulatorType": {
+								"type": "string"
+							},
+							"geometryId": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"params": true,
+							"kind": {
+								"$ref": "#/$defs/RunKind"
+							},
+							"errorMessage": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"errorCode": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"createdAt": {
+								"$ref": "#/$defs/Timestamp"
+							},
+							"startedAt": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Timestamp"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"completedAt": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Timestamp"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"filesDeletedAt": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Timestamp"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"mechanics": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Mechanics"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"solverCommit": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"appVersion": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"parentRunId": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"note": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"warningSummary": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/ResultWarningSummary"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"transmission": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/RunTransmission"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"changes": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/RunChanges"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"required": [
+							"id",
+							"modelId",
+							"seq",
+							"status",
+							"simulatorType",
+							"geometryId",
+							"params",
+							"kind",
+							"errorMessage",
+							"errorCode",
+							"createdAt",
+							"startedAt",
+							"completedAt",
+							"filesDeletedAt",
+							"mechanics",
+							"solverCommit",
+							"appVersion",
+							"parentRunId",
+							"note",
+							"warningSummary",
+							"transmission",
+							"changes"
+						]
+					},
+					"RunStatus": {
+						"type": "string",
+						"enum": [
+							"queued",
+							"running",
+							"completed",
+							"failed",
+							"cancelled",
+							"interrupted"
+						]
+					},
+					"RunKind": {
+						"type": "string",
+						"enum": [
+							"simulation"
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"Mechanics": {
+						"type": "string",
+						"enum": [
+							"relativistic",
+							"classical"
+						]
+					},
+					"ResultWarningSummary": {
+						"type": "object",
+						"properties": {
+							"count": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"worstSeverity": {
+								"$ref": "#/$defs/ResultWarningSeverity"
+							}
+						},
+						"required": [
+							"count",
+							"worstSeverity"
+						]
+					},
+					"ResultWarningSeverity": {
+						"type": "string",
+						"enum": [
+							"severe",
+							"caution"
+						]
+					},
+					"RunTransmission": {
+						"type": "object",
+						"properties": {
+							"transmitted": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0,
+								"maximum": 9007199254740991
+							},
+							"launched": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0,
+								"maximum": 9007199254740991
+							}
+						},
+						"required": [
+							"transmitted",
+							"launched"
+						]
+					},
+					"RunChanges": {
+						"type": "object",
+						"properties": {
+							"voltages": {
+								"type": [
+									"array",
+									"null"
+								],
+								"items": {
+									"$ref": "#/$defs/VoltageChange"
+								}
+							},
+							"params": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/ParamChange"
+								}
+							},
+							"geometry": {
+								"type": [
+									"boolean",
+									"null"
+								]
+							},
+							"previousRunId": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"voltages",
+							"params",
+							"geometry",
+							"previousRunId"
+						]
+					},
+					"VoltageChange": {
+						"type": "object",
+						"properties": {
+							"name": {
+								"type": "string"
+							},
+							"from": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"to": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							}
+						},
+						"required": [
+							"name",
+							"from",
+							"to"
+						]
+					},
+					"ParamChange": {
+						"type": "object",
+						"properties": {
+							"path": {
+								"type": "string"
+							},
+							"from": true,
+							"to": true
+						},
+						"required": [
+							"path",
+							"from",
+							"to"
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/$defs/RunListItem"
+						},
+						"type": "array"
+					},
+					"total": {
+						"format": "int64",
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"models.runs.meshBudget": {
+			"input": {
+				"$defs": {
+					"SerializedGeometry": {
+						"type": "object",
+						"properties": {
+							"version": {
+								"const": 1
+							},
+							"units": {
+								"$ref": "#/$defs/Units"
+							},
+							"symmetry": {
+								"$ref": "#/$defs/Symmetry",
+								"default": "none"
+							},
+							"vertices": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Vertex"
+								}
+							},
+							"edges": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Edge"
+								}
+							},
+							"faces": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Face"
+								}
+							},
+							"boundingBox": {
+								"$ref": "#/$defs/BoundingBox"
+							},
+							"groups": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Group"
+								}
+							},
+							"groupOrder": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"importSource": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/GeometryImportSource"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"required": [
+							"version",
+							"units",
+							"vertices",
+							"edges",
+							"faces",
+							"boundingBox",
+							"groups",
+							"groupOrder"
+						]
+					},
+					"Units": {
+						"type": "string",
+						"enum": [
+							"m"
+						]
+					},
+					"Symmetry": {
+						"type": "string",
+						"enum": [
+							"none",
+							"axisymmetric",
+							"planar"
+						]
+					},
+					"Vertex": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"position": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							}
+						},
+						"required": [
+							"id",
+							"position"
+						]
+					},
+					"Edge": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"v0": {
+								"type": "string"
+							},
+							"v1": {
+								"type": "string"
+							},
+							"faceIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							}
+						},
+						"required": [
+							"id",
+							"v0",
+							"v1"
+						]
+					},
+					"Face": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"vertexIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"edgeIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"id",
+							"vertexIds",
+							"edgeIds"
+						]
+					},
+					"BoundingBox": {
+						"type": "object",
+						"properties": {
+							"size": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							},
+							"voltage": {
+								"type": "number",
+								"format": "double"
+							}
+						},
+						"required": [
+							"size",
+							"voltage"
+						]
+					},
+					"Group": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"color": {
+								"type": "string"
+							},
+							"voltage": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"faceIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							},
+							"edgeIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"color",
+							"voltage"
+						]
+					},
+					"GeometryImportSource": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "stl"
+									}
+								},
+								"$ref": "#/$defs/StlImportSource",
+								"required": [
+									"kind"
+								]
+							}
+						]
+					},
+					"StlMode": {
+						"type": "string",
+						"enum": [
+							"run_only"
+						]
+					},
+					"StlImportSource": {
+						"type": "object",
+						"properties": {
+							"mode": {
+								"$ref": "#/$defs/StlMode"
+							},
+							"filename": {
+								"type": "string",
+								"minLength": 1
+							},
+							"unitScaleMeters": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"componentCount": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							}
+						},
+						"required": [
+							"mode",
+							"filename",
+							"unitScaleMeters",
+							"componentCount"
+						]
+					},
+					"MeshParams": {
+						"type": "object",
+						"properties": {
+							"solver": {
+								"$ref": "#/$defs/SolverParams"
+							}
+						}
+					},
+					"SolverParams": {
+						"type": "object",
+						"properties": {
+							"solver_type": {
+								"$ref": "#/$defs/SolverType"
+							},
+							"resolution": {
+								"$ref": "#/$defs/SolverResolution"
+							}
+						},
+						"required": [
+							"solver_type"
+						]
+					},
+					"SolverType": {
+						"type": "string",
+						"enum": [
+							"bem_axisym",
+							"fd_axisym",
+							"fd_2d",
+							"bem_3d",
+							"fd",
+							"fd_3d",
+							"bem_2d",
+							"hybrid"
+						]
+					},
+					"SolverResolution": {
+						"type": "object",
+						"properties": {
+							"n_segments": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"quadrature_order": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"rtol": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"max_iter": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nr": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nz": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nx": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"ny": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"z_max": {
+								"type": "number",
+								"format": "double"
+							}
+						}
+					}
+				},
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"geometryData": {
+						"$ref": "#/$defs/SerializedGeometry"
+					},
+					"params": {
+						"$ref": "#/$defs/MeshParams"
+					}
+				},
+				"required": [
+					"geometryData",
+					"params"
+				]
+			},
+			"output": {
+				"$defs": {
+					"MeshBudget": {
+						"type": "object",
+						"properties": {
+							"input_stl_triangles": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0,
+								"maximum": 9007199254740991
+							},
+							"generated_panels": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0,
+								"maximum": 9007199254740991
+							},
+							"refined_panels": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0,
+								"maximum": 9007199254740991
+							},
+							"panel_limit": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"fits": {
+								"type": "boolean"
+							},
+							"counts_are_lower_bounds": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"input_stl_triangles",
+							"generated_panels",
+							"refined_panels",
+							"panel_limit",
+							"fits",
+							"counts_are_lower_bounds"
+						]
+					}
+				},
+				"title": "MeshBudgetOrNull",
+				"anyOf": [
+					{
+						"$ref": "#/$defs/MeshBudget"
+					},
+					{
+						"type": "null"
+					}
+				]
+			}
+		},
+		"models.update": {
+			"input": {
+				"$defs": {
+					"IonOpticsParams": {
+						"type": "object",
+						"properties": {
+							"solver": {
+								"$ref": "#/$defs/SolverParams"
+							},
+							"beam": {
+								"$ref": "#/$defs/BeamParams"
+							},
+							"integrator": {
+								"$ref": "#/$defs/IntegratorParams"
+							},
+							"ensemble": {
+								"$ref": "#/$defs/EnsembleParams"
+							},
+							"spaceCharge": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/SpaceChargeParams"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"magneticField": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/MagneticFieldParams"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"symmetry": {
+								"$ref": "#/$defs/SymmetryParams"
+							},
+							"callbacks": {
+								"$ref": "#/$defs/CallbackParams"
+							},
+							"unit_fields": {
+								"$ref": "#/$defs/UnitFieldsParams"
+							},
+							"live_tuning": {
+								"$ref": "#/$defs/LiveTuningParams"
+							},
+							"target": {
+								"$ref": "#/$defs/TargetParams"
+							}
+						}
+					},
+					"SolverParams": {
+						"type": "object",
+						"properties": {
+							"solver_type": {
+								"$ref": "#/$defs/SolverType"
+							},
+							"resolution": {
+								"$ref": "#/$defs/SolverResolution"
+							}
+						},
+						"required": [
+							"solver_type"
+						]
+					},
+					"SolverType": {
+						"type": "string",
+						"enum": [
+							"bem_axisym",
+							"fd_axisym",
+							"fd_2d",
+							"bem_3d",
+							"fd",
+							"fd_3d",
+							"bem_2d",
+							"hybrid"
+						]
+					},
+					"SolverResolution": {
+						"type": "object",
+						"properties": {
+							"n_segments": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"quadrature_order": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"rtol": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"max_iter": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nr": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nz": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nx": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"ny": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"z_max": {
+								"type": "number",
+								"format": "double"
+							}
+						}
+					},
+					"BeamParams": {
+						"type": "object",
+						"properties": {
+							"position": {
+								"$ref": "#/$defs/BeamVector",
+								"default": [
+									-0.05,
+									0.0
+								]
+							},
+							"direction": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/BeamVector"
+									},
+									{
+										"type": "null"
+									}
+								],
+								"default": null
+							},
+							"E_nominal": {
+								"type": "number",
+								"format": "double",
+								"minimum": 0,
+								"default": 50.0
+							},
+							"dE_fwhm": {
+								"type": "number",
+								"format": "double",
+								"minimum": 0,
+								"default": 0.0
+							},
+							"angle_fwhm_deg": {
+								"type": "number",
+								"format": "double",
+								"minimum": 0,
+								"default": 0.0
+							},
+							"mass_amu": {
+								"type": "number",
+								"format": "double",
+								"default": 1.0,
+								"exclusiveMinimum": 0
+							},
+							"charge_number": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991,
+								"default": 1
+							},
+							"n_particles": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"default": 100
+							},
+							"seed": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991,
+								"default": 42
+							}
+						}
+					},
+					"BeamVector": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 2,
+								"maxItems": 2
+							},
+							{
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							}
+						]
+					},
+					"IntegratorParams": {
+						"type": "object",
+						"properties": {
+							"mechanics": {
+								"$ref": "#/$defs/Mechanics",
+								"default": "relativistic"
+							},
+							"dt_init": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-12,
+								"exclusiveMinimum": 0
+							},
+							"dt_min": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-16,
+								"exclusiveMinimum": 0
+							},
+							"dt_max": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-9,
+								"exclusiveMinimum": 0
+							},
+							"rtol": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-9,
+								"exclusiveMinimum": 0
+							},
+							"atol": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-15,
+								"exclusiveMinimum": 0
+							},
+							"max_steps": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"default": 20000
+							},
+							"t_max": {
+								"type": "number",
+								"format": "double",
+								"default": 1e-6,
+								"exclusiveMinimum": 0
+							},
+							"store_every": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"default": 10
+							}
+						}
+					},
+					"Mechanics": {
+						"type": "string",
+						"enum": [
+							"relativistic",
+							"classical"
+						]
+					},
+					"EnsembleParams": {
+						"type": "object",
+						"properties": {
+							"exit_plane": {
+								"$ref": "#/$defs/ExitPlane"
+							},
+							"slit_centre": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double",
+								"default": null
+							},
+							"slit_half_width": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double",
+								"default": null
+							},
+							"detector_plane_z": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double",
+								"default": null
+							},
+							"store_trajectories": {
+								"type": "boolean",
+								"default": false
+							}
+						},
+						"required": [
+							"exit_plane"
+						]
+					},
+					"ExitPlane": {
+						"type": "string",
+						"enum": [
+							"y_cross_zero",
+							"y_cross_positive"
+						]
+					},
+					"SpaceChargeParams": {
+						"type": "object",
+						"properties": {
+							"beam_current": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"r_max": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"z_min": {
+								"type": "number",
+								"format": "double"
+							},
+							"z_max": {
+								"type": "number",
+								"format": "double"
+							},
+							"nr": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"nz": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"max_iter": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"default": 20
+							},
+							"tol": {
+								"type": "number",
+								"format": "double",
+								"default": 0.001,
+								"exclusiveMinimum": 0
+							}
+						},
+						"required": [
+							"beam_current",
+							"r_max",
+							"z_min",
+							"z_max",
+							"nr",
+							"nz"
+						]
+					},
+					"MagneticFieldParams": {
+						"type": "object",
+						"properties": {
+							"coils": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Coil"
+								}
+							}
+						},
+						"required": [
+							"coils"
+						]
+					},
+					"Coil": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "circular_loop"
+									},
+									"centre": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"axis": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"R": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"I": {
+										"type": "number",
+										"format": "double"
+									}
+								},
+								"required": [
+									"type",
+									"centre",
+									"axis",
+									"R",
+									"I"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "solenoid"
+									},
+									"centre": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"axis": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"R": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"I": {
+										"type": "number",
+										"format": "double"
+									},
+									"N": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									},
+									"length": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									}
+								},
+								"required": [
+									"type",
+									"centre",
+									"axis",
+									"R",
+									"I",
+									"N",
+									"length"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "helmholtz"
+									},
+									"centre": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"axis": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"R": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"I": {
+										"type": "number",
+										"format": "double"
+									},
+									"N": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991,
+										"default": 1
+									},
+									"spacing": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									}
+								},
+								"required": [
+									"type",
+									"centre",
+									"axis",
+									"R",
+									"I",
+									"spacing"
+								]
+							}
+						]
+					},
+					"SymmetryParams": {
+						"type": "object",
+						"properties": {
+							"mirrorMode": {
+								"$ref": "#/$defs/MirrorMode",
+								"default": "none"
+							}
+						}
+					},
+					"MirrorMode": {
+						"type": "string",
+						"enum": [
+							"none",
+							"mirror",
+							"biaxial"
+						]
+					},
+					"CallbackParams": {
+						"type": "object",
+						"properties": {
+							"drag": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/ViscousDragParams"
+									},
+									{
+										"type": "null"
+									}
+								],
+								"default": null
+							},
+							"rf_drives": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/RfDriveParams"
+								},
+								"default": []
+							},
+							"radial_aperture": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/RadialApertureParams"
+									},
+									{
+										"type": "null"
+									}
+								],
+								"default": null
+							}
+						}
+					},
+					"ViscousDragParams": {
+						"type": "object",
+						"properties": {
+							"drag_coeff": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							}
+						},
+						"required": [
+							"drag_coeff"
+						]
+					},
+					"RfDriveParams": {
+						"type": "object",
+						"properties": {
+							"electrode": {
+								"type": "string",
+								"minLength": 1
+							},
+							"V_dc": {
+								"type": "number",
+								"format": "double"
+							},
+							"V_rf": {
+								"type": "number",
+								"format": "double"
+							},
+							"omega": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"phase": {
+								"type": "number",
+								"format": "double",
+								"default": 0.0
+							}
+						},
+						"required": [
+							"electrode",
+							"V_dc",
+							"V_rf",
+							"omega"
+						]
+					},
+					"RadialApertureParams": {
+						"type": "object",
+						"properties": {
+							"r_max": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"z_min": {
+								"type": "number",
+								"format": "double"
+							},
+							"z_max": {
+								"type": "number",
+								"format": "double"
+							}
+						},
+						"required": [
+							"r_max",
+							"z_min",
+							"z_max"
+						]
+					},
+					"UnitFieldsParams": {
+						"type": "object",
+						"properties": {
+							"voltages": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "number",
+									"format": "double"
+								}
+							}
+						},
+						"required": [
+							"voltages"
+						]
+					},
+					"LiveTuningParams": {
+						"type": "object",
+						"properties": {
+							"enabled": {
+								"type": "boolean"
+							},
+							"preview_rays": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 10,
+								"maximum": 1000
+							}
+						}
+					},
+					"TargetParams": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"$ref": "#/$defs/TargetType"
+							}
+						},
+						"required": [
+							"type"
+						]
+					},
+					"TargetType": {
+						"type": "string",
+						"enum": [
+							"aperture",
+							"plane",
+							"slit"
+						]
+					}
+				},
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"description": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"geometryId": {
+						"type": "string"
+					},
+					"params": {
+						"$ref": "#/$defs/IonOpticsParams"
+					}
+				},
+				"required": [
+					"id"
+				]
+			},
+			"output": {
+				"$defs": {
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"title": "Model",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"projectId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"simulatorType": {
+						"type": "string"
+					},
+					"geometryId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"params": true,
+					"isTemplate": {
+						"type": "boolean"
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"updatedAt": {
+						"$ref": "#/$defs/Timestamp"
+					}
+				},
+				"required": [
+					"id",
+					"projectId",
+					"name",
+					"description",
+					"simulatorType",
+					"geometryId",
+					"params",
+					"isTemplate",
+					"createdAt",
+					"updatedAt"
+				]
+			}
+		},
+		"projects.create": {
+			"input": {
+				"required": [
+					"name"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"description": {
+						"type": "string",
+						"maxLength": 2000
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"title": "Project",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"updatedAt": {
+						"$ref": "#/$defs/Timestamp"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"description",
+					"createdAt",
+					"updatedAt"
+				]
+			}
+		},
+		"projects.delete": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"required": [
+					"deleted"
+				],
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"deleted": {
+						"type": "boolean",
+						"const": true
+					}
+				}
+			}
+		},
+		"projects.get": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"updatedAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"modelCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991
+					},
+					"geometryCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"description",
+					"createdAt",
+					"updatedAt",
+					"modelCount",
+					"geometryCount"
+				]
+			}
+		},
+		"projects.list": {
+			"input": {
+				"properties": {
+					"limit": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 1,
+						"maximum": 100,
+						"default": 25
+					},
+					"offset": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"default": 0
+					},
+					"search": {
+						"type": "string"
+					}
+				},
+				"title": "Input",
+				"type": "object"
+			},
+			"output": {
+				"required": [
+					"items",
+					"total"
+				],
+				"title": "Page",
+				"$defs": {
+					"Project": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"description": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"createdAt": {
+								"$ref": "#/$defs/Timestamp"
+							},
+							"updatedAt": {
+								"$ref": "#/$defs/Timestamp"
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"description",
+							"createdAt",
+							"updatedAt"
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"type": "object",
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/$defs/Project"
+						},
+						"type": "array"
+					},
+					"total": {
+						"format": "int64",
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"projects.update": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"description": {
+						"type": "string",
+						"maxLength": 2000
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"title": "Project",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"updatedAt": {
+						"$ref": "#/$defs/Timestamp"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"description",
+					"createdAt",
+					"updatedAt"
+				]
+			}
+		},
+		"results.list": {
+			"input": {
+				"required": [
+					"runId"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"runId": {
+						"type": "string"
+					},
+					"limit": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 1,
+						"maximum": 100,
+						"default": 25
+					},
+					"offset": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"default": 0
+					}
+				}
+			},
+			"output": {
+				"required": [
+					"items",
+					"total"
+				],
+				"title": "Page",
+				"$defs": {
+					"ResultItem": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"runId": {
+								"type": "string"
+							},
+							"summary": true,
+							"distributions": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/ResultDistributions"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"solverMeta": true,
+							"terminationStats": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/TerminationStats"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"warnings": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/ResultWarning"
+								}
+							},
+							"transmission": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/TransmissionRule"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"fileSize": {
+								"type": [
+									"integer",
+									"null"
+								],
+								"format": "int64"
+							},
+							"createdAt": {
+								"$ref": "#/$defs/Timestamp"
+							}
+						},
+						"required": [
+							"id",
+							"runId",
+							"summary",
+							"distributions",
+							"solverMeta",
+							"terminationStats",
+							"warnings",
+							"transmission",
+							"fileSize",
+							"createdAt"
+						]
+					},
+					"ResultDistributions": {
+						"type": "object",
+						"properties": {
+							"input_energies_ev": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Histogram"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"exit_energies_ev": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Histogram"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"exit_positions_m": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Histogram"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"required": [
+							"input_energies_ev",
+							"exit_energies_ev",
+							"exit_positions_m"
+						]
+					},
+					"Histogram": {
+						"type": "object",
+						"properties": {
+							"count": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"min": {
+								"type": "number",
+								"format": "double"
+							},
+							"max": {
+								"type": "number",
+								"format": "double"
+							},
+							"mean": {
+								"type": "number",
+								"format": "double"
+							},
+							"bins": {
+								"type": "array",
+								"items": {
+									"type": "integer",
+									"format": "int64"
+								}
+							}
+						},
+						"required": [
+							"count",
+							"min",
+							"max",
+							"mean",
+							"bins"
+						]
+					},
+					"TerminationStats": {
+						"type": "object",
+						"properties": {
+							"by_reason": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "integer",
+									"format": "int64"
+								}
+							}
+						},
+						"required": [
+							"by_reason"
+						]
+					},
+					"ResultWarning": {
+						"type": "object",
+						"properties": {
+							"code": {
+								"type": "string"
+							},
+							"severity": {
+								"$ref": "#/$defs/ResultWarningSeverity"
+							},
+							"message": {
+								"type": "string"
+							},
+							"source": {
+								"$ref": "#/$defs/ResultWarningSource"
+							},
+							"field": {
+								"type": "string"
+							},
+							"value": {
+								"type": "number",
+								"format": "double"
+							}
+						},
+						"required": [
+							"code",
+							"severity",
+							"message",
+							"source"
+						]
+					},
+					"ResultWarningSeverity": {
+						"type": "string",
+						"enum": [
+							"severe",
+							"caution"
+						]
+					},
+					"ResultWarningSource": {
+						"type": "string",
+						"enum": [
+							"solver",
+							"app"
+						]
+					},
+					"TransmissionRule": {
+						"type": "object",
+						"properties": {
+							"detector_plane_z": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"slit": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/ShapedSlit"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"slit_at_last_point": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"detector_plane_z",
+							"slit",
+							"slit_at_last_point"
+						]
+					},
+					"ShapedSlit": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"shape": {
+										"type": "string",
+										"const": "band"
+									},
+									"centre": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"half_width": {
+										"type": "number",
+										"format": "double"
+									},
+									"normal": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"width_axis": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									}
+								},
+								"required": [
+									"shape",
+									"centre",
+									"half_width",
+									"normal",
+									"width_axis"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"shape": {
+										"type": "string",
+										"const": "annulus"
+									},
+									"centre": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"half_width": {
+										"type": "number",
+										"format": "double"
+									},
+									"normal": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									},
+									"radius": {
+										"type": "number",
+										"format": "double"
+									}
+								},
+								"required": [
+									"shape",
+									"centre",
+									"half_width",
+									"normal",
+									"radius"
+								]
+							}
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"type": "object",
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/$defs/ResultItem"
+						},
+						"type": "array"
+					},
+					"total": {
+						"format": "int64",
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"runs.cancel": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"RunStatus": {
+						"type": "string",
+						"enum": [
+							"queued",
+							"running",
+							"completed",
+							"failed",
+							"cancelled",
+							"interrupted"
+						]
+					},
+					"RunKind": {
+						"type": "string",
+						"enum": [
+							"simulation"
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"Mechanics": {
+						"type": "string",
+						"enum": [
+							"relativistic",
+							"classical"
+						]
+					}
+				},
+				"title": "Run",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"modelId": {
+						"type": "string"
+					},
+					"seq": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"status": {
+						"$ref": "#/$defs/RunStatus"
+					},
+					"simulatorType": {
+						"type": "string"
+					},
+					"geometryId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"params": true,
+					"kind": {
+						"$ref": "#/$defs/RunKind"
+					},
+					"errorMessage": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"errorCode": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"startedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"completedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"filesDeletedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"mechanics": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Mechanics"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"solverCommit": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"appVersion": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"parentRunId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"note": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"modelId",
+					"seq",
+					"status",
+					"simulatorType",
+					"geometryId",
+					"params",
+					"kind",
+					"errorMessage",
+					"errorCode",
+					"createdAt",
+					"startedAt",
+					"completedAt",
+					"filesDeletedAt",
+					"mechanics",
+					"solverCommit",
+					"appVersion",
+					"parentRunId",
+					"note"
+				]
+			}
+		},
+		"runs.delete": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"required": [
+					"deleted"
+				],
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"deleted": {
+						"type": "boolean",
+						"const": true
+					}
+				}
+			}
+		},
+		"runs.deleteFiles": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"RunStatus": {
+						"type": "string",
+						"enum": [
+							"queued",
+							"running",
+							"completed",
+							"failed",
+							"cancelled",
+							"interrupted"
+						]
+					},
+					"RunKind": {
+						"type": "string",
+						"enum": [
+							"simulation"
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"Mechanics": {
+						"type": "string",
+						"enum": [
+							"relativistic",
+							"classical"
+						]
+					}
+				},
+				"title": "Run",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"modelId": {
+						"type": "string"
+					},
+					"seq": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"status": {
+						"$ref": "#/$defs/RunStatus"
+					},
+					"simulatorType": {
+						"type": "string"
+					},
+					"geometryId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"params": true,
+					"kind": {
+						"$ref": "#/$defs/RunKind"
+					},
+					"errorMessage": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"errorCode": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"startedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"completedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"filesDeletedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"mechanics": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Mechanics"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"solverCommit": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"appVersion": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"parentRunId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"note": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"modelId",
+					"seq",
+					"status",
+					"simulatorType",
+					"geometryId",
+					"params",
+					"kind",
+					"errorMessage",
+					"errorCode",
+					"createdAt",
+					"startedAt",
+					"completedAt",
+					"filesDeletedAt",
+					"mechanics",
+					"solverCommit",
+					"appVersion",
+					"parentRunId",
+					"note"
+				]
+			}
+		},
+		"runs.exportResultFile": {
+			"input": {
+				"$defs": {
+					"ResultFileName": {
+						"type": "string",
+						"enum": [
+							"result",
+							"field"
+						]
+					}
+				},
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"$ref": "#/$defs/ResultFileName"
+					},
+					"path": {
+						"type": "string",
+						"minLength": 1
+					},
+					"overwrite": {
+						"type": "boolean",
+						"default": false
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"path"
+				]
+			},
+			"output": {
+				"$defs": {
+					"ResultFileName": {
+						"type": "string",
+						"enum": [
+							"result",
+							"field"
+						]
+					}
+				},
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"name": {
+						"$ref": "#/$defs/ResultFileName"
+					},
+					"path": {
+						"type": "string"
+					},
+					"mediaType": {
+						"type": "string"
+					},
+					"sizeBytes": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991
+					},
+					"sha256": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name",
+					"path",
+					"mediaType",
+					"sizeBytes",
+					"sha256"
+				]
+			}
+		},
+		"runs.fieldSolveTime": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"required": [
+					"wallTimeMs"
+				],
+				"title": "FieldSolveTime",
+				"type": "object",
+				"properties": {
+					"wallTimeMs": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"format": "int64"
+					}
+				}
+			}
+		},
+		"runs.files": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"title": "RunFiles",
+				"type": "object",
+				"properties": {
+					"sizeBytes": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"deletedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"sizeBytes",
+					"deletedAt"
+				]
+			}
+		},
+		"runs.get": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"RunStatus": {
+						"type": "string",
+						"enum": [
+							"queued",
+							"running",
+							"completed",
+							"failed",
+							"cancelled",
+							"interrupted"
+						]
+					},
+					"RunKind": {
+						"type": "string",
+						"enum": [
+							"simulation"
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"Mechanics": {
+						"type": "string",
+						"enum": [
+							"relativistic",
+							"classical"
+						]
+					},
+					"ResultWarningSummary": {
+						"type": "object",
+						"properties": {
+							"count": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"worstSeverity": {
+								"$ref": "#/$defs/ResultWarningSeverity"
+							}
+						},
+						"required": [
+							"count",
+							"worstSeverity"
+						]
+					},
+					"ResultWarningSeverity": {
+						"type": "string",
+						"enum": [
+							"severe",
+							"caution"
+						]
+					},
+					"TrajectoryLimit": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"limitedBy": {
+										"type": "string",
+										"const": "solver-caps"
+									},
+									"storedRays": {
+										"type": [
+											"integer",
+											"null"
+										],
+										"format": "int64"
+									},
+									"particles": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"pointsPerRay": {
+										"type": [
+											"integer",
+											"null"
+										],
+										"format": "int64"
+									}
+								},
+								"required": [
+									"limitedBy",
+									"storedRays",
+									"particles",
+									"pointsPerRay"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"limitedBy": {
+										"type": "string",
+										"const": "point-budget"
+									},
+									"storeEvery": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									}
+								},
+								"required": [
+									"limitedBy",
+									"storeEvery"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"limitedBy": {
+										"type": "string",
+										"const": "particle-limit"
+									}
+								},
+								"required": [
+									"limitedBy"
+								]
+							}
+						]
+					}
+				},
+				"title": "RunDetail",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"modelId": {
+						"type": "string"
+					},
+					"seq": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"status": {
+						"$ref": "#/$defs/RunStatus"
+					},
+					"simulatorType": {
+						"type": "string"
+					},
+					"geometryId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"params": true,
+					"kind": {
+						"$ref": "#/$defs/RunKind"
+					},
+					"errorMessage": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"errorCode": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"startedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"completedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"filesDeletedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"mechanics": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Mechanics"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"solverCommit": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"appVersion": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"parentRunId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"note": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"warningSummary": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/ResultWarningSummary"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"trajectoryLimit": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/TrajectoryLimit"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"id",
+					"modelId",
+					"seq",
+					"status",
+					"simulatorType",
+					"geometryId",
+					"params",
+					"kind",
+					"errorMessage",
+					"errorCode",
+					"createdAt",
+					"startedAt",
+					"completedAt",
+					"filesDeletedAt",
+					"mechanics",
+					"solverCommit",
+					"appVersion",
+					"parentRunId",
+					"note",
+					"warningSummary",
+					"trajectoryLimit"
+				]
+			}
+		},
+		"runs.inputs": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"required": [
+					"voltages",
+					"geometry"
+				],
+				"title": "RunInputs",
+				"type": "object",
+				"properties": {
+					"voltages": {
+						"type": [
+							"object",
+							"null"
+						],
+						"additionalProperties": {
+							"type": "number",
+							"format": "double"
+						}
+					},
+					"geometry": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				}
+			}
+		},
+		"runs.list": {
+			"input": {
+				"$defs": {
+					"RunStatus": {
+						"type": "string",
+						"enum": [
+							"queued",
+							"running",
+							"completed",
+							"failed",
+							"cancelled",
+							"interrupted"
+						]
+					}
+				},
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"projectId": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/$defs/RunStatus"
+					},
+					"statuses": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/RunStatus"
+						},
+						"minItems": 1
+					},
+					"search": {
+						"type": "string"
+					},
+					"limit": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 1,
+						"maximum": 100,
+						"default": 25
+					},
+					"offset": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"default": 0
+					}
+				}
+			},
+			"output": {
+				"required": [
+					"items",
+					"total"
+				],
+				"title": "Page",
+				"$defs": {
+					"RunListEntry": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"modelId": {
+								"type": "string"
+							},
+							"seq": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991
+							},
+							"status": {
+								"$ref": "#/$defs/RunStatus"
+							},
+							"simulatorType": {
+								"type": "string"
+							},
+							"geometryId": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"params": true,
+							"kind": {
+								"$ref": "#/$defs/RunKind"
+							},
+							"errorMessage": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"errorCode": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"createdAt": {
+								"$ref": "#/$defs/Timestamp"
+							},
+							"startedAt": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Timestamp"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"completedAt": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Timestamp"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"filesDeletedAt": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Timestamp"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"mechanics": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Mechanics"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"solverCommit": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"appVersion": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"parentRunId": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"note": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"warningSummary": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/ResultWarningSummary"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"transmission": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/RunTransmission"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"changes": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/RunChanges"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"modelName": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"id",
+							"modelId",
+							"seq",
+							"status",
+							"simulatorType",
+							"geometryId",
+							"params",
+							"kind",
+							"errorMessage",
+							"errorCode",
+							"createdAt",
+							"startedAt",
+							"completedAt",
+							"filesDeletedAt",
+							"mechanics",
+							"solverCommit",
+							"appVersion",
+							"parentRunId",
+							"note",
+							"warningSummary",
+							"transmission",
+							"changes",
+							"modelName"
+						]
+					},
+					"RunStatus": {
+						"type": "string",
+						"enum": [
+							"queued",
+							"running",
+							"completed",
+							"failed",
+							"cancelled",
+							"interrupted"
+						]
+					},
+					"RunKind": {
+						"type": "string",
+						"enum": [
+							"simulation"
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"Mechanics": {
+						"type": "string",
+						"enum": [
+							"relativistic",
+							"classical"
+						]
+					},
+					"ResultWarningSummary": {
+						"type": "object",
+						"properties": {
+							"count": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"worstSeverity": {
+								"$ref": "#/$defs/ResultWarningSeverity"
+							}
+						},
+						"required": [
+							"count",
+							"worstSeverity"
+						]
+					},
+					"ResultWarningSeverity": {
+						"type": "string",
+						"enum": [
+							"severe",
+							"caution"
+						]
+					},
+					"RunTransmission": {
+						"type": "object",
+						"properties": {
+							"transmitted": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0,
+								"maximum": 9007199254740991
+							},
+							"launched": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0,
+								"maximum": 9007199254740991
+							}
+						},
+						"required": [
+							"transmitted",
+							"launched"
+						]
+					},
+					"RunChanges": {
+						"type": "object",
+						"properties": {
+							"voltages": {
+								"type": [
+									"array",
+									"null"
+								],
+								"items": {
+									"$ref": "#/$defs/VoltageChange"
+								}
+							},
+							"params": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/ParamChange"
+								}
+							},
+							"geometry": {
+								"type": [
+									"boolean",
+									"null"
+								]
+							},
+							"previousRunId": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"voltages",
+							"params",
+							"geometry",
+							"previousRunId"
+						]
+					},
+					"VoltageChange": {
+						"type": "object",
+						"properties": {
+							"name": {
+								"type": "string"
+							},
+							"from": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"to": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							}
+						},
+						"required": [
+							"name",
+							"from",
+							"to"
+						]
+					},
+					"ParamChange": {
+						"type": "object",
+						"properties": {
+							"path": {
+								"type": "string"
+							},
+							"from": true,
+							"to": true
+						},
+						"required": [
+							"path",
+							"from",
+							"to"
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/$defs/RunListEntry"
+						},
+						"type": "array"
+					},
+					"total": {
+						"format": "int64",
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"runs.resultFiles": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"ResultFile": {
+						"type": "object",
+						"properties": {
+							"name": {
+								"$ref": "#/$defs/ResultFileName"
+							},
+							"mediaType": {
+								"type": "string"
+							},
+							"sizeBytes": {
+								"type": [
+									"integer",
+									"null"
+								],
+								"format": "int64"
+							},
+							"sha256": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"name",
+							"mediaType",
+							"sizeBytes",
+							"sha256"
+						]
+					},
+					"ResultFileName": {
+						"type": "string",
+						"enum": [
+							"result",
+							"field"
+						]
+					}
+				},
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/ResultFile"
+						}
+					}
+				},
+				"required": [
+					"items"
+				]
+			}
+		},
+		"runs.setNote": {
+			"input": {
+				"required": [
+					"id",
+					"note"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"note": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"RunStatus": {
+						"type": "string",
+						"enum": [
+							"queued",
+							"running",
+							"completed",
+							"failed",
+							"cancelled",
+							"interrupted"
+						]
+					},
+					"RunKind": {
+						"type": "string",
+						"enum": [
+							"simulation"
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"Mechanics": {
+						"type": "string",
+						"enum": [
+							"relativistic",
+							"classical"
+						]
+					}
+				},
+				"title": "Run",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"modelId": {
+						"type": "string"
+					},
+					"seq": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					},
+					"status": {
+						"$ref": "#/$defs/RunStatus"
+					},
+					"simulatorType": {
+						"type": "string"
+					},
+					"geometryId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"params": true,
+					"kind": {
+						"$ref": "#/$defs/RunKind"
+					},
+					"errorMessage": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"errorCode": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"startedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"completedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"filesDeletedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Timestamp"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"mechanics": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Mechanics"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"solverCommit": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"appVersion": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"parentRunId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"note": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"modelId",
+					"seq",
+					"status",
+					"simulatorType",
+					"geometryId",
+					"params",
+					"kind",
+					"errorMessage",
+					"errorCode",
+					"createdAt",
+					"startedAt",
+					"completedAt",
+					"filesDeletedAt",
+					"mechanics",
+					"solverCommit",
+					"appVersion",
+					"parentRunId",
+					"note"
+				]
+			}
+		},
+		"settings.dataDir": {
+			"input": {
+				"title": "JsonValue"
+			},
+			"output": {
+				"required": [
+					"path"
+				],
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"settings.solverProblem": {
+			"input": {
+				"title": "JsonValue"
+			},
+			"output": {
+				"required": [
+					"problem"
+				],
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"problem": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				}
+			}
+		},
+		"settings.systemMemory": {
+			"input": {
+				"title": "JsonValue"
+			},
+			"output": {
+				"$defs": {
+					"SystemMemory": {
+						"type": "object",
+						"properties": {
+							"totalBytes": {
+								"type": "integer",
+								"format": "uint64",
+								"minimum": 0
+							},
+							"softLimitBytes": {
+								"type": "integer",
+								"format": "uint64",
+								"minimum": 0
+							},
+							"hardLimitBytes": {
+								"type": "integer",
+								"format": "uint64",
+								"minimum": 0
+							}
+						},
+						"required": [
+							"totalBytes",
+							"softLimitBytes",
+							"hardLimitBytes"
+						]
+					}
+				},
+				"title": "SystemMemoryOrNull",
+				"anyOf": [
+					{
+						"$ref": "#/$defs/SystemMemory"
+					},
+					{
+						"type": "null"
+					}
+				]
+			}
+		}
+	}
+}
