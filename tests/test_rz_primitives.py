@@ -157,6 +157,12 @@ class TestRzPolygon:
         tri = RzPolygon(points=[(1e-200, 0.0), (2e-200, 0.0), (1e-200, 1e-200)])
         assert len(tri.points) == 3
 
+    def test_huge_valid_outlines_accepted(self):
+        rect = RzRect(r=(0.0, 1e308), z=(-1e308, 1e308))
+        assert rect.z == (-1e308, 1e308)
+        tri = RzPolygon(points=[(0.0, -1e308), (1e308, 0.0), (0.0, 1e308)])
+        assert len(tri.points) == 3
+
     def test_skinny_but_valid_triangle_accepted(self):
         RzPolygon(points=[(0.0, 0.0), (1.0, 0.0), (0.5, 1e-6)])
 

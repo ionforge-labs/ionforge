@@ -451,7 +451,7 @@ RzPoint = tuple[float, float]
 
 RzPointLike = Sequence[float] | np.ndarray
 
-_MIN_RELATIVE_AREA = 1e-9
+_MIN_RELATIVE_AREA = Fraction(1, 10**9)
 
 
 def _real(x: object) -> float | None:
