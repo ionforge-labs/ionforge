@@ -2,6 +2,7 @@
 
 import math
 
+import numpy as np
 import pytest
 
 from ionforge.geometry import (
@@ -15,7 +16,7 @@ from ionforge.geometry import (
 
 
 def _axisym(**kwargs) -> Geometry:
-    return Geometry(bounding_box=(0.04, 0.0, 0.06), symmetry="axisymmetric", **kwargs)
+    return Geometry(bounding_box=(0.04, 0.04, 0.06), symmetry="axisymmetric", **kwargs)
 
 
 def _segments(sg: SerializedGeometry, group_name: str) -> list[tuple]:
@@ -124,13 +125,97 @@ class TestRzPolygon:
             ([(0.01, 0.0), (0.02, 0.0)], "at least 3"),
             ([(0.01, 0.0), (0.01, 0.0), (0.02, 0.01)], "coincide"),
             ([(0.01, 0.0), (0.02, 0.0), (0.01, 0.01), (0.01, 0.0)], "coincide"),
-            ([(0.01, 0.0), (0.02, 0.0), (0.03, 0.0)], "zero area"),
+            ([(0.01, 0.0), (0.02, 0.0), (0.03, 0.0)], "doubles back"),
             ([(0.01, 0.0), (-0.02, 0.0), (0.01, 0.01)], r"points\[1\]"),
+            (
+                [(0.0, 0.0), (2.0, 1.0), (2.0, 0.0), (0.0, 2.0)],
+                r"crosses itself: segment points\[0\]-points\[1\]",
+            ),
+            (
+                [(0.0, 0.0), (2.0, 0.0), (1.0, 0.0), (1.0, 1.0)],
+                r"doubles back on itself at points\[1\]",
+            ),
+            (
+                [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 0.0), (0.5, 2.0)],
+                r"points\[0\] and points\[3\] coincide",
+            ),
+            (
+                [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (1.0, 0.0), (0.0, 2.0)],
+                "crosses itself",
+            ),
+            ([(0.1, 0.3), (0.7, 2.1), (1.3, 3.9)], "near-zero area"),
+            ([(0.0, 0.0), (1.0, 1.0), (2.0, 2.0 + 1e-12)], "near-zero area"),
         ],
     )
     def test_invalid_input_raises(self, points, match):
         with pytest.raises(ValueError, match=match):
             RzPolygon(points=points)
+
+    def test_tiny_valid_outlines_accepted(self):
+        assert RzRect(r=(0.0, 1e-300), z=(0.0, 1.0)).r == (0.0, 1e-300)
+        assert RzRect(r=(0.0, 1e-300), z=(0.0, 1e-300)).z == (0.0, 1e-300)
+        tri = RzPolygon(points=[(1e-200, 0.0), (2e-200, 0.0), (1e-200, 1e-200)])
+        assert len(tri.points) == 3
+
+    def test_skinny_but_valid_triangle_accepted(self):
+        RzPolygon(points=[(0.0, 0.0), (1.0, 0.0), (0.5, 1e-6)])
+
+    def test_collinear_middle_corner_allowed(self):
+        poly = RzPolygon(points=[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (1.0, 1.0)])
+        assert len(poly.points) == 4
+
+    def test_clockwise_input_is_reversed_to_counter_clockwise(self):
+        cw = [(0.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, 0.0)]
+        poly = RzPolygon(points=cw)
+        assert poly.points == [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+
+    def test_counter_clockwise_input_is_kept(self):
+        ccw = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+        assert RzPolygon(points=ccw).points == ccw
+
+    def test_rect_is_counter_clockwise(self):
+        pts = RzRect(r=(1.0, 2.0), z=(0.0, 1.0)).points
+        twice_area = sum(
+            r0 * z1 - r1 * z0
+            for (r0, z0), (r1, z1) in zip(pts, pts[1:] + pts[:1], strict=True)
+        )
+        assert twice_area > 0
+
+
+class TestNumpyInput:
+    def test_numpy_scalars_accepted_as_floats(self):
+        line = RzLine(start=(np.float32(0.5), np.int64(0)), end=(np.float64(1), 2))
+        assert line.start == (0.5, 0.0)
+        assert line.end == (1.0, 2.0)
+        assert all(type(v) is float for v in (*line.start, *line.end))
+
+    def test_numpy_array_pairs_accepted(self):
+        rect = RzRect(r=np.array([0.005, 0.015]), z=np.array([0, 5]))
+        assert rect.r == (0.005, 0.015)
+        assert rect.z == (0.0, 5.0)
+
+    def test_numpy_array_of_points_accepted(self):
+        pts = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
+        poly = RzPolygon(points=pts)
+        assert poly.points == [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]
+        assert all(type(v) is float for p in poly.points for v in p)
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            np.array([True, False]),
+            (np.bool_(True), 0.0),
+            np.array([[0.0, 1.0]]),
+            np.array([0.0, 1.0, 2.0]),
+            np.array(["a", "b"]),
+        ],
+    )
+    def test_invalid_numpy_input_raises(self, value):
+        with pytest.raises(ValueError, match=r"\(r, z\) pair"):
+            RzLine(start=value, end=(1.0, 1.0))
+
+    def test_negative_zero_radius_normalised(self):
+        assert math.copysign(1.0, RzLine((-0.0, 0.0), (1.0, 0.0)).start[0]) == 1.0
 
 
 class TestBuilder:
@@ -162,6 +247,11 @@ class TestBuilder:
         assert sorted({v.position[2] for v in sg.vertices}) == pytest.approx(
             [0.01, 0.015]
         )
+
+    def test_3d_primitive_in_axisymmetric_geometry_unchanged(self):
+        geo = _axisym()
+        geo.add(Cylinder(r=0.01, length=0.01, voltage=0, n_segments=4, name="cyl"))
+        assert geo.to_serialized_geometry().validate_consistency() == []
 
     def test_mixes_with_existing_primitives(self):
         geo = _axisym()
