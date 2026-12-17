@@ -1,0 +1,686 @@
+"""Resources of the engine: projects, geometries, models and runs.
+
+Method names follow :mod:`ionforge.client` where both offer the same action.
+"""
+
+from __future__ import annotations
+
+import builtins
+import os
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
+
+from pydantic import BaseModel, ValidationError
+
+# Only path-derived names: definition names in the protocol file may change.
+from ._exceptions import ProtocolError, short_reason
+from ._generated import (
+    PROCEDURES,
+    BundlesExportToOutput,
+    BundlesImportFromOutput,
+    GeometriesCreateOutput,
+    GeometriesGetOutput,
+    GeometriesListItem,
+    GeometriesUpdateOutput,
+    ModelsCreateSimulatorType,
+    ModelsRunsCreateKind,
+    ModelsRunsCreateParams,
+    ProjectsCreateOutput,
+    ProjectsGetOutput,
+    ProjectsListItem,
+    ProjectsUpdateOutput,
+    ResultsListItem,
+    RunsExportResultFileName,
+    RunsExportResultFileOutput,
+    RunsListStatus,
+    RunsResultFilesItem,
+    RunsResultFilesOutput,
+)
+from ._handles import (
+    Model,
+    ModelWithCounts,
+    Run,
+    RunDetail,
+    RunListEntry,
+    RunListItem,
+    wait_for_run,
+)
+from ._timeouts import DEFAULT, TimeoutArg
+
+if TYPE_CHECKING:
+    from ionforge.geometry.builder import Geometry as GeometryBuilder
+    from ionforge.geometry.models import SerializedGeometry
+
+    from ._engine import Engine
+
+T = TypeVar("T")
+M = TypeVar("M", bound=BaseModel)
+H = TypeVar("H", Model, ModelWithCounts, Run, RunDetail, RunListEntry, RunListItem)
+
+
+@dataclass(frozen=True)
+class Page(Generic[T]):
+    """One page of a list call."""
+
+    items: list[T]
+    """The items on this page."""
+    total: int
+    """The number of items across all pages."""
+
+    def __iter__(self) -> Iterator[T]:
+        return iter(self.items)
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+
+@dataclass
+class _PageIterator(Generic[T]):
+    fetch: Callable[[int], Page[T]]
+    page_size: int
+    _offset: int = field(default=0, init=False)
+
+    def __iter__(self) -> Iterator[T]:
+        while True:
+            page = self.fetch(self._offset)
+            yield from page.items
+            self._offset += len(page.items)
+            if not page.items or self._offset >= page.total:
+                return
+
+
+def _parse(path: str, cls: type[M], value: Any) -> M:
+    expected = PROCEDURES[path][1]
+    if not issubclass(cls, expected):
+        raise TypeError(f"{path} replies with {expected.__name__}, not {cls.__name__}")
+    try:
+        return cls.model_validate(value)
+    except ValidationError as exc:
+        raise ProtocolError(path, short_reason(exc)) from exc
+
+
+def _bind(engine: Engine, cls: type[H], value: Any) -> H:
+    item = cls.model_validate(value)
+    item._engine = engine
+    return item
+
+
+def _page(path: str, cls: type[M], value: Any) -> Page[M]:
+    # Validate the whole reply first; the items are then read from the raw value.
+    _parse(path, PROCEDURES[path][1], value)
+    return Page(
+        items=[cls.model_validate(item) for item in value["items"]],
+        total=value["total"],
+    )
+
+
+def _bound_page(engine: Engine, path: str, cls: type[H], value: Any) -> Page[H]:
+    _parse(path, PROCEDURES[path][1], value)
+    return Page(
+        items=[_bind(engine, cls, item) for item in value["items"]],
+        total=value["total"],
+    )
+
+
+def _given(**fields: Any) -> dict[str, Any]:
+    return {key: value for key, value in fields.items() if value is not None}
+
+
+def _absolute(path: str | os.PathLike[str]) -> str:
+    return os.path.abspath(os.path.expanduser(os.fspath(path)))
+
+
+def _geometry_payload(
+    geometry: SerializedGeometry | GeometryBuilder | Mapping[str, Any] | BaseModel,
+) -> Any:
+    from ionforge.geometry.builder import Geometry as GeometryBuilder
+
+    if isinstance(geometry, GeometryBuilder):
+        geometry = geometry.to_serialized_geometry()
+    if isinstance(geometry, BaseModel):
+        return geometry.model_dump(mode="json", by_alias=True)
+    return dict(geometry)
+
+
+class _Resource:
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+
+class Projects(_Resource):
+    """Projects in the engine's library."""
+
+    def create(
+        self, *, name: str, description: str | None = None
+    ) -> ProjectsCreateOutput:
+        """Create a project."""
+        value = self._engine._invoke(
+            "projects.create", _given(name=name, description=description)
+        )
+        return _parse("projects.create", ProjectsCreateOutput, value)
+
+    def list(
+        self, *, limit: int = 25, offset: int = 0, search: str | None = None
+    ) -> Page[ProjectsListItem]:
+        """List projects, newest first."""
+        value = self._engine._invoke(
+            "projects.list", _given(limit=limit, offset=offset, search=search)
+        )
+        return _page("projects.list", ProjectsListItem, value)
+
+    def list_autopaginate(
+        self, *, search: str | None = None, page_size: int = 25
+    ) -> Iterator[ProjectsListItem]:
+        """Iterate over every project, fetching pages as needed."""
+        return iter(
+            _PageIterator(
+                lambda offset: self.list(limit=page_size, offset=offset, search=search),
+                page_size,
+            )
+        )
+
+    def get(self, id: str) -> ProjectsGetOutput:
+        """Get a project with its model and geometry counts."""
+        value = self._engine._invoke("projects.get", {"id": id})
+        return _parse("projects.get", ProjectsGetOutput, value)
+
+    def update(
+        self, id: str, *, name: str | None = None, description: str | None = None
+    ) -> ProjectsUpdateOutput:
+        """Rename a project or change its description."""
+        value = self._engine._invoke(
+            "projects.update", _given(id=id, name=name, description=description)
+        )
+        return _parse("projects.update", ProjectsUpdateOutput, value)
+
+    def delete(self, id: str) -> None:
+        """Delete a project."""
+        self._engine._invoke("projects.delete", {"id": id})
+
+
+class Geometries(_Resource):
+    """Geometries in the engine's library."""
+
+    def create(
+        self,
+        *,
+        project_id: str,
+        name: str,
+        geometry_data: SerializedGeometry
+        | GeometryBuilder
+        | Mapping[str, Any]
+        | BaseModel,
+        description: str | None = None,
+    ) -> GeometriesCreateOutput:
+        """Create a geometry from a builder, a serialised geometry or a dict.
+
+        For an axisymmetric geometry the app's solver needs each electrode as
+        its cross-section in the (r, z) half-plane: build it from
+        :class:`~ionforge.geometry.RzRect`, :class:`~ionforge.geometry.RzLine`
+        and :class:`~ionforge.geometry.RzPolygon`. A geometry of 3-D mesh
+        primitives (such as :class:`~ionforge.geometry.Cylinder`) is stored,
+        but the engine refuses a run on it with :class:`BadRequestError`.
+
+        :param geometry_data: An :class:`ionforge.geometry.Geometry` builder,
+            an :class:`ionforge.geometry.SerializedGeometry`, or the same as a
+            dict with camelCase keys.
+        """
+        value = self._engine._invoke(
+            "geometries.create",
+            _given(
+                project_id=project_id,
+                name=name,
+                description=description,
+                geometry_data=_geometry_payload(geometry_data),
+            ),
+        )
+        return _parse("geometries.create", GeometriesCreateOutput, value)
+
+    def list(
+        self,
+        *,
+        project_id: str | None = None,
+        limit: int = 25,
+        offset: int = 0,
+        search: str | None = None,
+    ) -> Page[GeometriesListItem]:
+        """List geometries."""
+        value = self._engine._invoke(
+            "geometries.list",
+            _given(project_id=project_id, limit=limit, offset=offset, search=search),
+        )
+        return _page("geometries.list", GeometriesListItem, value)
+
+    def list_autopaginate(
+        self,
+        *,
+        project_id: str | None = None,
+        search: str | None = None,
+        page_size: int = 25,
+    ) -> Iterator[GeometriesListItem]:
+        """Iterate over every geometry, fetching pages as needed."""
+        return iter(
+            _PageIterator(
+                lambda offset: self.list(
+                    project_id=project_id, limit=page_size, offset=offset, search=search
+                ),
+                page_size,
+            )
+        )
+
+    def get(self, id: str, *, include_data: bool = True) -> GeometriesGetOutput:
+        """Get a geometry; with *include_data*, also its mesh and groups."""
+        value = self._engine._invoke(
+            "geometries.get", {"id": id, "include_data": include_data}
+        )
+        return _parse("geometries.get", GeometriesGetOutput, value)
+
+    def update(
+        self,
+        id: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        geometry_data: SerializedGeometry
+        | GeometryBuilder
+        | Mapping[str, Any]
+        | BaseModel
+        | None = None,
+    ) -> GeometriesUpdateOutput:
+        """Rename a geometry, change its description, or replace its data."""
+        data = None if geometry_data is None else _geometry_payload(geometry_data)
+        value = self._engine._invoke(
+            "geometries.update",
+            _given(id=id, name=name, description=description, geometry_data=data),
+        )
+        return _parse("geometries.update", GeometriesUpdateOutput, value)
+
+    def delete(self, id: str) -> None:
+        """Delete a geometry."""
+        self._engine._invoke("geometries.delete", {"id": id})
+
+
+class ModelRuns(_Resource):
+    """Runs of one model."""
+
+    def __init__(self, engine: Engine, model_id: str) -> None:
+        super().__init__(engine)
+        self._model_id = model_id
+
+    def create(
+        self,
+        *,
+        params: ModelsRunsCreateParams | Mapping[str, Any] | None = None,
+        kind: ModelsRunsCreateKind | None = None,
+        parent_run_id: str | None = None,
+    ) -> Run:
+        """Start a run of the model; it does not wait for the run to finish.
+
+        :param params: Parameter overrides for this run only.
+        :param kind: The run kind; the engine's default is a full simulation.
+        :param parent_run_id: A completed run of this model. With
+            ``kind="run_bundle"``, the run re-traces particles on that run's
+            solved field instead of solving the field again.
+        """
+        value = self._engine._invoke(
+            "models.runs.create",
+            _given(
+                model_id=self._model_id,
+                params=params,
+                kind=kind,
+                parent_run_id=parent_run_id,
+            ),
+        )
+        _parse("models.runs.create", Run, value)
+        return _bind(self._engine, Run, value)
+
+    def list(
+        self, *, status: RunsListStatus | None = None, limit: int = 25, offset: int = 0
+    ) -> Page[RunListItem]:
+        """List the model's runs, newest first."""
+        value = self._engine._invoke(
+            "models.runs.list",
+            _given(model_id=self._model_id, status=status, limit=limit, offset=offset),
+        )
+        return _bound_page(self._engine, "models.runs.list", RunListItem, value)
+
+    def list_autopaginate(
+        self, *, status: RunsListStatus | None = None, page_size: int = 25
+    ) -> Iterator[RunListItem]:
+        """Iterate over every run of the model, fetching pages as needed."""
+        return iter(
+            _PageIterator(
+                lambda offset: self.list(status=status, limit=page_size, offset=offset),
+                page_size,
+            )
+        )
+
+
+class Models(_Resource):
+    """Models in the engine's library."""
+
+    def create(
+        self,
+        *,
+        project_id: str,
+        name: str,
+        description: str | None = None,
+        simulator_type: ModelsCreateSimulatorType | None = None,
+        geometry_id: str | None = None,
+        params: ModelsRunsCreateParams | Mapping[str, Any] | None = None,
+    ) -> Model:
+        """Create a model."""
+        value = self._engine._invoke(
+            "models.create",
+            _given(
+                project_id=project_id,
+                name=name,
+                description=description,
+                simulator_type=simulator_type,
+                geometry_id=geometry_id,
+                params=params,
+            ),
+        )
+        _parse("models.create", Model, value)
+        return _bind(self._engine, Model, value)
+
+    def list(
+        self,
+        *,
+        project_id: str | None = None,
+        limit: int = 25,
+        offset: int = 0,
+        search: str | None = None,
+        simulator_type: ModelsCreateSimulatorType | None = None,
+    ) -> Page[Model]:
+        """List models."""
+        value = self._engine._invoke(
+            "models.list",
+            _given(
+                project_id=project_id,
+                limit=limit,
+                offset=offset,
+                search=search,
+                simulator_type=simulator_type,
+            ),
+        )
+        return _bound_page(self._engine, "models.list", Model, value)
+
+    def list_autopaginate(
+        self,
+        *,
+        project_id: str | None = None,
+        search: str | None = None,
+        simulator_type: ModelsCreateSimulatorType | None = None,
+        page_size: int = 25,
+    ) -> Iterator[Model]:
+        """Iterate over every model, fetching pages as needed."""
+        return iter(
+            _PageIterator(
+                lambda offset: self.list(
+                    project_id=project_id,
+                    limit=page_size,
+                    offset=offset,
+                    search=search,
+                    simulator_type=simulator_type,
+                ),
+                page_size,
+            )
+        )
+
+    def get(self, id: str) -> ModelWithCounts:
+        """Get a model with its run count."""
+        value = self._engine._invoke("models.get", {"id": id})
+        _parse("models.get", ModelWithCounts, value)
+        return _bind(self._engine, ModelWithCounts, value)
+
+    def update(
+        self,
+        id: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        geometry_id: str | None = None,
+        params: ModelsRunsCreateParams | Mapping[str, Any] | None = None,
+    ) -> Model:
+        """Change a model. Only the parameters you pass are sent."""
+        value = self._engine._invoke(
+            "models.update",
+            _given(
+                id=id,
+                name=name,
+                description=description,
+                geometry_id=geometry_id,
+                params=params,
+            ),
+        )
+        _parse("models.update", Model, value)
+        return _bind(self._engine, Model, value)
+
+    def delete(self, id: str) -> None:
+        """Delete a model."""
+        self._engine._invoke("models.delete", {"id": id})
+
+    def list_templates(
+        self, *, search: str | None = None, limit: int = 50, offset: int = 0
+    ) -> builtins.list[Model]:
+        """List the template models that ship with the app."""
+        value = self._engine._invoke(
+            "models.listTemplates", _given(search=search, limit=limit, offset=offset)
+        )
+        return _bound_page(self._engine, "models.listTemplates", Model, value).items
+
+    def clone(
+        self,
+        *,
+        template_id: str,
+        project_id: str,
+        name: str,
+        description: str | None = None,
+    ) -> Model:
+        """Copy a template model (or any model) into a project."""
+        value = self._engine._invoke(
+            "models.clone",
+            _given(
+                template_id=template_id,
+                project_id=project_id,
+                name=name,
+                description=description,
+            ),
+        )
+        _parse("models.clone", Model, value)
+        return _bind(self._engine, Model, value)
+
+    def runs(self, model_id: str) -> ModelRuns:
+        """Access the runs of one model."""
+        return ModelRuns(self._engine, model_id)
+
+    def export(
+        self,
+        model_id: str,
+        path: str | os.PathLike[str],
+        *,
+        include_runs: bool = True,
+        include_bundle: bool = False,
+        overwrite: bool = False,
+        timeout: TimeoutArg = DEFAULT,
+    ) -> BundlesExportToOutput:
+        """Export a model to a ``.ionforge`` file the desktop app can open.
+
+        :param path: The file to write. Its folder must exist, and it must be
+            outside the library folder.
+        :param include_runs: Also export the model's finished runs.
+        :param include_bundle: Also export the runs' solved-field bundles.
+        :param overwrite: Replace an existing file. Otherwise an existing file
+            raises :class:`ConflictError`.
+        """
+        value = self._engine._invoke(
+            "bundles.exportTo",
+            {
+                "model_id": model_id,
+                "include_runs": include_runs,
+                "include_bundle": include_bundle,
+                "path": _absolute(path),
+                "overwrite": overwrite,
+            },
+            timeout,
+        )
+        return _parse("bundles.exportTo", BundlesExportToOutput, value)
+
+    def import_from(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        project_id: str,
+        timeout: TimeoutArg = DEFAULT,
+    ) -> ModelWithCounts:
+        """Import a ``.ionforge`` file into a project and return the new model.
+
+        :param path: The file. It must be outside the library folder.
+        """
+        value = self._engine._invoke(
+            "bundles.importFrom",
+            {"project_id": project_id, "path": _absolute(path)},
+            timeout,
+        )
+        imported = _parse("bundles.importFrom", BundlesImportFromOutput, value)
+        return self.get(imported.imported.model_id)
+
+
+class RunResults(_Resource):
+    """Results of one run."""
+
+    def __init__(self, engine: Engine, run_id: str) -> None:
+        super().__init__(engine)
+        self._run_id = run_id
+
+    def list(self, *, limit: int = 25, offset: int = 0) -> Page[ResultsListItem]:
+        """List the run's results (a completed run has one)."""
+        value = self._engine._invoke(
+            "results.list", _given(run_id=self._run_id, limit=limit, offset=offset)
+        )
+        return _page("results.list", ResultsListItem, value)
+
+
+class Runs(_Resource):
+    """Runs in the engine's library."""
+
+    def list(
+        self,
+        *,
+        project_id: str | None = None,
+        status: RunsListStatus | None = None,
+        statuses: builtins.list[RunsListStatus] | None = None,
+        search: str | None = None,
+        limit: int = 25,
+        offset: int = 0,
+    ) -> Page[RunListEntry]:
+        """List runs across models, newest first."""
+        value = self._engine._invoke(
+            "runs.list",
+            _given(
+                project_id=project_id,
+                status=status,
+                statuses=statuses,
+                search=search,
+                limit=limit,
+                offset=offset,
+            ),
+        )
+        return _bound_page(self._engine, "runs.list", RunListEntry, value)
+
+    def list_autopaginate(
+        self,
+        *,
+        project_id: str | None = None,
+        status: RunsListStatus | None = None,
+        page_size: int = 25,
+    ) -> Iterator[RunListEntry]:
+        """Iterate over every run, fetching pages as needed."""
+        return iter(
+            _PageIterator(
+                lambda offset: self.list(
+                    project_id=project_id,
+                    status=status,
+                    limit=page_size,
+                    offset=offset,
+                ),
+                page_size,
+            )
+        )
+
+    def get(self, id: str) -> RunDetail:
+        """Get a run. A failed run gives its reason in ``error_message``."""
+        value = self._engine._invoke("runs.get", {"id": id})
+        _parse("runs.get", RunDetail, value)
+        return _bind(self._engine, RunDetail, value)
+
+    def wait(
+        self, id: str, *, timeout: float | None = None, poll_interval: float = 2.0
+    ) -> RunDetail:
+        """Wait until a run settles; see :meth:`RunDetail.wait`."""
+        return wait_for_run(
+            self._engine, id, timeout=timeout, poll_interval=poll_interval
+        )
+
+    def cancel(self, id: str) -> Run:
+        """Cancel a queued or running run."""
+        value = self._engine._invoke("runs.cancel", {"id": id})
+        _parse("runs.cancel", Run, value)
+        return _bind(self._engine, Run, value)
+
+    def delete(self, id: str) -> None:
+        """Delete a run that has ended, with its files and result."""
+        self._engine._invoke("runs.delete", {"id": id})
+
+    def delete_files(self, id: str) -> Run:
+        """Delete a run's files to free disk space; the run stays listed."""
+        value = self._engine._invoke("runs.deleteFiles", {"id": id})
+        _parse("runs.deleteFiles", Run, value)
+        return _bind(self._engine, Run, value)
+
+    def set_note(self, id: str, note: str | None) -> Run:
+        """Set or clear (``None``) the note of a run."""
+        value = self._engine._invoke("runs.setNote", {"id": id, "note": note})
+        _parse("runs.setNote", Run, value)
+        return _bind(self._engine, Run, value)
+
+    def results(self, run_id: str) -> RunResults:
+        """Access the results of one run."""
+        return RunResults(self._engine, run_id)
+
+    def result_files(self, id: str) -> builtins.list[RunsResultFilesItem]:
+        """List the files a completed run has.
+
+        ``result`` is the run's full result as JSON; ``field`` is the solved
+        field as a NumPy ``.npz`` archive. The engine makes ``field`` when it
+        is exported, so its size and sha256 are ``None`` here.
+        """
+        value = self._engine._invoke("runs.resultFiles", {"id": id})
+        return _parse("runs.resultFiles", RunsResultFilesOutput, value).items
+
+    def export_result_file(
+        self,
+        id: str,
+        name: RunsExportResultFileName,
+        path: str | os.PathLike[str],
+        *,
+        overwrite: bool = False,
+        timeout: TimeoutArg = DEFAULT,
+    ) -> RunsExportResultFileOutput:
+        """Write one result file of a completed run to *path*.
+
+        :param name: ``"result"`` (JSON) or ``"field"`` (NumPy ``.npz``).
+        :param path: The file to write. Its folder must exist, and it must be
+            outside the library folder.
+        :param overwrite: Replace an existing file. Otherwise an existing file
+            raises :class:`ConflictError`.
+        :returns: The written file's absolute path, size and sha256.
+        """
+        value = self._engine._invoke(
+            "runs.exportResultFile",
+            {"id": id, "name": name, "path": _absolute(path), "overwrite": overwrite},
+            timeout,
+        )
+        return _parse("runs.exportResultFile", RunsExportResultFileOutput, value)

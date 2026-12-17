@@ -72,5 +72,14 @@ codegen spec:
     rm -f openapi-filtered.json
     @echo "Generated src/ionforge/_types/_generated.py"
 
+# Regenerate the desktop engine models from the vendored protocol file
+engine-codegen:
+    uv run python scripts/generate_engine_types.py
+
+# Vendor a new engine protocol file, then regenerate the models from it
+engine-vendor protocol_file:
+    cp "{{ protocol_file }}" src/ionforge/desktop/_protocol/engine-protocol.json
+    uv run python scripts/generate_engine_types.py
+
 # Run all checks
 check-all: check

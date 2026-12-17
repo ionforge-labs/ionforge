@@ -12,22 +12,12 @@ from collections.abc import Iterable
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
+from ionforge._pandas import require_pandas as _require_pandas
+
 if TYPE_CHECKING:
     import pandas as pd
 
     from ionforge._types._generated import Row, Row1, Run
-
-
-def _require_pandas() -> ModuleType:
-    """Import pandas or raise a helpful error naming the extra."""
-    try:
-        import pandas
-    except ImportError as exc:  # pragma: no cover - exercised via monkeypatch
-        raise ImportError(
-            "DataFrame accessors require pandas. "
-            "Install it with: pip install ionforge[pandas]"
-        ) from exc
-    return pandas
 
 
 def _flatten(value: Any, prefix: str = "") -> dict[str, Any]:
