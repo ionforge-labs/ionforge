@@ -2,7 +2,7 @@
 
 Open-source charged particle optics toolkit.
 
-The SDK provides parametric geometry primitives for building simulation meshes, Pydantic v2 serialization models, STL mesh import/export with quality metrics, and a client for the IonForge cloud API.
+The SDK provides parametric geometry primitives for building simulation meshes, Pydantic v2 serialization models, STL mesh import/export with quality metrics, a client for the IonForge cloud API, and a module that drives the IonForge desktop app from Python.
 
 ## Installation
 
@@ -395,7 +395,8 @@ Errors from the engine or the process are subclasses of `EngineError`. Input tha
 
 Limits:
 
-- The engine protocol is not stable yet: install the SDK release that matches your app version.
+- `ionforge.desktop` needs the IonForge desktop app 0.2.0-pre.5 or later.
+- The engine protocol (version 0) is not stable yet: when you update the app, update the SDK too.
 - The desktop app must be installed; the SDK does not download or install it.
 - Built-in templates are read-only: clone one with `models.clone` before you change or run it.
 - One process per library: the app must not have the same library folder open while a script uses it.
