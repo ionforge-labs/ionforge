@@ -12,6 +12,7 @@ from ionforge.geometry import (
     RzPolygon,
     RzRect,
     SerializedGeometry,
+    primitives,
 )
 
 
@@ -162,6 +163,31 @@ class TestRzPolygon:
         assert rect.z == (-1e308, 1e308)
         tri = RzPolygon(points=[(0.0, -1e308), (1e308, 0.0), (0.0, 1e308)])
         assert len(tri.points) == 3
+
+    def test_large_outline_needs_few_exact_side_tests(self, monkeypatch):
+        exact_test = primitives._segments_touch
+        calls = 0
+
+        def counting(*args):
+            nonlocal calls
+            calls += 1
+            return exact_test(*args)
+
+        monkeypatch.setattr(primitives, "_segments_touch", counting)
+        n = 5000
+        circle = [
+            (
+                0.02 + 0.01 * math.cos(2 * math.pi * k / n),
+                0.01 * math.sin(2 * math.pi * k / n),
+            )
+            for k in range(n)
+        ]
+        assert len(RzPolygon(points=circle).points) == n
+        assert calls <= 4 * n
+
+        circle[1234], circle[1235] = circle[1235], circle[1234]
+        with pytest.raises(ValueError, match=r"segment points\[1233\]-points\[1234\]"):
+            RzPolygon(points=circle)
 
     def test_skinny_but_valid_triangle_accepted(self):
         RzPolygon(points=[(0.0, 0.0), (1.0, 0.0), (0.5, 1e-6)])

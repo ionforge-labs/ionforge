@@ -536,6 +536,39 @@ def _segments_touch(
     )
 
 
+def _touching_sides(
+    pts: list[RzPoint], exact: list[_ExactPoint]
+) -> tuple[int, int] | None:
+    """Return ``(i, j)``, ``i < j``, for two non-adjacent sides that touch, if any.
+
+    Side ``k`` runs from point ``k`` to point ``k + 1``. Sides are swept in
+    order of lowest r, and only sides whose bounding boxes overlap reach the
+    exact test.
+    """
+    n = len(pts)
+    boxes = []
+    for k in range(n):
+        (r0, z0), (r1, z1) = pts[k], pts[(k + 1) % n]
+        boxes.append((min(r0, r1), max(r0, r1), min(z0, z1), max(z0, z1)))
+
+    # Float box tests are exact: Fraction(x) preserves the order of floats.
+    active: list[int] = []
+    for i in sorted(range(n), key=lambda k: boxes[k][0]):
+        r_lo, _, z_lo, z_hi = boxes[i]
+        active = [j for j in active if boxes[j][1] >= r_lo]
+        for j in active:
+            if (i - j) % n in (1, n - 1):
+                continue
+            if boxes[j][2] > z_hi or boxes[j][3] < z_lo:
+                continue
+            if _segments_touch(
+                exact[i], exact[(i + 1) % n], exact[j], exact[(j + 1) % n]
+            ):
+                return (min(i, j), max(i, j))
+        active.append(i)
+    return None
+
+
 def _check_simple_outline(pts: list[RzPoint]) -> Fraction:
     """Refuse outlines that are not simple polygons; return exact signed 2 * area.
 
@@ -543,11 +576,12 @@ def _check_simple_outline(pts: list[RzPoint]) -> Fraction:
     underflow to zero area.
     """
     n = len(pts)
-    for i in range(n):
-        for j in range(i + 1, n):
-            if pts[i] == pts[j]:
-                msg = f"points[{i}] and points[{j}] coincide at {pts[i]!r}"
-                raise ValueError(msg)
+    first_seen: dict[RzPoint, int] = {}
+    for j, p in enumerate(pts):
+        i = first_seen.setdefault(p, j)
+        if i != j:
+            msg = f"points[{i}] and points[{j}] coincide at {pts[i]!r}"
+            raise ValueError(msg)
 
     exact = [(Fraction(r), Fraction(z)) for r, z in pts]
     for i in range(n):
@@ -560,18 +594,16 @@ def _check_simple_outline(pts: list[RzPoint]) -> Fraction:
             )
             raise ValueError(msg)
 
-    for i in range(n):
-        for j in range(i + 2, n):
-            if i == 0 and j == n - 1:
-                continue
-            i1, j1 = (i + 1) % n, (j + 1) % n
-            if _segments_touch(exact[i], exact[i1], exact[j], exact[j1]):
-                msg = (
-                    f"outline crosses itself: segment points[{i}]-points[{i1}] "
-                    f"({pts[i]!r} to {pts[i1]!r}) meets segment "
-                    f"points[{j}]-points[{j1}] ({pts[j]!r} to {pts[j1]!r})"
-                )
-                raise ValueError(msg)
+    pair = _touching_sides(pts, exact)
+    if pair is not None:
+        i, j = pair
+        i1, j1 = (i + 1) % n, (j + 1) % n
+        msg = (
+            f"outline crosses itself: segment points[{i}]-points[{i1}] "
+            f"({pts[i]!r} to {pts[i1]!r}) meets segment "
+            f"points[{j}]-points[{j1}] ({pts[j]!r} to {pts[j1]!r})"
+        )
+        raise ValueError(msg)
 
     twice_area = sum(
         (_orient(exact[0], exact[i], exact[i + 1]) for i in range(1, n - 1)),
