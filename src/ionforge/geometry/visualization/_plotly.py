@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from ._common import PreparedMesh
+from ._common import _GREY, _OUTLINE, PreparedMesh
 
 
 def render(
@@ -16,7 +16,11 @@ def render(
     title: str | None = None,
     opacity: float = 1.0,
 ) -> Any:
-    """Render *prepared* mesh using Plotly Mesh3d traces."""
+    """Render *prepared* mesh using Plotly Mesh3d traces.
+
+    R-Z segments are drawn as line traces: in 2-D (z, r) axes when the
+    geometry has no surface faces, otherwise as 3-D lines.
+    """
     try:
         import plotly.graph_objects as go  # ty: ignore[unresolved-import]
     except ImportError:
@@ -26,6 +30,18 @@ def render(
         ) from None
 
     fig = go.Figure()
+
+    if prepared.is_rz_only:
+        _add_segment_traces(fig, go, prepared, opacity=opacity, three_d=False)
+        fig.update_layout(
+            title=title,
+            xaxis_title="z (m)",
+            yaxis_title="r (m)",
+            yaxis={"scaleanchor": "x", "scaleratio": 1},
+        )
+        if show:
+            fig.show()
+        return fig
 
     if not prepared.faces:
         fig.update_layout(title=title or "Empty geometry")
@@ -81,6 +97,9 @@ def render(
             )
         )
 
+    if prepared.segments:
+        _add_segment_traces(fig, go, prepared, opacity=opacity, three_d=True)
+
     fig.update_layout(
         title=title,
         scene={
@@ -94,6 +113,73 @@ def render(
     if show:
         fig.show()
     return fig
+
+
+def _add_segment_traces(
+    fig: Any,
+    go: Any,
+    prepared: PreparedMesh,
+    *,
+    opacity: float,
+    three_d: bool,
+) -> None:
+    """Add one line trace per group for the R-Z segments.
+
+    In 2-D each group gets its own legend entry, drawn over a dark outline.
+    """
+    by_group: dict[int | None, list[tuple[int, int]]] = {}
+    for sd in prepared.segments:
+        gi = _find_group_index(sd.color, prepared.groups) if three_d else sd.group_index
+        by_group.setdefault(gi, []).append(sd.vertex_indices)
+
+    for gi, pairs in by_group.items():
+        xs: list[float | None] = []
+        ys: list[float | None] = []
+        zs: list[float | None] = []
+        for pair in pairs:
+            for vi in pair:
+                x, y, z = prepared.positions[vi]
+                xs.append(float(x))
+                ys.append(float(y))
+                zs.append(float(z))
+            xs.append(None)
+            ys.append(None)
+            zs.append(None)
+        group = prepared.groups[gi] if gi is not None and prepared.groups else None
+        color = group.color if group else _GREY
+        common = {
+            "mode": "lines",
+            "opacity": opacity,
+            "name": group.name if group else "segments",
+            "showlegend": True,
+        }
+        if three_d:
+            fig.add_trace(
+                go.Scatter3d(x=xs, y=ys, z=zs, line={"color": color}, **common)
+            )
+            continue
+        legendgroup = f"rz-{gi}"
+        fig.add_trace(
+            go.Scatter(
+                x=zs,
+                y=xs,
+                mode="lines",
+                line={"color": _OUTLINE, "width": 4},
+                opacity=opacity,
+                legendgroup=legendgroup,
+                showlegend=False,
+                hoverinfo="skip",
+            )
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=zs,
+                y=xs,
+                line={"color": color, "width": 2},
+                legendgroup=legendgroup,
+                **common,
+            )
+        )
 
 
 def _find_group_index(color: str, groups: list[Any]) -> int:

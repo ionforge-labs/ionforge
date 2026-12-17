@@ -1,13 +1,19 @@
 """Parametric geometry primitives for charged particle optics.
 
-Each primitive generates a triangulated surface mesh as lists of
-Vertex, Edge, and Face objects. Primitives are added to a Geometry
-via its .add() method.
+Each 3-D primitive generates a triangulated surface mesh as lists of
+Vertex, Edge, and Face objects. The R-Z primitives (``RzLine``,
+``RzRect``, ``RzPolygon``) instead describe the cross-section of an
+axisymmetric electrode as line segments in the (r, z) half-plane.
+Primitives are added to a Geometry via its .add() method.
 """
 
 from __future__ import annotations
 
+import math
+import numbers
+from collections.abc import Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 
 import numpy as np
 
@@ -438,3 +444,306 @@ class Sphere:
             _add_tri(v_id_map[(last_ring, j)], north_id, v_id_map[(last_ring, j_next)])
 
         return _MeshResult(vertices=vertices, edges=edges, faces=faces)
+
+
+RzPoint = tuple[float, float]
+"""An ``(r, z)`` point in metres: radius first, axial position second."""
+
+RzPointLike = Sequence[float] | np.ndarray
+
+_MIN_RELATIVE_AREA = Fraction(1, 10**9)
+
+
+def _real(x: object) -> float | None:
+    """Return *x* as a float if it is a real number other than a boolean."""
+    if isinstance(x, (bool, np.bool_)) or not isinstance(x, numbers.Real):
+        return None
+    return float(x)
+
+
+def _finite_pair(value: object, what: str, shape: str) -> tuple[float, float]:
+    """Validate a pair of finite real numbers and return it as floats.
+
+    Accepts any sequence or 1-D array of two real numbers, including NumPy
+    scalars. Booleans and strings are rejected.
+    """
+    bad = f"{what} must be a {shape} pair of numbers, got {value!r}"
+    if isinstance(value, np.ndarray):
+        if value.shape != (2,):
+            raise ValueError(bad)
+        items = list(value)
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        items = list(value)
+    else:
+        raise ValueError(bad)
+    if len(items) != 2:
+        raise ValueError(bad)
+    a, b = _real(items[0]), _real(items[1])
+    if a is None or b is None:
+        raise ValueError(bad)
+    if not (math.isfinite(a) and math.isfinite(b)):
+        msg = f"{what} must be finite, got {value!r}"
+        raise ValueError(msg)
+    return (a, b)
+
+
+def _rz_point(value: object, what: str) -> RzPoint:
+    """Validate an ``(r, z)`` point with ``r >= 0``."""
+    r, z = _finite_pair(value, what, "(r, z)")
+    if r < 0.0:
+        msg = f"{what} radius must be >= 0, got {r}"
+        raise ValueError(msg)
+    return (r + 0.0, z)
+
+
+def _rz_range(value: object, what: str) -> tuple[float, float]:
+    """Validate a ``(low, high)`` range with ``low < high``."""
+    low, high = _finite_pair(value, what, "(low, high)")
+    if not low < high:
+        msg = f"{what} must satisfy low < high, got {value!r}"
+        raise ValueError(msg)
+    return (low, high)
+
+
+_ExactPoint = tuple[Fraction, Fraction]
+
+
+def _orient(a: _ExactPoint, b: _ExactPoint, c: _ExactPoint) -> Fraction:
+    """Twice the signed area of triangle *abc*; positive when counter-clockwise."""
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def _within_box(a: _ExactPoint, b: _ExactPoint, p: _ExactPoint) -> bool:
+    """True if *p* lies in the axis-aligned box spanned by *a* and *b*."""
+    in_r = min(a[0], b[0]) <= p[0] <= max(a[0], b[0])
+    in_z = min(a[1], b[1]) <= p[1] <= max(a[1], b[1])
+    return in_r and in_z
+
+
+def _segments_touch(
+    a: _ExactPoint, b: _ExactPoint, c: _ExactPoint, d: _ExactPoint
+) -> bool:
+    """True if closed segments *ab* and *cd* share at least one point."""
+    d1, d2 = _orient(c, d, a), _orient(c, d, b)
+    d3, d4 = _orient(a, b, c), _orient(a, b, d)
+    if ((d1 > 0 > d2) or (d1 < 0 < d2)) and ((d3 > 0 > d4) or (d3 < 0 < d4)):
+        return True
+    return (
+        (d1 == 0 and _within_box(c, d, a))
+        or (d2 == 0 and _within_box(c, d, b))
+        or (d3 == 0 and _within_box(a, b, c))
+        or (d4 == 0 and _within_box(a, b, d))
+    )
+
+
+def _touching_sides(
+    pts: list[RzPoint], exact: list[_ExactPoint]
+) -> tuple[int, int] | None:
+    """Return ``(i, j)``, ``i < j``, for two non-adjacent sides that touch, if any.
+
+    Side ``k`` runs from point ``k`` to point ``k + 1``. Sides are swept in
+    order of lowest r, and only sides whose bounding boxes overlap reach the
+    exact test.
+    """
+    n = len(pts)
+    boxes = []
+    for k in range(n):
+        (r0, z0), (r1, z1) = pts[k], pts[(k + 1) % n]
+        boxes.append((min(r0, r1), max(r0, r1), min(z0, z1), max(z0, z1)))
+
+    # Float box tests are exact: Fraction(x) preserves the order of floats.
+    active: list[int] = []
+    for i in sorted(range(n), key=lambda k: boxes[k][0]):
+        r_lo, _, z_lo, z_hi = boxes[i]
+        active = [j for j in active if boxes[j][1] >= r_lo]
+        for j in active:
+            if (i - j) % n in (1, n - 1):
+                continue
+            if boxes[j][2] > z_hi or boxes[j][3] < z_lo:
+                continue
+            if _segments_touch(
+                exact[i], exact[(i + 1) % n], exact[j], exact[(j + 1) % n]
+            ):
+                return (min(i, j), max(i, j))
+        active.append(i)
+    return None
+
+
+def _check_simple_outline(pts: list[RzPoint]) -> Fraction:
+    """Refuse outlines that are not simple polygons; return exact signed 2 * area.
+
+    Uses exact rational arithmetic so that tiny but valid outlines do not
+    underflow to zero area.
+    """
+    n = len(pts)
+    first_seen: dict[RzPoint, int] = {}
+    for j, p in enumerate(pts):
+        i = first_seen.setdefault(p, j)
+        if i != j:
+            msg = f"points[{i}] and points[{j}] coincide at {pts[i]!r}"
+            raise ValueError(msg)
+
+    exact = [(Fraction(r), Fraction(z)) for r, z in pts]
+    for i in range(n):
+        a, b, c = exact[i - 1], exact[i], exact[(i + 1) % n]
+        dot = (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])
+        if _orient(a, b, c) == 0 and dot < 0:
+            msg = (
+                f"outline doubles back on itself at points[{i}] {pts[i]!r} "
+                f"(between points[{(i - 1) % n}] and points[{(i + 1) % n}])"
+            )
+            raise ValueError(msg)
+
+    pair = _touching_sides(pts, exact)
+    if pair is not None:
+        i, j = pair
+        i1, j1 = (i + 1) % n, (j + 1) % n
+        msg = (
+            f"outline crosses itself: segment points[{i}]-points[{i1}] "
+            f"({pts[i]!r} to {pts[i1]!r}) meets segment "
+            f"points[{j}]-points[{j1}] ({pts[j]!r} to {pts[j1]!r})"
+        )
+        raise ValueError(msg)
+
+    twice_area = sum(
+        (_orient(exact[0], exact[i], exact[i + 1]) for i in range(1, n - 1)),
+        Fraction(0),
+    )
+    rs = [p[0] for p in exact]
+    zs = [p[1] for p in exact]
+    extent = (max(rs) - min(rs)) * (max(zs) - min(zs))
+    if extent == 0 or abs(twice_area) <= 2 * _MIN_RELATIVE_AREA * extent:
+        msg = (
+            "points enclose zero or near-zero area relative to their extent "
+            "(the outline is collinear or nearly so)"
+        )
+        raise ValueError(msg)
+    return twice_area
+
+
+def _mesh_rz_segments(
+    points: list[RzPoint],
+    prefix: str,
+    z_offset: float,
+    *,
+    closed: bool,
+) -> _MeshResult:
+    """Emit one 2-vertex face (and its edge) per segment of an R-Z path.
+
+    Vertices sit in the y = 0 half-plane: ``position = [r, 0, z]``.
+    """
+    vertices = [
+        Vertex(id=f"{prefix}_v{i}", position=[r, 0.0, z + z_offset])
+        for i, (r, z) in enumerate(points)
+    ]
+    n_segments = len(points) if closed else len(points) - 1
+
+    edges: list[Edge] = []
+    faces: list[Face] = []
+    for i in range(n_segments):
+        v0 = vertices[i].id
+        v1 = vertices[(i + 1) % len(points)].id
+        f_id = f"{prefix}_f{i}"
+        e_id = f"{prefix}_e{i}"
+        edges.append(Edge(id=e_id, v0=v0, v1=v1, face_ids=[f_id]))
+        faces.append(Face(id=f_id, vertex_ids=[v0, v1], edge_ids=[e_id]))
+
+    return _MeshResult(vertices=vertices, edges=edges, faces=faces)
+
+
+class RzLine:
+    """Single straight segment in the (r, z) half-plane.
+
+    Describes a thin axisymmetric electrode: a segment at constant r is a
+    tube wall, one at constant z is a flat annular plate, and any other
+    segment is a conical surface. ``start`` and ``end`` are ``(r, z)``
+    pairs in metres. Requires ``symmetry="axisymmetric"`` on the Geometry.
+    """
+
+    def __init__(
+        self,
+        start: RzPointLike,
+        end: RzPointLike,
+        voltage: float | None = None,
+        name: str = "rz_line",
+    ) -> None:
+        self.start = _rz_point(start, "start")
+        self.end = _rz_point(end, "end")
+        if self.start == self.end:
+            msg = f"start and end must differ, both are {self.start!r}"
+            raise ValueError(msg)
+        if self.start[0] == 0.0 and self.end[0] == 0.0:
+            msg = "segment lies on the axis (r = 0) and encloses no surface"
+            raise ValueError(msg)
+        self.voltage = voltage
+        self.name = name
+
+    def mesh(self, prefix: str, z_offset: float) -> _MeshResult:
+        return _mesh_rz_segments([self.start, self.end], prefix, z_offset, closed=False)
+
+
+class RzPolygon:
+    """Closed outline in the (r, z) half-plane.
+
+    Describes a solid axisymmetric electrode by its cross-section. ``points``
+    lists the ``(r, z)`` corners in metres, without repeating the first point;
+    the outline closes back to it. The outline must be a simple polygon: no
+    repeated corner, no crossing or overlapping sides, and an area that is
+    not negligible next to its extent.
+
+    The stored ``points`` always run counter-clockwise with r as the first
+    (horizontal) axis and z as the second (vertical) axis. A clockwise input
+    is reversed, keeping ``points[0]`` first. Requires
+    ``symmetry="axisymmetric"`` on the Geometry.
+    """
+
+    def __init__(
+        self,
+        points: Sequence[RzPointLike] | np.ndarray,
+        voltage: float | None = None,
+        name: str = "rz_polygon",
+    ) -> None:
+        pts = [_rz_point(p, f"points[{i}]") for i, p in enumerate(points)]
+        if len(pts) < 3:
+            msg = f"points must have at least 3 corners, got {len(pts)}"
+            raise ValueError(msg)
+        if _check_simple_outline(pts) < 0:
+            pts = [pts[0], *reversed(pts[1:])]
+        self.points = pts
+        self.voltage = voltage
+        self.name = name
+
+    def mesh(self, prefix: str, z_offset: float) -> _MeshResult:
+        return _mesh_rz_segments(self.points, prefix, z_offset, closed=True)
+
+
+class RzRect(RzPolygon):
+    """Axis-aligned rectangle in the (r, z) half-plane.
+
+    Describes a thick tube or plate electrode: the solid ring between radii
+    ``r = (inner, outer)`` and axial positions ``z = (start, end)``, in
+    metres. ``inner`` may be 0 for a solid rod on the axis. The outline runs
+    counter-clockwise: (inner, start), (outer, start), (outer, end),
+    (inner, end). Requires
+    ``symmetry="axisymmetric"`` on the Geometry.
+    """
+
+    def __init__(
+        self,
+        r: RzPointLike,
+        z: RzPointLike,
+        voltage: float | None = None,
+        name: str = "rz_rect",
+    ) -> None:
+        r_in, r_out = _rz_range(r, "r")
+        z0, z1 = _rz_range(z, "z")
+        if r_in < 0.0:
+            msg = f"r inner radius must be >= 0, got {r_in}"
+            raise ValueError(msg)
+        self.r = (r_in, r_out)
+        self.z = (z0, z1)
+        super().__init__(
+            [(r_in, z0), (r_out, z0), (r_out, z1), (r_in, z1)],
+            voltage=voltage,
+            name=name,
+        )

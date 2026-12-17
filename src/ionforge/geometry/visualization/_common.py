@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -22,6 +22,15 @@ class FaceData:
 
 
 @dataclass
+class SegmentData:
+    """A 2-vertex line-segment face (an R-Z cross-section edge)."""
+
+    vertex_indices: tuple[int, int]
+    color: str  # resolved hex colour
+    group_index: int | None = None
+
+
+@dataclass
 class GroupInfo:
     """Legend / metadata for one electrode group."""
 
@@ -38,6 +47,12 @@ class PreparedMesh:
     faces: list[FaceData]
     groups: list[GroupInfo]
     bounding_box_size: Vec3
+    segments: list[SegmentData] = field(default_factory=list)
+
+    @property
+    def is_rz_only(self) -> bool:
+        """True when the geometry is only R-Z segments, with no surface faces."""
+        return bool(self.segments) and not self.faces
 
 
 # ------------------------------------------------------------------
@@ -45,6 +60,7 @@ class PreparedMesh:
 # ------------------------------------------------------------------
 
 _GREY = "#808080"
+_OUTLINE = "#000000"  # stroke under 2-D R-Z lines so light colours stay visible
 
 
 def voltage_to_color(
@@ -134,10 +150,17 @@ def prepare_mesh(
 
     # Build face list
     face_data: list[FaceData] = []
+    segment_data: list[SegmentData] = []
     for face in sg.faces:
-        i0, i1, i2 = (vid_to_idx[vid] for vid in face.vertex_ids[:3])
         gi = fid_to_group.get(face.id)
         color = group_colors[gi] if gi is not None else _GREY
+        if len(face.vertex_ids) == 2:
+            i0, i1 = (vid_to_idx[vid] for vid in face.vertex_ids)
+            segment_data.append(
+                SegmentData(vertex_indices=(i0, i1), color=color, group_index=gi)
+            )
+            continue
+        i0, i1, i2 = (vid_to_idx[vid] for vid in face.vertex_ids[:3])
         face_data.append(FaceData(vertex_indices=(i0, i1, i2), color=color))
 
     groups_info = [
@@ -151,4 +174,5 @@ def prepare_mesh(
         faces=face_data,
         groups=groups_info,
         bounding_box_size=(float(bb[0]), float(bb[1]), float(bb[2])),
+        segments=segment_data,
     )

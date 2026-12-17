@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from ._common import PreparedMesh
+from ._common import _OUTLINE, PreparedMesh
 
 
 def render(
@@ -16,16 +16,22 @@ def render(
     title: str | None = None,
     opacity: float = 1.0,
 ) -> Any:
-    """Render *prepared* mesh using matplotlib's mplot3d."""
+    """Render *prepared* mesh using matplotlib's mplot3d.
+
+    A geometry made only of R-Z segments is drawn as a 2-D (z, r) plot.
+    """
     try:
         import matplotlib.colors as mcolors
         import matplotlib.pyplot as plt
-        from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+        from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
     except ImportError:
         raise ImportError(
             "matplotlib is required for the 'matplotlib' backend. "
             "Install it with: pip install matplotlib"
         ) from None
+
+    if prepared.is_rz_only:
+        return _render_rz(prepared, show=show, title=title, opacity=opacity)
 
     fig = plt.figure()
     ax = fig.add_subplot(111, projection="3d")
@@ -53,6 +59,18 @@ def render(
     )
     ax.add_collection3d(poly)
 
+    if prepared.segments:
+        lines = Line3DCollection(
+            [
+                [tuple(prepared.positions[i]) for i in sd.vertex_indices]
+                for sd in prepared.segments
+            ],
+            colors=[
+                mcolors.to_rgba(sd.color, alpha=opacity) for sd in prepared.segments
+            ],
+        )
+        ax.add_collection3d(lines)
+
     # Set axis limits from mesh extents
     xs = prepared.positions[:, 0]
     ys = prepared.positions[:, 1]
@@ -78,6 +96,51 @@ def render(
     if legend_handles:
         ax.legend(handles=legend_handles, loc="upper left", fontsize="small")
 
+    if title:
+        ax.set_title(title)
+
+    fig.tight_layout()
+    if show:
+        plt.show()
+    return fig
+
+
+def _render_rz(
+    prepared: PreparedMesh,
+    *,
+    show: bool,
+    title: str | None,
+    opacity: float,
+) -> Any:
+    """Draw R-Z segments over a dark outline in the (z, r) plane, z horizontal."""
+    import matplotlib.colors as mcolors
+    import matplotlib.patches as mpatches
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import LineCollection
+
+    fig, ax = plt.subplots()
+    segments = [
+        [
+            (prepared.positions[i][2], prepared.positions[i][0])
+            for i in sd.vertex_indices
+        ]
+        for sd in prepared.segments
+    ]
+    colors = [mcolors.to_rgba(sd.color, alpha=opacity) for sd in prepared.segments]
+    outline = mcolors.to_rgba(_OUTLINE, alpha=opacity)
+    ax.add_collection(LineCollection(segments, colors=outline, linewidths=3.5))
+    ax.add_collection(LineCollection(segments, colors=colors, linewidths=1.5))
+    ax.autoscale()
+    ax.set_aspect("equal")
+    ax.set_xlabel("z (m)")
+    ax.set_ylabel("r (m)")
+
+    legend_handles = [
+        mpatches.Patch(facecolor=g.color, edgecolor=_OUTLINE, label=g.name)
+        for g in prepared.groups
+    ]
+    if legend_handles:
+        ax.legend(handles=legend_handles, loc="upper left", fontsize="small")
     if title:
         ax.set_title(title)
 
