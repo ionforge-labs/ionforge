@@ -1,0 +1,110 @@
+"""Every script in examples/desktop runs to exit 0 and leaves no engine behind.
+
+Against the fake engine the numbers are invented: the fake's spot size is
+smallest at a focus voltage of -14 kV, so the search example is checked to
+find that. With ``IONFORGE_ENGINE`` set, the contract test runs the same
+scripts against the real app, each in a fresh home folder and library.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from .conftest import FAKE, alive
+
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "desktop"
+NAMES = [
+    "quickstart",
+    "build_geometry",
+    "voltage_scan",
+    "voltage_search",
+    "handle_errors",
+]
+
+pytestmark = pytest.mark.skipif(
+    os.name == "nt", reason="the launcher is a script with a shebang line"
+)
+
+
+def _launcher(folder: Path, target: str, pids: Path) -> Path:
+    """An executable that records its pid, then becomes *target*."""
+    launcher = folder / "ionforge-desktop"
+    if target.endswith(".py"):
+        become = f"runpy.run_path({target!r}, run_name='__main__')"
+    else:
+        become = f"os.execv({target!r}, [{target!r}, *sys.argv[1:]])"
+    launcher.write_text(
+        f"#!{sys.executable}\n"
+        "import os, runpy, sys\n"
+        f"with open({str(pids)!r}, 'a') as f:\n"
+        "    f.write(f'{os.getpid()}\\n')\n"
+        f"sys.argv[0] = {target!r}\n"
+        f"{become}\n"
+    )
+    launcher.chmod(0o755)
+    return launcher
+
+
+def _run_example(name: str, tmp_path: Path, target: str, timeout: float) -> str:
+    home = tmp_path / "home"
+    work = tmp_path / "work"
+    for folder in (home, work, home / "AppData", home / "data"):
+        folder.mkdir(parents=True, exist_ok=True)
+    pids = tmp_path / "pids.txt"
+    launcher = _launcher(tmp_path, target, pids)
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in ("IONFORGE_ENGINE", "FAKE_ENGINE")
+    }
+    env |= {
+        "HOME": str(home),
+        "APPDATA": str(home / "AppData"),
+        "LOCALAPPDATA": str(home / "AppData"),
+        "XDG_DATA_HOME": str(home / "data"),
+    }
+    started = time.monotonic()
+    done = subprocess.run(
+        [sys.executable, str(EXAMPLES / f"{name}.py"), str(tmp_path / "library")]
+        + ["--engine", str(launcher)],
+        cwd=work,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    elapsed = time.monotonic() - started
+    assert done.returncode == 0, done.stdout + done.stderr
+    engines = [int(line) for line in pids.read_text().split()]
+    assert engines
+    assert not [pid for pid in engines if alive(pid)]
+    return f"{done.stdout}[{elapsed:.1f} s]"
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_example_runs_on_the_fake_engine(name: str, tmp_path: Path) -> None:
+    out = _run_example(name, tmp_path, str(FAKE), timeout=120)
+    if name == "voltage_search":
+        best = next(line for line in out.splitlines() if line.startswith("best"))
+        volts = float(best.split(":")[1].split()[0])
+        assert abs(volts + 14_000) <= 200
+    if name == "voltage_scan":
+        assert (tmp_path / "work" / "voltage_scan.csv").read_text().count("\n") == 7
+    if name == "quickstart":
+        assert "potential: (4, 6)" in out
+
+
+@pytest.mark.skipif(
+    not os.environ.get("IONFORGE_ENGINE"),
+    reason="set IONFORGE_ENGINE to the IonForge app executable",
+)
+@pytest.mark.parametrize("name", NAMES)
+def test_example_runs_on_the_real_engine(name: str, tmp_path: Path) -> None:
+    out = _run_example(name, tmp_path, os.environ["IONFORGE_ENGINE"], timeout=600)
+    print(f"\n== {name}\n{out}")
