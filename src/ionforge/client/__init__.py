@@ -65,6 +65,14 @@ from ionforge._types._generated import (
     Strategy,
     Sweep,
 )
+from ionforge.results import (
+    PSF,
+    EnergyResolution,
+    ResultSummary,
+    RunResultData,
+    Trajectory,
+    load_result,
+)
 
 from ._config import resolve_config
 from ._dataframe import SweepResults
@@ -97,14 +105,6 @@ from ._resources import (
 )
 from ._resources.sweeps import GeometryAxis, ParamAxis, SweepAxis
 from ._transport import AsyncTransport, SyncTransport
-from .results_io import (
-    PSF,
-    EnergyResolution,
-    ResultSummary,
-    RunResultData,
-    Trajectory,
-    load_result,
-)
 
 
 def _as_serialized_geometry(
