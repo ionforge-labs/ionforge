@@ -23,6 +23,14 @@ class BoundingBox(EngineModel):
     voltage: float
 
 
+class BoundingBoxInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    size: Annotated[list[float], Field(max_length=3, min_length=3)]
+    voltage: float
+
+
 class Coil1(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -68,6 +76,9 @@ class Edge(EngineModel):
 
 
 class EdgeInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
     v0: str
     v1: str
@@ -95,7 +106,19 @@ class Face(EngineModel):
     edge_ids: Annotated[list[str], Field(alias="edgeIds")]
 
 
+class FaceInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: str
+    vertex_ids: Annotated[list[str], Field(alias="vertexIds")]
+    edge_ids: Annotated[list[str], Field(alias="edgeIds")]
+
+
 class GeometriesDeleteInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
 
 
@@ -104,11 +127,17 @@ class GeometriesDeleteOutput(EngineModel):
 
 
 class GeometriesGetInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
     include_data: Annotated[bool | None, Field(alias="includeData")] = True
 
 
 class GeometriesListInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     project_id: Annotated[str | None, Field(alias="projectId")] = None
     limit: Annotated[int | None, Field(ge=1, le=100)] = 25
     offset: Annotated[int | None, Field(ge=0, le=9007199254740991)] = 0
@@ -125,6 +154,9 @@ class Group(EngineModel):
 
 
 class GroupInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
     name: str
     color: str
@@ -173,6 +205,9 @@ class MagneticFieldParams(EngineModel):
 
 
 class ModelsCloneInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     template_id: Annotated[str, Field(alias="templateId")]
     project_id: Annotated[str, Field(alias="projectId")]
     name: Annotated[str, Field(max_length=200, min_length=1)]
@@ -180,6 +215,9 @@ class ModelsCloneInput(EngineModel):
 
 
 class ModelsDeleteInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
 
 
@@ -188,6 +226,9 @@ class ModelsDeleteOutput(EngineModel):
 
 
 class ModelsExportFileInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     model_id: Annotated[str, Field(alias="modelId")]
     include_runs: Annotated[bool, Field(alias="includeRuns")]
     include_fields: Annotated[bool, Field(alias="includeFields")]
@@ -196,15 +237,24 @@ class ModelsExportFileInput(EngineModel):
 
 
 class ModelsGetInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
 
 
 class ModelsImportFileInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     project_id: Annotated[str, Field(alias="projectId")]
     path: Annotated[str, Field(min_length=1)]
 
 
 class ModelsListTemplatesInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     search: str | None = None
     limit: Annotated[int | None, Field(ge=1, le=100)] = 50
     offset: Annotated[int | None, Field(ge=0, le=9007199254740991)] = 0
@@ -217,11 +267,17 @@ class ParamChange(EngineModel):
 
 
 class ProjectsCreateInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     name: Annotated[str, Field(max_length=200, min_length=1)]
     description: Annotated[str | None, Field(max_length=2000)] = None
 
 
 class ProjectsDeleteInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
 
 
@@ -230,16 +286,25 @@ class ProjectsDeleteOutput(EngineModel):
 
 
 class ProjectsGetInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
 
 
 class ProjectsListInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     limit: Annotated[int | None, Field(ge=1, le=100)] = 25
     offset: Annotated[int | None, Field(ge=0, le=9007199254740991)] = 0
     search: str | None = None
 
 
 class ProjectsUpdateInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
     name: Annotated[str | None, Field(max_length=200, min_length=1)] = None
     description: Annotated[str | None, Field(max_length=2000)] = None
@@ -268,6 +333,9 @@ class ResultWarningSummary(EngineModel):
 
 
 class ResultsListInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     run_id: Annotated[str, Field(alias="runId")]
     limit: Annotated[int | None, Field(ge=1, le=100)] = 25
     offset: Annotated[int | None, Field(ge=0, le=9007199254740991)] = 0
@@ -294,14 +362,23 @@ class RunUpdated(EngineModel):
 
 
 class RunsCancelInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
 
 
 class RunsDeleteFilesInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
 
 
 class RunsDeleteInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
 
 
@@ -310,6 +387,9 @@ class RunsDeleteOutput(EngineModel):
 
 
 class RunsExportResultFileInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
     name: Literal["result", "field"]
     path: Annotated[str, Field(min_length=1)]
@@ -317,10 +397,16 @@ class RunsExportResultFileInput(EngineModel):
 
 
 class RunsGetInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
 
 
 class RunsListInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     project_id: Annotated[str | None, Field(alias="projectId")] = None
     status: (
         Literal["queued", "running", "completed", "failed", "cancelled", "interrupted"]
@@ -341,10 +427,16 @@ class RunsListInput(EngineModel):
 
 
 class RunsResultFilesInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
 
 
 class RunsSetNoteInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
     note: str | None
 
@@ -460,6 +552,14 @@ class Vertex(EngineModel):
     position: Annotated[list[float], Field(max_length=3, min_length=3)]
 
 
+class VertexInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: str
+    position: Annotated[list[float], Field(max_length=3, min_length=3)]
+
+
 class ViscousDragParams(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -547,17 +647,34 @@ class Geometry(EngineModel):
 
 
 class GeometryImportSource1(EngineModel):
+    kind: Literal["stl"]
     mode: Literal["run_only"]
     filename: Annotated[str, Field(min_length=1)]
     unit_scale_meters: Annotated[float, Field(alias="unitScaleMeters", gt=0.0)]
     component_count: Annotated[
         int, Field(alias="componentCount", ge=1, le=9007199254740991)
     ]
-    kind: Literal["stl"]
 
 
 class GeometryImportSource(RootModel[GeometryImportSource1]):
     root: GeometryImportSource1
+
+
+class GeometryImportSourceInput1(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["stl"]
+    mode: Literal["run_only"]
+    filename: Annotated[str, Field(min_length=1)]
+    unit_scale_meters: Annotated[float, Field(alias="unitScaleMeters", gt=0.0)]
+    component_count: Annotated[
+        int, Field(alias="componentCount", ge=1, le=9007199254740991)
+    ]
+
+
+class GeometryImportSourceInput(RootModel[GeometryImportSourceInput1]):
+    root: GeometryImportSourceInput1
 
 
 class IntegratorParams(EngineModel):
@@ -625,6 +742,9 @@ class ModelWithCounts(EngineModel):
 
 
 class ModelsListInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     simulator_type: Annotated[
         Literal["ion_optics"] | None, Field(alias="simulatorType")
     ] = None
@@ -645,6 +765,9 @@ class ModelsListTemplatesOutput(EngineModel):
 
 
 class ModelsRunsListInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     model_id: Annotated[str, Field(alias="modelId")]
     status: (
         Literal["queued", "running", "completed", "failed", "cancelled", "interrupted"]
@@ -873,17 +996,20 @@ class SerializedGeometry(EngineModel):
 
 
 class SerializedGeometryInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     version: Literal[1]
     units: Literal["m"]
     symmetry: Literal["none", "axisymmetric", "planar"] | None = "none"
-    vertices: list[Vertex]
+    vertices: list[VertexInput]
     edges: list[EdgeInput]
-    faces: list[Face]
-    bounding_box: Annotated[BoundingBox, Field(alias="boundingBox")]
+    faces: list[FaceInput]
+    bounding_box: Annotated[BoundingBoxInput, Field(alias="boundingBox")]
     groups: list[GroupInput]
     group_order: Annotated[list[str], Field(alias="groupOrder")]
     import_source: Annotated[
-        GeometryImportSource | None, Field(alias="importSource")
+        GeometryImportSourceInput | None, Field(alias="importSource")
     ] = None
 
 
@@ -893,15 +1019,6 @@ class SolverParams(EngineModel):
     )
     solver_type: Literal["bem_axisym", "fd_axisym", "fd_2d", "bem_3d"]
     resolution: SolverResolution | None = None
-
-
-class StlImportSource(EngineModel):
-    mode: Literal["run_only"]
-    filename: Annotated[str, Field(min_length=1)]
-    unit_scale_meters: Annotated[float, Field(alias="unitScaleMeters", gt=0.0)]
-    component_count: Annotated[
-        int, Field(alias="componentCount", ge=1, le=9007199254740991)
-    ]
 
 
 class TargetParams(EngineModel):
@@ -926,6 +1043,9 @@ class EngineErrorBody(EngineModel):
 
 
 class GeometriesCreateInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     project_id: Annotated[str, Field(alias="projectId")]
     name: Annotated[str, Field(max_length=200, min_length=1)]
     description: Annotated[str | None, Field(max_length=2000)] = None
@@ -941,6 +1061,9 @@ class GeometriesListOutput(EngineModel):
 
 
 class GeometriesUpdateInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
     name: Annotated[str | None, Field(max_length=200, min_length=1)] = None
     description: Annotated[str | None, Field(max_length=2000)] = None
@@ -994,6 +1117,9 @@ class IonOpticsParams(EngineModel):
 
 
 class ModelsCreateInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     project_id: Annotated[str, Field(alias="projectId")]
     name: Annotated[str, Field(max_length=200, min_length=1)]
     description: Annotated[str | None, Field(max_length=2000)] = None
@@ -1005,6 +1131,9 @@ class ModelsCreateInput(EngineModel):
 
 
 class ModelsRunsCreateInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     model_id: Annotated[str, Field(alias="modelId")]
     params: IonOpticsParams | None = None
     kind: Literal["full", "field_only", "trace_only"] | None = None
@@ -1018,6 +1147,9 @@ class ModelsRunsListOutput(EngineModel):
 
 
 class ModelsUpdateInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     id: str
     name: Annotated[str | None, Field(max_length=200, min_length=1)] = None
     description: Annotated[str | None, Field(max_length=2000)] = None
@@ -1115,7 +1247,7 @@ RunsResultFilesItem = ResultFile
 RunsSetNoteOutput = Run
 
 PROTOCOL = 0
-PROTOCOL_SHA256 = "2d1e4cb5672a5675bca1b7fde50aa57c637be761926cc7b9ee417a37b6c0c019"
+PROTOCOL_SHA256 = "f535e09ea1dd9aa39404fe0c87ed96dcf0cc75de7f77fc7f6c84b38de205d56a"
 ERROR_CODES: dict[str, int] = {
     "NOT_FOUND": 404,
     "CONFLICT": 409,
@@ -1170,6 +1302,7 @@ __all__ = [
     "BeamVector1",
     "BeamVector2",
     "BoundingBox",
+    "BoundingBoxInput",
     "CallbackParams",
     "Coil1",
     "Coil2",
@@ -1185,6 +1318,7 @@ __all__ = [
     "ExportedModelFile",
     "ExportedResultFile",
     "Face",
+    "FaceInput",
     "GeometriesCreateGeometryData",
     "GeometriesCreateInput",
     "GeometriesCreateOutput",
@@ -1201,6 +1335,8 @@ __all__ = [
     "Geometry",
     "GeometryImportSource",
     "GeometryImportSource1",
+    "GeometryImportSourceInput",
+    "GeometryImportSourceInput1",
     "GeometryWithData",
     "Group",
     "GroupInput",
@@ -1317,7 +1453,6 @@ __all__ = [
     "SolverType",
     "SpaceChargeParams",
     "StartedEvent",
-    "StlImportSource",
     "StlMode",
     "Symmetry",
     "SymmetryParams",
@@ -1331,6 +1466,7 @@ __all__ = [
     "UnitFieldsParams",
     "Units",
     "Vertex",
+    "VertexInput",
     "ViscousDragParams",
     "VoltageChange",
 ]
