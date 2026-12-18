@@ -192,7 +192,7 @@ class Library:
             "simulatorType": "ion_optics",
             "geometryId": "geo-template",
             "params": {
-                "beam": {"E_nominal": 1000, "n_particles": 50, "seed": 42},
+                "beam": {"energy_ev": 1000, "n_particles": 50, "seed": 42},
                 "integrator": {"dt_init": 1e-12, "t_max": 5e-7, "max_steps": 50000},
             },
             "isTemplate": True,
@@ -632,7 +632,7 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
                 "simulatorType": "ion_optics",
                 "geometryId": m["geometryId"],
                 "params": inp.get("params", m["params"]),
-                "kind": "simulation",
+                "kind": "full",
                 "errorMessage": None,
                 "errorCode": None,
                 "createdAt": stamp,
@@ -724,7 +724,7 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
                 "sizeBytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
             }
-        if path == "bundles.exportTo":
+        if path == "models.exportFile":
             m = LIB.get(LIB.models, "model", inp.get("modelId"))
             dest = dest_path(inp)
             body = {
@@ -735,7 +735,7 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
             data = json.dumps(body).encode("utf-8")
             write_file(dest, base64.b64encode(data))
             return {"path": str(dest), "sizeBytes": len(base64.b64encode(data))}
-        if path == "bundles.importFrom":
+        if path == "models.importFile":
             project_id = inp.get("projectId")
             LIB.get(LIB.projects, "project", project_id)
             source = Path(need_str(inp, "path"))

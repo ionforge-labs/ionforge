@@ -17,13 +17,13 @@ from pydantic import BaseModel, ValidationError
 from ._exceptions import ProtocolError, short_reason
 from ._generated import (
     PROCEDURES,
-    BundlesExportToOutput,
-    BundlesImportFromOutput,
     GeometriesCreateOutput,
     GeometriesGetOutput,
     GeometriesListItem,
     GeometriesUpdateOutput,
     ModelsCreateSimulatorType,
+    ModelsExportFileOutput,
+    ModelsImportFileOutput,
     ModelsRunsCreateKind,
     ModelsRunsCreateParams,
     ProjectsCreateOutput,
@@ -320,7 +320,7 @@ class ModelRuns(_Resource):
         :param params: Parameter overrides for this run only.
         :param kind: The run kind; the engine's default is a full simulation.
         :param parent_run_id: A completed run of this model. With
-            ``kind="run_bundle"``, the run re-traces particles on that run's
+            ``kind="trace_only"``, the run re-traces particles on that run's
             solved field instead of solving the field again.
         """
         value = self._engine._invoke(
@@ -502,31 +502,31 @@ class Models(_Resource):
         path: str | os.PathLike[str],
         *,
         include_runs: bool = True,
-        include_bundle: bool = False,
+        include_fields: bool = False,
         overwrite: bool = False,
         timeout: TimeoutArg = DEFAULT,
-    ) -> BundlesExportToOutput:
+    ) -> ModelsExportFileOutput:
         """Export a model to a ``.ionforge`` file the desktop app can open.
 
         :param path: The file to write. Its folder must exist, and it must be
             outside the library folder.
         :param include_runs: Also export the model's finished runs.
-        :param include_bundle: Also export the runs' solved-field bundles.
+        :param include_fields: Also export the runs' solved fields.
         :param overwrite: Replace an existing file. Otherwise an existing file
             raises :class:`ConflictError`.
         """
         value = self._engine._invoke(
-            "bundles.exportTo",
+            "models.exportFile",
             {
                 "model_id": model_id,
                 "include_runs": include_runs,
-                "include_bundle": include_bundle,
+                "include_fields": include_fields,
                 "path": _absolute(path),
                 "overwrite": overwrite,
             },
             timeout,
         )
-        return _parse("bundles.exportTo", BundlesExportToOutput, value)
+        return _parse("models.exportFile", ModelsExportFileOutput, value)
 
     def import_from(
         self,
@@ -540,11 +540,11 @@ class Models(_Resource):
         :param path: The file. It must be outside the library folder.
         """
         value = self._engine._invoke(
-            "bundles.importFrom",
+            "models.importFile",
             {"project_id": project_id, "path": _absolute(path)},
             timeout,
         )
-        imported = _parse("bundles.importFrom", BundlesImportFromOutput, value)
+        imported = _parse("models.importFile", ModelsImportFileOutput, value)
         return self.get(imported.imported.model_id)
 
 

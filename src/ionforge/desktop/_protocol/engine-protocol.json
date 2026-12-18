@@ -321,109 +321,6 @@
 		}
 	},
 	"procedures": {
-		"bundles.exportTo": {
-			"input": {
-				"required": [
-					"modelId",
-					"includeRuns",
-					"includeBundle",
-					"path"
-				],
-				"title": "Input",
-				"type": "object",
-				"properties": {
-					"modelId": {
-						"type": "string"
-					},
-					"includeRuns": {
-						"type": "boolean"
-					},
-					"includeBundle": {
-						"type": "boolean"
-					},
-					"path": {
-						"type": "string",
-						"minLength": 1
-					},
-					"overwrite": {
-						"type": "boolean",
-						"default": false
-					}
-				}
-			},
-			"output": {
-				"required": [
-					"path",
-					"sizeBytes"
-				],
-				"title": "Output",
-				"type": "object",
-				"properties": {
-					"path": {
-						"type": "string"
-					},
-					"sizeBytes": {
-						"type": "integer",
-						"format": "int64",
-						"minimum": 0,
-						"maximum": 9007199254740991
-					}
-				}
-			}
-		},
-		"bundles.importFrom": {
-			"input": {
-				"required": [
-					"projectId",
-					"path"
-				],
-				"title": "Input",
-				"type": "object",
-				"properties": {
-					"projectId": {
-						"type": "string"
-					},
-					"path": {
-						"type": "string",
-						"minLength": 1
-					}
-				}
-			},
-			"output": {
-				"$defs": {
-					"Imported": {
-						"type": "object",
-						"properties": {
-							"modelId": {
-								"type": "string"
-							},
-							"name": {
-								"type": "string"
-							},
-							"runs": {
-								"type": "integer",
-								"format": "int64"
-							}
-						},
-						"required": [
-							"modelId",
-							"name",
-							"runs"
-						]
-					}
-				},
-				"title": "Output",
-				"type": "object",
-				"properties": {
-					"imported": {
-						"$ref": "#/$defs/Imported"
-					}
-				},
-				"required": [
-					"imported"
-				]
-			}
-		},
 		"geometries.create": {
 			"input": {
 				"$defs": {
@@ -1766,7 +1663,13 @@
 						]
 					},
 					"simulatorType": {
-						"type": "string"
+						"type": "string",
+						"enum": [
+							"ion_optics",
+							"ion_optics_unit_fields",
+							"ion_optics_fast_adjust_solve",
+							"ion_optics_fast_adjust_rerun"
+						]
 					},
 					"geometryId": {
 						"type": [
@@ -1858,7 +1761,8 @@
 							"target": {
 								"$ref": "#/$defs/TargetParams"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"SolverParams": {
 						"type": "object",
@@ -1870,6 +1774,7 @@
 								"$ref": "#/$defs/SolverResolution"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"solver_type"
 						]
@@ -1880,11 +1785,7 @@
 							"bem_axisym",
 							"fd_axisym",
 							"fd_2d",
-							"bem_3d",
-							"fd",
-							"fd_3d",
-							"bem_2d",
-							"hybrid"
+							"bem_3d"
 						]
 					},
 					"SolverResolution": {
@@ -1941,7 +1842,8 @@
 								"type": "number",
 								"format": "double"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"BeamParams": {
 						"type": "object",
@@ -1964,13 +1866,13 @@
 								],
 								"default": null
 							},
-							"E_nominal": {
+							"energy_ev": {
 								"type": "number",
 								"format": "double",
 								"minimum": 0,
 								"default": 50.0
 							},
-							"dE_fwhm": {
+							"energy_fwhm_ev": {
 								"type": "number",
 								"format": "double",
 								"minimum": 0,
@@ -2009,7 +1911,8 @@
 								"maximum": 9007199254740991,
 								"default": 42
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"BeamVector": {
 						"anyOf": [
@@ -2090,7 +1993,8 @@
 								"maximum": 9007199254740991,
 								"default": 10
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"Mechanics": {
 						"type": "string",
@@ -2102,9 +2006,6 @@
 					"EnsembleParams": {
 						"type": "object",
 						"properties": {
-							"exit_plane": {
-								"$ref": "#/$defs/ExitPlane"
-							},
 							"slit_centre": {
 								"type": [
 									"number",
@@ -2134,21 +2035,12 @@
 								"default": false
 							}
 						},
-						"required": [
-							"exit_plane"
-						]
-					},
-					"ExitPlane": {
-						"type": "string",
-						"enum": [
-							"y_cross_zero",
-							"y_cross_positive"
-						]
+						"additionalProperties": false
 					},
 					"SpaceChargeParams": {
 						"type": "object",
 						"properties": {
-							"beam_current": {
+							"beam_current_a": {
 								"type": "number",
 								"format": "double",
 								"exclusiveMinimum": 0
@@ -2192,8 +2084,9 @@
 								"exclusiveMinimum": 0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
-							"beam_current",
+							"beam_current_a",
 							"r_max",
 							"z_min",
 							"z_max",
@@ -2211,6 +2104,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"coils"
 						]
@@ -2242,22 +2136,23 @@
 										"minItems": 3,
 										"maxItems": 3
 									},
-									"R": {
+									"radius": {
 										"type": "number",
 										"format": "double",
 										"exclusiveMinimum": 0
 									},
-									"I": {
+									"current_a": {
 										"type": "number",
 										"format": "double"
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
 									"axis",
-									"R",
-									"I"
+									"radius",
+									"current_a"
 								]
 							},
 							{
@@ -2285,16 +2180,16 @@
 										"minItems": 3,
 										"maxItems": 3
 									},
-									"R": {
+									"radius": {
 										"type": "number",
 										"format": "double",
 										"exclusiveMinimum": 0
 									},
-									"I": {
+									"current_a": {
 										"type": "number",
 										"format": "double"
 									},
-									"N": {
+									"n_turns": {
 										"type": "integer",
 										"format": "int64",
 										"minimum": 1,
@@ -2306,13 +2201,14 @@
 										"exclusiveMinimum": 0
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
 									"axis",
-									"R",
-									"I",
-									"N",
+									"radius",
+									"current_a",
+									"n_turns",
 									"length"
 								]
 							},
@@ -2341,16 +2237,16 @@
 										"minItems": 3,
 										"maxItems": 3
 									},
-									"R": {
+									"radius": {
 										"type": "number",
 										"format": "double",
 										"exclusiveMinimum": 0
 									},
-									"I": {
+									"current_a": {
 										"type": "number",
 										"format": "double"
 									},
-									"N": {
+									"n_turns": {
 										"type": "integer",
 										"format": "int64",
 										"minimum": 1,
@@ -2363,12 +2259,13 @@
 										"exclusiveMinimum": 0
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
 									"axis",
-									"R",
-									"I",
+									"radius",
+									"current_a",
 									"spacing"
 								]
 							}
@@ -2381,7 +2278,8 @@
 								"$ref": "#/$defs/MirrorMode",
 								"default": "none"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"MirrorMode": {
 						"type": "string",
@@ -2423,7 +2321,8 @@
 								],
 								"default": null
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"ViscousDragParams": {
 						"type": "object",
@@ -2434,6 +2333,7 @@
 								"exclusiveMinimum": 0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"drag_coeff"
 						]
@@ -2445,30 +2345,31 @@
 								"type": "string",
 								"minLength": 1
 							},
-							"V_dc": {
+							"dc_offset_v": {
 								"type": "number",
 								"format": "double"
 							},
-							"V_rf": {
+							"amplitude_v": {
 								"type": "number",
 								"format": "double"
 							},
-							"omega": {
+							"freq_hz": {
 								"type": "number",
 								"format": "double",
 								"exclusiveMinimum": 0
 							},
-							"phase": {
+							"phase_rad": {
 								"type": "number",
 								"format": "double",
 								"default": 0.0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"electrode",
-							"V_dc",
-							"V_rf",
-							"omega"
+							"dc_offset_v",
+							"amplitude_v",
+							"freq_hz"
 						]
 					},
 					"RadialApertureParams": {
@@ -2488,6 +2389,7 @@
 								"format": "double"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"r_max",
 							"z_min",
@@ -2505,6 +2407,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"voltages"
 						]
@@ -2521,7 +2424,8 @@
 								"minimum": 10,
 								"maximum": 1000
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"TargetParams": {
 						"type": "object",
@@ -2530,6 +2434,7 @@
 								"$ref": "#/$defs/TargetType"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"type"
 						]
@@ -2603,7 +2508,13 @@
 						]
 					},
 					"simulatorType": {
-						"type": "string"
+						"type": "string",
+						"enum": [
+							"ion_optics",
+							"ion_optics_unit_fields",
+							"ion_optics_fast_adjust_solve",
+							"ion_optics_fast_adjust_rerun"
+						]
 					},
 					"geometryId": {
 						"type": [
@@ -2659,6 +2570,56 @@
 					"deleted": {
 						"type": "boolean",
 						"const": true
+					}
+				}
+			}
+		},
+		"models.exportFile": {
+			"input": {
+				"required": [
+					"modelId",
+					"includeRuns",
+					"includeFields",
+					"path"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"modelId": {
+						"type": "string"
+					},
+					"includeRuns": {
+						"type": "boolean"
+					},
+					"includeFields": {
+						"type": "boolean"
+					},
+					"path": {
+						"type": "string",
+						"minLength": 1
+					},
+					"overwrite": {
+						"type": "boolean",
+						"default": false
+					}
+				}
+			},
+			"output": {
+				"required": [
+					"path",
+					"sizeBytes"
+				],
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string"
+					},
+					"sizeBytes": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991
 					}
 				}
 			}
@@ -2730,7 +2691,13 @@
 						]
 					},
 					"simulatorType": {
-						"type": "string"
+						"type": "string",
+						"enum": [
+							"ion_optics",
+							"ion_optics_unit_fields",
+							"ion_optics_fast_adjust_solve",
+							"ion_optics_fast_adjust_rerun"
+						]
 					},
 					"geometryId": {
 						"type": [
@@ -2785,6 +2752,59 @@
 					"runCount",
 					"latestRunStatus",
 					"latestRunWarningSummary"
+				]
+			}
+		},
+		"models.importFile": {
+			"input": {
+				"required": [
+					"projectId",
+					"path"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"projectId": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string",
+						"minLength": 1
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"Imported": {
+						"type": "object",
+						"properties": {
+							"modelId": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"runs": {
+								"type": "integer",
+								"format": "int64"
+							}
+						},
+						"required": [
+							"modelId",
+							"name",
+							"runs"
+						]
+					}
+				},
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"imported": {
+						"$ref": "#/$defs/Imported"
+					}
+				},
+				"required": [
+					"imported"
 				]
 			}
 		},
@@ -2855,7 +2875,13 @@
 								]
 							},
 							"simulatorType": {
-								"type": "string"
+								"type": "string",
+								"enum": [
+									"ion_optics",
+									"ion_optics_unit_fields",
+									"ion_optics_fast_adjust_solve",
+									"ion_optics_fast_adjust_rerun"
+								]
 							},
 							"geometryId": {
 								"type": [
@@ -2960,7 +2986,13 @@
 								]
 							},
 							"simulatorType": {
-								"type": "string"
+								"type": "string",
+								"enum": [
+									"ion_optics",
+									"ion_optics_unit_fields",
+									"ion_optics_fast_adjust_solve",
+									"ion_optics_fast_adjust_rerun"
+								]
 							},
 							"geometryId": {
 								"type": [
@@ -3065,7 +3097,8 @@
 							"target": {
 								"$ref": "#/$defs/TargetParams"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"SolverParams": {
 						"type": "object",
@@ -3077,6 +3110,7 @@
 								"$ref": "#/$defs/SolverResolution"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"solver_type"
 						]
@@ -3087,11 +3121,7 @@
 							"bem_axisym",
 							"fd_axisym",
 							"fd_2d",
-							"bem_3d",
-							"fd",
-							"fd_3d",
-							"bem_2d",
-							"hybrid"
+							"bem_3d"
 						]
 					},
 					"SolverResolution": {
@@ -3148,7 +3178,8 @@
 								"type": "number",
 								"format": "double"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"BeamParams": {
 						"type": "object",
@@ -3171,13 +3202,13 @@
 								],
 								"default": null
 							},
-							"E_nominal": {
+							"energy_ev": {
 								"type": "number",
 								"format": "double",
 								"minimum": 0,
 								"default": 50.0
 							},
-							"dE_fwhm": {
+							"energy_fwhm_ev": {
 								"type": "number",
 								"format": "double",
 								"minimum": 0,
@@ -3216,7 +3247,8 @@
 								"maximum": 9007199254740991,
 								"default": 42
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"BeamVector": {
 						"anyOf": [
@@ -3297,7 +3329,8 @@
 								"maximum": 9007199254740991,
 								"default": 10
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"Mechanics": {
 						"type": "string",
@@ -3309,9 +3342,6 @@
 					"EnsembleParams": {
 						"type": "object",
 						"properties": {
-							"exit_plane": {
-								"$ref": "#/$defs/ExitPlane"
-							},
 							"slit_centre": {
 								"type": [
 									"number",
@@ -3341,21 +3371,12 @@
 								"default": false
 							}
 						},
-						"required": [
-							"exit_plane"
-						]
-					},
-					"ExitPlane": {
-						"type": "string",
-						"enum": [
-							"y_cross_zero",
-							"y_cross_positive"
-						]
+						"additionalProperties": false
 					},
 					"SpaceChargeParams": {
 						"type": "object",
 						"properties": {
-							"beam_current": {
+							"beam_current_a": {
 								"type": "number",
 								"format": "double",
 								"exclusiveMinimum": 0
@@ -3399,8 +3420,9 @@
 								"exclusiveMinimum": 0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
-							"beam_current",
+							"beam_current_a",
 							"r_max",
 							"z_min",
 							"z_max",
@@ -3418,6 +3440,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"coils"
 						]
@@ -3449,22 +3472,23 @@
 										"minItems": 3,
 										"maxItems": 3
 									},
-									"R": {
+									"radius": {
 										"type": "number",
 										"format": "double",
 										"exclusiveMinimum": 0
 									},
-									"I": {
+									"current_a": {
 										"type": "number",
 										"format": "double"
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
 									"axis",
-									"R",
-									"I"
+									"radius",
+									"current_a"
 								]
 							},
 							{
@@ -3492,16 +3516,16 @@
 										"minItems": 3,
 										"maxItems": 3
 									},
-									"R": {
+									"radius": {
 										"type": "number",
 										"format": "double",
 										"exclusiveMinimum": 0
 									},
-									"I": {
+									"current_a": {
 										"type": "number",
 										"format": "double"
 									},
-									"N": {
+									"n_turns": {
 										"type": "integer",
 										"format": "int64",
 										"minimum": 1,
@@ -3513,13 +3537,14 @@
 										"exclusiveMinimum": 0
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
 									"axis",
-									"R",
-									"I",
-									"N",
+									"radius",
+									"current_a",
+									"n_turns",
 									"length"
 								]
 							},
@@ -3548,16 +3573,16 @@
 										"minItems": 3,
 										"maxItems": 3
 									},
-									"R": {
+									"radius": {
 										"type": "number",
 										"format": "double",
 										"exclusiveMinimum": 0
 									},
-									"I": {
+									"current_a": {
 										"type": "number",
 										"format": "double"
 									},
-									"N": {
+									"n_turns": {
 										"type": "integer",
 										"format": "int64",
 										"minimum": 1,
@@ -3570,12 +3595,13 @@
 										"exclusiveMinimum": 0
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
 									"axis",
-									"R",
-									"I",
+									"radius",
+									"current_a",
 									"spacing"
 								]
 							}
@@ -3588,7 +3614,8 @@
 								"$ref": "#/$defs/MirrorMode",
 								"default": "none"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"MirrorMode": {
 						"type": "string",
@@ -3630,7 +3657,8 @@
 								],
 								"default": null
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"ViscousDragParams": {
 						"type": "object",
@@ -3641,6 +3669,7 @@
 								"exclusiveMinimum": 0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"drag_coeff"
 						]
@@ -3652,30 +3681,31 @@
 								"type": "string",
 								"minLength": 1
 							},
-							"V_dc": {
+							"dc_offset_v": {
 								"type": "number",
 								"format": "double"
 							},
-							"V_rf": {
+							"amplitude_v": {
 								"type": "number",
 								"format": "double"
 							},
-							"omega": {
+							"freq_hz": {
 								"type": "number",
 								"format": "double",
 								"exclusiveMinimum": 0
 							},
-							"phase": {
+							"phase_rad": {
 								"type": "number",
 								"format": "double",
 								"default": 0.0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"electrode",
-							"V_dc",
-							"V_rf",
-							"omega"
+							"dc_offset_v",
+							"amplitude_v",
+							"freq_hz"
 						]
 					},
 					"RadialApertureParams": {
@@ -3695,6 +3725,7 @@
 								"format": "double"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"r_max",
 							"z_min",
@@ -3712,6 +3743,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"voltages"
 						]
@@ -3728,7 +3760,8 @@
 								"minimum": 10,
 								"maximum": 1000
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"TargetParams": {
 						"type": "object",
@@ -3737,6 +3770,7 @@
 								"$ref": "#/$defs/TargetType"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"type"
 						]
@@ -3749,12 +3783,12 @@
 							"slit"
 						]
 					},
-					"CreateKind": {
+					"RunKind": {
 						"type": "string",
 						"enum": [
-							"simulate",
-							"solve",
-							"run_bundle"
+							"full",
+							"field_only",
+							"trace_only"
 						]
 					}
 				},
@@ -3768,7 +3802,7 @@
 						"$ref": "#/$defs/IonOpticsParams"
 					},
 					"kind": {
-						"$ref": "#/$defs/CreateKind"
+						"$ref": "#/$defs/RunKind"
 					},
 					"parentRunId": {
 						"type": "string"
@@ -3797,7 +3831,9 @@
 					"RunKind": {
 						"type": "string",
 						"enum": [
-							"simulation"
+							"full",
+							"field_only",
+							"trace_only"
 						]
 					},
 					"Timestamp": {
@@ -3831,7 +3867,13 @@
 						"$ref": "#/$defs/RunStatus"
 					},
 					"simulatorType": {
-						"type": "string"
+						"type": "string",
+						"enum": [
+							"ion_optics",
+							"ion_optics_unit_fields",
+							"ion_optics_fast_adjust_solve",
+							"ion_optics_fast_adjust_rerun"
+						]
 					},
 					"geometryId": {
 						"type": [
@@ -4015,7 +4057,13 @@
 								"$ref": "#/$defs/RunStatus"
 							},
 							"simulatorType": {
-								"type": "string"
+								"type": "string",
+								"enum": [
+									"ion_optics",
+									"ion_optics_unit_fields",
+									"ion_optics_fast_adjust_solve",
+									"ion_optics_fast_adjust_rerun"
+								]
 							},
 							"geometryId": {
 								"type": [
@@ -4176,7 +4224,9 @@
 					"RunKind": {
 						"type": "string",
 						"enum": [
-							"simulation"
+							"full",
+							"field_only",
+							"trace_only"
 						]
 					},
 					"Timestamp": {
@@ -4329,442 +4379,6 @@
 				}
 			}
 		},
-		"models.runs.meshBudget": {
-			"input": {
-				"$defs": {
-					"SerializedGeometry": {
-						"type": "object",
-						"properties": {
-							"version": {
-								"const": 1
-							},
-							"units": {
-								"$ref": "#/$defs/Units"
-							},
-							"symmetry": {
-								"$ref": "#/$defs/Symmetry",
-								"default": "none"
-							},
-							"vertices": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/Vertex"
-								}
-							},
-							"edges": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/Edge"
-								}
-							},
-							"faces": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/Face"
-								}
-							},
-							"boundingBox": {
-								"$ref": "#/$defs/BoundingBox"
-							},
-							"groups": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/Group"
-								}
-							},
-							"groupOrder": {
-								"type": "array",
-								"items": {
-									"type": "string"
-								}
-							},
-							"importSource": {
-								"anyOf": [
-									{
-										"$ref": "#/$defs/GeometryImportSource"
-									},
-									{
-										"type": "null"
-									}
-								]
-							}
-						},
-						"required": [
-							"version",
-							"units",
-							"vertices",
-							"edges",
-							"faces",
-							"boundingBox",
-							"groups",
-							"groupOrder"
-						]
-					},
-					"Units": {
-						"type": "string",
-						"enum": [
-							"m"
-						]
-					},
-					"Symmetry": {
-						"type": "string",
-						"enum": [
-							"none",
-							"axisymmetric",
-							"planar"
-						]
-					},
-					"Vertex": {
-						"type": "object",
-						"properties": {
-							"id": {
-								"type": "string"
-							},
-							"position": {
-								"type": "array",
-								"items": {
-									"type": "number",
-									"format": "double"
-								},
-								"minItems": 3,
-								"maxItems": 3
-							}
-						},
-						"required": [
-							"id",
-							"position"
-						]
-					},
-					"Edge": {
-						"type": "object",
-						"properties": {
-							"id": {
-								"type": "string"
-							},
-							"v0": {
-								"type": "string"
-							},
-							"v1": {
-								"type": "string"
-							},
-							"faceIds": {
-								"type": "array",
-								"items": {
-									"type": "string"
-								},
-								"default": []
-							}
-						},
-						"required": [
-							"id",
-							"v0",
-							"v1"
-						]
-					},
-					"Face": {
-						"type": "object",
-						"properties": {
-							"id": {
-								"type": "string"
-							},
-							"vertexIds": {
-								"type": "array",
-								"items": {
-									"type": "string"
-								}
-							},
-							"edgeIds": {
-								"type": "array",
-								"items": {
-									"type": "string"
-								}
-							}
-						},
-						"required": [
-							"id",
-							"vertexIds",
-							"edgeIds"
-						]
-					},
-					"BoundingBox": {
-						"type": "object",
-						"properties": {
-							"size": {
-								"type": "array",
-								"items": {
-									"type": "number",
-									"format": "double"
-								},
-								"minItems": 3,
-								"maxItems": 3
-							},
-							"voltage": {
-								"type": "number",
-								"format": "double"
-							}
-						},
-						"required": [
-							"size",
-							"voltage"
-						]
-					},
-					"Group": {
-						"type": "object",
-						"properties": {
-							"id": {
-								"type": "string"
-							},
-							"name": {
-								"type": "string"
-							},
-							"color": {
-								"type": "string"
-							},
-							"voltage": {
-								"type": [
-									"number",
-									"null"
-								],
-								"format": "double"
-							},
-							"faceIds": {
-								"type": "array",
-								"items": {
-									"type": "string"
-								},
-								"default": []
-							},
-							"edgeIds": {
-								"type": "array",
-								"items": {
-									"type": "string"
-								},
-								"default": []
-							}
-						},
-						"required": [
-							"id",
-							"name",
-							"color",
-							"voltage"
-						]
-					},
-					"GeometryImportSource": {
-						"oneOf": [
-							{
-								"type": "object",
-								"properties": {
-									"kind": {
-										"type": "string",
-										"const": "stl"
-									}
-								},
-								"$ref": "#/$defs/StlImportSource",
-								"required": [
-									"kind"
-								]
-							}
-						]
-					},
-					"StlMode": {
-						"type": "string",
-						"enum": [
-							"run_only"
-						]
-					},
-					"StlImportSource": {
-						"type": "object",
-						"properties": {
-							"mode": {
-								"$ref": "#/$defs/StlMode"
-							},
-							"filename": {
-								"type": "string",
-								"minLength": 1
-							},
-							"unitScaleMeters": {
-								"type": "number",
-								"format": "double",
-								"exclusiveMinimum": 0
-							},
-							"componentCount": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							}
-						},
-						"required": [
-							"mode",
-							"filename",
-							"unitScaleMeters",
-							"componentCount"
-						]
-					},
-					"MeshParams": {
-						"type": "object",
-						"properties": {
-							"solver": {
-								"$ref": "#/$defs/SolverParams"
-							}
-						}
-					},
-					"SolverParams": {
-						"type": "object",
-						"properties": {
-							"solver_type": {
-								"$ref": "#/$defs/SolverType"
-							},
-							"resolution": {
-								"$ref": "#/$defs/SolverResolution"
-							}
-						},
-						"required": [
-							"solver_type"
-						]
-					},
-					"SolverType": {
-						"type": "string",
-						"enum": [
-							"bem_axisym",
-							"fd_axisym",
-							"fd_2d",
-							"bem_3d",
-							"fd",
-							"fd_3d",
-							"bem_2d",
-							"hybrid"
-						]
-					},
-					"SolverResolution": {
-						"type": "object",
-						"properties": {
-							"n_segments": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							},
-							"quadrature_order": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							},
-							"rtol": {
-								"type": "number",
-								"format": "double",
-								"exclusiveMinimum": 0
-							},
-							"max_iter": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							},
-							"nr": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							},
-							"nz": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							},
-							"nx": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							},
-							"ny": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							},
-							"z_max": {
-								"type": "number",
-								"format": "double"
-							}
-						}
-					}
-				},
-				"title": "Input",
-				"type": "object",
-				"properties": {
-					"geometryData": {
-						"$ref": "#/$defs/SerializedGeometry"
-					},
-					"params": {
-						"$ref": "#/$defs/MeshParams"
-					}
-				},
-				"required": [
-					"geometryData",
-					"params"
-				]
-			},
-			"output": {
-				"$defs": {
-					"MeshBudget": {
-						"type": "object",
-						"properties": {
-							"input_stl_triangles": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 0,
-								"maximum": 9007199254740991
-							},
-							"generated_panels": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 0,
-								"maximum": 9007199254740991
-							},
-							"refined_panels": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 0,
-								"maximum": 9007199254740991
-							},
-							"panel_limit": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							},
-							"fits": {
-								"type": "boolean"
-							},
-							"counts_are_lower_bounds": {
-								"type": "boolean"
-							}
-						},
-						"required": [
-							"input_stl_triangles",
-							"generated_panels",
-							"refined_panels",
-							"panel_limit",
-							"fits",
-							"counts_are_lower_bounds"
-						]
-					}
-				},
-				"title": "MeshBudgetOrNull",
-				"anyOf": [
-					{
-						"$ref": "#/$defs/MeshBudget"
-					},
-					{
-						"type": "null"
-					}
-				]
-			}
-		},
 		"models.update": {
 			"input": {
 				"$defs": {
@@ -4818,7 +4432,8 @@
 							"target": {
 								"$ref": "#/$defs/TargetParams"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"SolverParams": {
 						"type": "object",
@@ -4830,6 +4445,7 @@
 								"$ref": "#/$defs/SolverResolution"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"solver_type"
 						]
@@ -4840,11 +4456,7 @@
 							"bem_axisym",
 							"fd_axisym",
 							"fd_2d",
-							"bem_3d",
-							"fd",
-							"fd_3d",
-							"bem_2d",
-							"hybrid"
+							"bem_3d"
 						]
 					},
 					"SolverResolution": {
@@ -4901,7 +4513,8 @@
 								"type": "number",
 								"format": "double"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"BeamParams": {
 						"type": "object",
@@ -4924,13 +4537,13 @@
 								],
 								"default": null
 							},
-							"E_nominal": {
+							"energy_ev": {
 								"type": "number",
 								"format": "double",
 								"minimum": 0,
 								"default": 50.0
 							},
-							"dE_fwhm": {
+							"energy_fwhm_ev": {
 								"type": "number",
 								"format": "double",
 								"minimum": 0,
@@ -4969,7 +4582,8 @@
 								"maximum": 9007199254740991,
 								"default": 42
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"BeamVector": {
 						"anyOf": [
@@ -5050,7 +4664,8 @@
 								"maximum": 9007199254740991,
 								"default": 10
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"Mechanics": {
 						"type": "string",
@@ -5062,9 +4677,6 @@
 					"EnsembleParams": {
 						"type": "object",
 						"properties": {
-							"exit_plane": {
-								"$ref": "#/$defs/ExitPlane"
-							},
 							"slit_centre": {
 								"type": [
 									"number",
@@ -5094,21 +4706,12 @@
 								"default": false
 							}
 						},
-						"required": [
-							"exit_plane"
-						]
-					},
-					"ExitPlane": {
-						"type": "string",
-						"enum": [
-							"y_cross_zero",
-							"y_cross_positive"
-						]
+						"additionalProperties": false
 					},
 					"SpaceChargeParams": {
 						"type": "object",
 						"properties": {
-							"beam_current": {
+							"beam_current_a": {
 								"type": "number",
 								"format": "double",
 								"exclusiveMinimum": 0
@@ -5152,8 +4755,9 @@
 								"exclusiveMinimum": 0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
-							"beam_current",
+							"beam_current_a",
 							"r_max",
 							"z_min",
 							"z_max",
@@ -5171,6 +4775,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"coils"
 						]
@@ -5202,22 +4807,23 @@
 										"minItems": 3,
 										"maxItems": 3
 									},
-									"R": {
+									"radius": {
 										"type": "number",
 										"format": "double",
 										"exclusiveMinimum": 0
 									},
-									"I": {
+									"current_a": {
 										"type": "number",
 										"format": "double"
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
 									"axis",
-									"R",
-									"I"
+									"radius",
+									"current_a"
 								]
 							},
 							{
@@ -5245,16 +4851,16 @@
 										"minItems": 3,
 										"maxItems": 3
 									},
-									"R": {
+									"radius": {
 										"type": "number",
 										"format": "double",
 										"exclusiveMinimum": 0
 									},
-									"I": {
+									"current_a": {
 										"type": "number",
 										"format": "double"
 									},
-									"N": {
+									"n_turns": {
 										"type": "integer",
 										"format": "int64",
 										"minimum": 1,
@@ -5266,13 +4872,14 @@
 										"exclusiveMinimum": 0
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
 									"axis",
-									"R",
-									"I",
-									"N",
+									"radius",
+									"current_a",
+									"n_turns",
 									"length"
 								]
 							},
@@ -5301,16 +4908,16 @@
 										"minItems": 3,
 										"maxItems": 3
 									},
-									"R": {
+									"radius": {
 										"type": "number",
 										"format": "double",
 										"exclusiveMinimum": 0
 									},
-									"I": {
+									"current_a": {
 										"type": "number",
 										"format": "double"
 									},
-									"N": {
+									"n_turns": {
 										"type": "integer",
 										"format": "int64",
 										"minimum": 1,
@@ -5323,12 +4930,13 @@
 										"exclusiveMinimum": 0
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
 									"axis",
-									"R",
-									"I",
+									"radius",
+									"current_a",
 									"spacing"
 								]
 							}
@@ -5341,7 +4949,8 @@
 								"$ref": "#/$defs/MirrorMode",
 								"default": "none"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"MirrorMode": {
 						"type": "string",
@@ -5383,7 +4992,8 @@
 								],
 								"default": null
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"ViscousDragParams": {
 						"type": "object",
@@ -5394,6 +5004,7 @@
 								"exclusiveMinimum": 0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"drag_coeff"
 						]
@@ -5405,30 +5016,31 @@
 								"type": "string",
 								"minLength": 1
 							},
-							"V_dc": {
+							"dc_offset_v": {
 								"type": "number",
 								"format": "double"
 							},
-							"V_rf": {
+							"amplitude_v": {
 								"type": "number",
 								"format": "double"
 							},
-							"omega": {
+							"freq_hz": {
 								"type": "number",
 								"format": "double",
 								"exclusiveMinimum": 0
 							},
-							"phase": {
+							"phase_rad": {
 								"type": "number",
 								"format": "double",
 								"default": 0.0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"electrode",
-							"V_dc",
-							"V_rf",
-							"omega"
+							"dc_offset_v",
+							"amplitude_v",
+							"freq_hz"
 						]
 					},
 					"RadialApertureParams": {
@@ -5448,6 +5060,7 @@
 								"format": "double"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"r_max",
 							"z_min",
@@ -5465,6 +5078,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"voltages"
 						]
@@ -5481,7 +5095,8 @@
 								"minimum": 10,
 								"maximum": 1000
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"TargetParams": {
 						"type": "object",
@@ -5490,6 +5105,7 @@
 								"$ref": "#/$defs/TargetType"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"type"
 						]
@@ -5558,7 +5174,13 @@
 						]
 					},
 					"simulatorType": {
-						"type": "string"
+						"type": "string",
+						"enum": [
+							"ion_optics",
+							"ion_optics_unit_fields",
+							"ion_optics_fast_adjust_solve",
+							"ion_optics_fast_adjust_rerun"
+						]
 					},
 					"geometryId": {
 						"type": [
@@ -6294,7 +5916,9 @@
 					"RunKind": {
 						"type": "string",
 						"enum": [
-							"simulation"
+							"full",
+							"field_only",
+							"trace_only"
 						]
 					},
 					"Timestamp": {
@@ -6328,7 +5952,13 @@
 						"$ref": "#/$defs/RunStatus"
 					},
 					"simulatorType": {
-						"type": "string"
+						"type": "string",
+						"enum": [
+							"ion_optics",
+							"ion_optics_unit_fields",
+							"ion_optics_fast_adjust_solve",
+							"ion_optics_fast_adjust_rerun"
+						]
 					},
 					"geometryId": {
 						"type": [
@@ -6499,7 +6129,9 @@
 					"RunKind": {
 						"type": "string",
 						"enum": [
-							"simulation"
+							"full",
+							"field_only",
+							"trace_only"
 						]
 					},
 					"Timestamp": {
@@ -6533,7 +6165,13 @@
 						"$ref": "#/$defs/RunStatus"
 					},
 					"simulatorType": {
-						"type": "string"
+						"type": "string",
+						"enum": [
+							"ion_optics",
+							"ion_optics_unit_fields",
+							"ion_optics_fast_adjust_solve",
+							"ion_optics_fast_adjust_rerun"
+						]
 					},
 					"geometryId": {
 						"type": [
@@ -6724,82 +6362,6 @@
 				]
 			}
 		},
-		"runs.fieldSolveTime": {
-			"input": {
-				"required": [
-					"id"
-				],
-				"title": "Input",
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string"
-					}
-				}
-			},
-			"output": {
-				"required": [
-					"wallTimeMs"
-				],
-				"title": "FieldSolveTime",
-				"type": "object",
-				"properties": {
-					"wallTimeMs": {
-						"type": [
-							"integer",
-							"null"
-						],
-						"format": "int64"
-					}
-				}
-			}
-		},
-		"runs.files": {
-			"input": {
-				"required": [
-					"id"
-				],
-				"title": "Input",
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string"
-					}
-				}
-			},
-			"output": {
-				"$defs": {
-					"Timestamp": {
-						"type": "string",
-						"format": "date-time"
-					}
-				},
-				"title": "RunFiles",
-				"type": "object",
-				"properties": {
-					"sizeBytes": {
-						"type": "integer",
-						"format": "int64",
-						"minimum": -9007199254740991,
-						"maximum": 9007199254740991
-					},
-					"deletedAt": {
-						"anyOf": [
-							{
-								"$ref": "#/$defs/Timestamp"
-							},
-							{
-								"type": "null"
-							}
-						]
-					}
-				},
-				"required": [
-					"sizeBytes",
-					"deletedAt"
-				]
-			}
-		},
 		"runs.get": {
 			"input": {
 				"required": [
@@ -6829,7 +6391,9 @@
 					"RunKind": {
 						"type": "string",
 						"enum": [
-							"simulation"
+							"full",
+							"field_only",
+							"trace_only"
 						]
 					},
 					"Timestamp": {
@@ -6958,7 +6522,13 @@
 						"$ref": "#/$defs/RunStatus"
 					},
 					"simulatorType": {
-						"type": "string"
+						"type": "string",
+						"enum": [
+							"ion_optics",
+							"ion_optics_unit_fields",
+							"ion_optics_fast_adjust_solve",
+							"ion_optics_fast_adjust_rerun"
+						]
 					},
 					"geometryId": {
 						"type": [
@@ -7095,46 +6665,6 @@
 				]
 			}
 		},
-		"runs.inputs": {
-			"input": {
-				"required": [
-					"id"
-				],
-				"title": "Input",
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string"
-					}
-				}
-			},
-			"output": {
-				"required": [
-					"voltages",
-					"geometry"
-				],
-				"title": "RunInputs",
-				"type": "object",
-				"properties": {
-					"voltages": {
-						"type": [
-							"object",
-							"null"
-						],
-						"additionalProperties": {
-							"type": "number",
-							"format": "double"
-						}
-					},
-					"geometry": {
-						"type": [
-							"string",
-							"null"
-						]
-					}
-				}
-			}
-		},
 		"runs.list": {
 			"input": {
 				"$defs": {
@@ -7211,7 +6741,13 @@
 								"$ref": "#/$defs/RunStatus"
 							},
 							"simulatorType": {
-								"type": "string"
+								"type": "string",
+								"enum": [
+									"ion_optics",
+									"ion_optics_unit_fields",
+									"ion_optics_fast_adjust_solve",
+									"ion_optics_fast_adjust_rerun"
+								]
 							},
 							"geometryId": {
 								"type": [
@@ -7379,7 +6915,9 @@
 					"RunKind": {
 						"type": "string",
 						"enum": [
-							"simulation"
+							"full",
+							"field_only",
+							"trace_only"
 						]
 					},
 					"Timestamp": {
@@ -7636,7 +7174,9 @@
 					"RunKind": {
 						"type": "string",
 						"enum": [
-							"simulation"
+							"full",
+							"field_only",
+							"trace_only"
 						]
 					},
 					"Timestamp": {
@@ -7670,7 +7210,13 @@
 						"$ref": "#/$defs/RunStatus"
 					},
 					"simulatorType": {
-						"type": "string"
+						"type": "string",
+						"enum": [
+							"ion_optics",
+							"ion_optics_unit_fields",
+							"ion_optics_fast_adjust_solve",
+							"ion_optics_fast_adjust_rerun"
+						]
 					},
 					"geometryId": {
 						"type": [
@@ -7782,86 +7328,6 @@
 					"appVersion",
 					"parentRunId",
 					"note"
-				]
-			}
-		},
-		"settings.dataDir": {
-			"input": {
-				"title": "JsonValue"
-			},
-			"output": {
-				"required": [
-					"path"
-				],
-				"title": "Output",
-				"type": "object",
-				"properties": {
-					"path": {
-						"type": "string"
-					}
-				}
-			}
-		},
-		"settings.solverProblem": {
-			"input": {
-				"title": "JsonValue"
-			},
-			"output": {
-				"required": [
-					"problem"
-				],
-				"title": "Output",
-				"type": "object",
-				"properties": {
-					"problem": {
-						"type": [
-							"string",
-							"null"
-						]
-					}
-				}
-			}
-		},
-		"settings.systemMemory": {
-			"input": {
-				"title": "JsonValue"
-			},
-			"output": {
-				"$defs": {
-					"SystemMemory": {
-						"type": "object",
-						"properties": {
-							"totalBytes": {
-								"type": "integer",
-								"format": "uint64",
-								"minimum": 0
-							},
-							"softLimitBytes": {
-								"type": "integer",
-								"format": "uint64",
-								"minimum": 0
-							},
-							"hardLimitBytes": {
-								"type": "integer",
-								"format": "uint64",
-								"minimum": 0
-							}
-						},
-						"required": [
-							"totalBytes",
-							"softLimitBytes",
-							"hardLimitBytes"
-						]
-					}
-				},
-				"title": "SystemMemoryOrNull",
-				"anyOf": [
-					{
-						"$ref": "#/$defs/SystemMemory"
-					},
-					{
-						"type": "null"
-					}
 				]
 			}
 		}

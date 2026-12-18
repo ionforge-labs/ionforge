@@ -63,8 +63,8 @@ _OUTPUT_NAMES = {
     "projects.get": "ProjectWithCounts",
     "geometries.get": "GeometryWithData",
     "runs.exportResultFile": "ExportedResultFile",
-    "bundles.exportTo": "ExportedBundle",
-    "bundles.importFrom": "ImportedBundle",
+    "models.exportFile": "ExportedModelFile",
+    "models.importFile": "ImportedModelFile",
 }
 _REF_PREFIX = "#/$defs/"
 
