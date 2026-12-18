@@ -381,6 +381,7 @@
 								]
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"version",
 							"units",
@@ -422,6 +423,7 @@
 								"maxItems": 3
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"id",
 							"position"
@@ -447,6 +449,7 @@
 								"default": []
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"id",
 							"v0",
@@ -472,6 +475,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"id",
 							"vertexIds",
@@ -495,6 +499,7 @@
 								"format": "double"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"size",
 							"voltage"
@@ -534,6 +539,7 @@
 								"default": []
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"id",
 							"name",
@@ -549,11 +555,33 @@
 									"kind": {
 										"type": "string",
 										"const": "stl"
+									},
+									"mode": {
+										"$ref": "#/$defs/StlMode"
+									},
+									"filename": {
+										"type": "string",
+										"minLength": 1
+									},
+									"unitScaleMeters": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"componentCount": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991
 									}
 								},
-								"$ref": "#/$defs/StlImportSource",
+								"additionalProperties": false,
 								"required": [
-									"kind"
+									"kind",
+									"mode",
+									"filename",
+									"unitScaleMeters",
+									"componentCount"
 								]
 							}
 						]
@@ -562,35 +590,6 @@
 						"type": "string",
 						"enum": [
 							"run_only"
-						]
-					},
-					"StlImportSource": {
-						"type": "object",
-						"properties": {
-							"mode": {
-								"$ref": "#/$defs/StlMode"
-							},
-							"filename": {
-								"type": "string",
-								"minLength": 1
-							},
-							"unitScaleMeters": {
-								"type": "number",
-								"format": "double",
-								"exclusiveMinimum": 0
-							},
-							"componentCount": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							}
-						},
-						"required": [
-							"mode",
-							"filename",
-							"unitScaleMeters",
-							"componentCount"
 						]
 					},
 					"Base64Bytes": {
@@ -620,6 +619,7 @@
 						"$ref": "#/$defs/Base64Bytes"
 					}
 				},
+				"additionalProperties": false,
 				"required": [
 					"projectId",
 					"name"
@@ -716,7 +716,8 @@
 					"id": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"required": [
@@ -747,7 +748,8 @@
 						"type": "boolean",
 						"default": true
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"$defs": {
@@ -984,11 +986,32 @@
 									"kind": {
 										"type": "string",
 										"const": "stl"
+									},
+									"mode": {
+										"$ref": "#/$defs/StlMode"
+									},
+									"filename": {
+										"type": "string",
+										"minLength": 1
+									},
+									"unitScaleMeters": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"componentCount": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991
 									}
 								},
-								"$ref": "#/$defs/StlImportSource",
 								"required": [
-									"kind"
+									"kind",
+									"mode",
+									"filename",
+									"unitScaleMeters",
+									"componentCount"
 								]
 							}
 						]
@@ -997,35 +1020,6 @@
 						"type": "string",
 						"enum": [
 							"run_only"
-						]
-					},
-					"StlImportSource": {
-						"type": "object",
-						"properties": {
-							"mode": {
-								"$ref": "#/$defs/StlMode"
-							},
-							"filename": {
-								"type": "string",
-								"minLength": 1
-							},
-							"unitScaleMeters": {
-								"type": "number",
-								"format": "double",
-								"exclusiveMinimum": 0
-							},
-							"componentCount": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							}
-						},
-						"required": [
-							"mode",
-							"filename",
-							"unitScaleMeters",
-							"componentCount"
 						]
 					}
 				},
@@ -1107,6 +1101,9 @@
 		},
 		"geometries.list": {
 			"input": {
+				"additionalProperties": false,
+				"title": "Input",
+				"type": "object",
 				"properties": {
 					"projectId": {
 						"type": "string"
@@ -1128,9 +1125,7 @@
 					"search": {
 						"type": "string"
 					}
-				},
-				"title": "Input",
-				"type": "object"
+				}
 			},
 			"output": {
 				"required": [
@@ -1291,6 +1286,7 @@
 								]
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"version",
 							"units",
@@ -1332,6 +1328,7 @@
 								"maxItems": 3
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"id",
 							"position"
@@ -1357,6 +1354,7 @@
 								"default": []
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"id",
 							"v0",
@@ -1382,6 +1380,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"id",
 							"vertexIds",
@@ -1405,6 +1404,7 @@
 								"format": "double"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"size",
 							"voltage"
@@ -1444,6 +1444,7 @@
 								"default": []
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"id",
 							"name",
@@ -1459,11 +1460,33 @@
 									"kind": {
 										"type": "string",
 										"const": "stl"
+									},
+									"mode": {
+										"$ref": "#/$defs/StlMode"
+									},
+									"filename": {
+										"type": "string",
+										"minLength": 1
+									},
+									"unitScaleMeters": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"componentCount": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991
 									}
 								},
-								"$ref": "#/$defs/StlImportSource",
+								"additionalProperties": false,
 								"required": [
-									"kind"
+									"kind",
+									"mode",
+									"filename",
+									"unitScaleMeters",
+									"componentCount"
 								]
 							}
 						]
@@ -1472,35 +1495,6 @@
 						"type": "string",
 						"enum": [
 							"run_only"
-						]
-					},
-					"StlImportSource": {
-						"type": "object",
-						"properties": {
-							"mode": {
-								"$ref": "#/$defs/StlMode"
-							},
-							"filename": {
-								"type": "string",
-								"minLength": 1
-							},
-							"unitScaleMeters": {
-								"type": "number",
-								"format": "double",
-								"exclusiveMinimum": 0
-							},
-							"componentCount": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							}
-						},
-						"required": [
-							"mode",
-							"filename",
-							"unitScaleMeters",
-							"componentCount"
 						]
 					}
 				},
@@ -1523,6 +1517,7 @@
 						"$ref": "#/$defs/SerializedGeometry"
 					}
 				},
+				"additionalProperties": false,
 				"required": [
 					"id"
 				]
@@ -1632,7 +1627,8 @@
 						"type": "string",
 						"maxLength": 2000
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"$defs": {
@@ -2474,6 +2470,7 @@
 						"$ref": "#/$defs/IonOpticsParams"
 					}
 				},
+				"additionalProperties": false,
 				"required": [
 					"projectId",
 					"name"
@@ -2558,7 +2555,8 @@
 					"id": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"required": [
@@ -2602,7 +2600,8 @@
 						"type": "boolean",
 						"default": false
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"required": [
@@ -2635,7 +2634,8 @@
 					"id": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"$defs": {
@@ -2771,7 +2771,8 @@
 						"type": "string",
 						"minLength": 1
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"$defs": {
@@ -2844,7 +2845,8 @@
 						"maximum": 9007199254740991,
 						"default": 0
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"required": [
@@ -2935,6 +2937,9 @@
 		},
 		"models.listTemplates": {
 			"input": {
+				"additionalProperties": false,
+				"title": "Input",
+				"type": "object",
 				"properties": {
 					"search": {
 						"type": "string"
@@ -2953,9 +2958,7 @@
 						"maximum": 9007199254740991,
 						"default": 0
 					}
-				},
-				"title": "Input",
-				"type": "object"
+				}
 			},
 			"output": {
 				"required": [
@@ -3811,6 +3814,7 @@
 						"type": "string"
 					}
 				},
+				"additionalProperties": false,
 				"required": [
 					"modelId"
 				]
@@ -4027,6 +4031,7 @@
 						"default": 0
 					}
 				},
+				"additionalProperties": false,
 				"required": [
 					"modelId"
 				]
@@ -5141,6 +5146,7 @@
 						"$ref": "#/$defs/IonOpticsParams"
 					}
 				},
+				"additionalProperties": false,
 				"required": [
 					"id"
 				]
@@ -5230,7 +5236,8 @@
 						"type": "string",
 						"maxLength": 2000
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"$defs": {
@@ -5281,7 +5288,8 @@
 					"id": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"required": [
@@ -5308,7 +5316,8 @@
 					"id": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"$defs": {
@@ -5364,6 +5373,9 @@
 		},
 		"projects.list": {
 			"input": {
+				"additionalProperties": false,
+				"title": "Input",
+				"type": "object",
 				"properties": {
 					"limit": {
 						"type": "integer",
@@ -5382,9 +5394,7 @@
 					"search": {
 						"type": "string"
 					}
-				},
-				"title": "Input",
-				"type": "object"
+				}
 			},
 			"output": {
 				"required": [
@@ -5463,7 +5473,8 @@
 						"type": "string",
 						"maxLength": 2000
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"$defs": {
@@ -5528,7 +5539,8 @@
 						"maximum": 9007199254740991,
 						"default": 0
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"required": [
@@ -5898,7 +5910,8 @@
 					"id": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"$defs": {
@@ -6084,7 +6097,8 @@
 					"id": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"required": [
@@ -6111,7 +6125,8 @@
 					"id": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"$defs": {
@@ -6315,6 +6330,7 @@
 						"default": false
 					}
 				},
+				"additionalProperties": false,
 				"required": [
 					"id",
 					"name",
@@ -6373,7 +6389,8 @@
 					"id": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"$defs": {
@@ -6713,7 +6730,8 @@
 						"maximum": 9007199254740991,
 						"default": 0
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"required": [
@@ -7081,7 +7099,8 @@
 					"id": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"$defs": {
@@ -7156,7 +7175,8 @@
 							"null"
 						]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"output": {
 				"$defs": {
