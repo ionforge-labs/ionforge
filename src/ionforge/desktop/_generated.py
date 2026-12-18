@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, RootModel, TypeAdapter
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel, TypeAdapter
 
 from ionforge.desktop._base_model import EngineModel
 
@@ -23,20 +23,10 @@ class BoundingBox(EngineModel):
     voltage: float
 
 
-class BundlesExportToInput(EngineModel):
-    model_id: Annotated[str, Field(alias="modelId")]
-    include_runs: Annotated[bool, Field(alias="includeRuns")]
-    include_fields: Annotated[bool, Field(alias="includeFields")]
-    path: Annotated[str, Field(min_length=1)]
-    overwrite: bool | None = False
-
-
-class BundlesImportFromInput(EngineModel):
-    project_id: Annotated[str, Field(alias="projectId")]
-    path: Annotated[str, Field(min_length=1)]
-
-
 class Coil1(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     type: Literal["circular_loop"]
     centre: Annotated[list[float], Field(max_length=3, min_length=3)]
     axis: Annotated[list[float], Field(max_length=3, min_length=3)]
@@ -45,6 +35,9 @@ class Coil1(EngineModel):
 
 
 class Coil2(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     type: Literal["solenoid"]
     centre: Annotated[list[float], Field(max_length=3, min_length=3)]
     axis: Annotated[list[float], Field(max_length=3, min_length=3)]
@@ -55,6 +48,9 @@ class Coil2(EngineModel):
 
 
 class Coil3(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     type: Literal["helmholtz"]
     centre: Annotated[list[float], Field(max_length=3, min_length=3)]
     axis: Annotated[list[float], Field(max_length=3, min_length=3)]
@@ -79,13 +75,16 @@ class EdgeInput(EngineModel):
 
 
 class EnsembleParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     slit_centre: float | None = None
     slit_half_width: float | None = None
     detector_plane_z: float | None = None
     store_trajectories: bool | None = False
 
 
-class ExportedBundle(EngineModel):
+class ExportedModelFile(EngineModel):
     path: str
     size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
 
@@ -154,16 +153,22 @@ class Imported(EngineModel):
     runs: int
 
 
-class ImportedBundle(EngineModel):
+class ImportedModelFile(EngineModel):
     imported: Imported
 
 
 class LiveTuningParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     enabled: bool | None = None
     preview_rays: Annotated[int | None, Field(ge=10, le=1000)] = None
 
 
 class MagneticFieldParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     coils: list[Coil1 | Coil2 | Coil3]
 
 
@@ -182,8 +187,21 @@ class ModelsDeleteOutput(EngineModel):
     deleted: Literal[True]
 
 
+class ModelsExportFileInput(EngineModel):
+    model_id: Annotated[str, Field(alias="modelId")]
+    include_runs: Annotated[bool, Field(alias="includeRuns")]
+    include_fields: Annotated[bool, Field(alias="includeFields")]
+    path: Annotated[str, Field(min_length=1)]
+    overwrite: bool | None = False
+
+
 class ModelsGetInput(EngineModel):
     id: str
+
+
+class ModelsImportFileInput(EngineModel):
+    project_id: Annotated[str, Field(alias="projectId")]
+    path: Annotated[str, Field(min_length=1)]
 
 
 class ModelsListTemplatesInput(EngineModel):
@@ -228,6 +246,9 @@ class ProjectsUpdateInput(EngineModel):
 
 
 class RadialApertureParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     r_max: Annotated[float, Field(gt=0.0)]
     z_min: float
     z_max: float
@@ -253,6 +274,9 @@ class ResultsListInput(EngineModel):
 
 
 class RfDriveParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     electrode: Annotated[str, Field(min_length=1)]
     dc_offset_v: float
     amplitude_v: float
@@ -356,6 +380,9 @@ class SolverExited(EngineModel):
 
 
 class SolverResolution(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     n_segments: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
     quadrature_order: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
     rtol: Annotated[float | None, Field(gt=0.0)] = None
@@ -368,6 +395,9 @@ class SolverResolution(EngineModel):
 
 
 class SpaceChargeParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     beam_current_a: Annotated[float, Field(gt=0.0)]
     r_max: Annotated[float, Field(gt=0.0)]
     z_min: float
@@ -384,6 +414,9 @@ class StartedEvent(EngineModel):
 
 
 class SymmetryParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     mirror_mode: Annotated[
         Literal["none", "mirror", "biaxial"] | None, Field(alias="mirrorMode")
     ] = "none"
@@ -416,6 +449,9 @@ class TransmissionRule(EngineModel):
 
 
 class UnitFieldsParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     voltages: dict[str, float]
 
 
@@ -425,6 +461,9 @@ class Vertex(EngineModel):
 
 
 class ViscousDragParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     drag_coeff: Annotated[float, Field(gt=0.0)]
 
 
@@ -435,6 +474,9 @@ class VoltageChange(EngineModel):
 
 
 class BeamParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     position: Annotated[
         BeamVector1 | BeamVector2 | None,
         Field(
@@ -456,6 +498,9 @@ class BeamParams(EngineModel):
 
 
 class CallbackParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     drag: ViscousDragParams | None = None
     rf_drives: Annotated[list[RfDriveParams] | None, Field(default_factory=list)]
     radial_aperture: RadialApertureParams | None = None
@@ -516,6 +561,9 @@ class GeometryImportSource(RootModel[GeometryImportSource1]):
 
 
 class IntegratorParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     mechanics: Literal["relativistic", "classical"] | None = "relativistic"
     dt_init: Annotated[float | None, Field(gt=0.0)] = 1e-12
     dt_min: Annotated[float | None, Field(gt=0.0)] = 1e-16
@@ -840,6 +888,9 @@ class SerializedGeometryInput(EngineModel):
 
 
 class SolverParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     solver_type: Literal["bem_axisym", "fd_axisym", "fd_2d", "bem_3d"]
     resolution: SolverResolution | None = None
 
@@ -854,6 +905,9 @@ class StlImportSource(EngineModel):
 
 
 class TargetParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     type: Literal["aperture", "plane", "slit"]
 
 
@@ -921,6 +975,9 @@ class GeometryWithData(EngineModel):
 
 
 class IonOpticsParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
     solver: SolverParams | None = None
     beam: BeamParams | None = None
     integrator: IntegratorParams | None = None
@@ -1015,8 +1072,6 @@ TargetType = Literal["aperture", "plane", "slit"]
 Units = Literal["m"]
 
 EngineHelloOutput = Hello
-BundlesExportToOutput = ExportedBundle
-BundlesImportFromOutput = ImportedBundle
 GeometriesCreateOutput = Geometry
 GeometriesCreateGeometryData = SerializedGeometryInput
 GeometriesGetOutput = GeometryWithData
@@ -1027,7 +1082,9 @@ ModelsCloneOutput = Model
 ModelsCreateOutput = Model
 ModelsCreateParams = IonOpticsParams
 ModelsCreateSimulatorType = Literal["ion_optics"]
+ModelsExportFileOutput = ExportedModelFile
 ModelsGetOutput = ModelWithCounts
+ModelsImportFileOutput = ImportedModelFile
 ModelsListItem = Model
 ModelsListSimulatorType = Literal["ion_optics"]
 ModelsListTemplatesItem = Model
@@ -1058,7 +1115,7 @@ RunsResultFilesItem = ResultFile
 RunsSetNoteOutput = Run
 
 PROTOCOL = 0
-PROTOCOL_SHA256 = "bd051f4365f4acaf645fec422c002285d8c039f28a109fcda9485ad50835b0e0"
+PROTOCOL_SHA256 = "2d1e4cb5672a5675bca1b7fde50aa57c637be761926cc7b9ee417a37b6c0c019"
 ERROR_CODES: dict[str, int] = {
     "NOT_FOUND": 404,
     "CONFLICT": 409,
@@ -1070,8 +1127,6 @@ ERROR_CODES: dict[str, int] = {
 EXIT_CODES: dict[str, int] = {"clean": 0, "refused": 2, "unclean": 3}
 
 PROCEDURES: dict[str, tuple[type[BaseModel], type[BaseModel]]] = {
-    "bundles.exportTo": (BundlesExportToInput, ExportedBundle),
-    "bundles.importFrom": (BundlesImportFromInput, ImportedBundle),
     "geometries.create": (GeometriesCreateInput, Geometry),
     "geometries.delete": (GeometriesDeleteInput, GeometriesDeleteOutput),
     "geometries.get": (GeometriesGetInput, GeometryWithData),
@@ -1080,7 +1135,9 @@ PROCEDURES: dict[str, tuple[type[BaseModel], type[BaseModel]]] = {
     "models.clone": (ModelsCloneInput, Model),
     "models.create": (ModelsCreateInput, Model),
     "models.delete": (ModelsDeleteInput, ModelsDeleteOutput),
+    "models.exportFile": (ModelsExportFileInput, ExportedModelFile),
     "models.get": (ModelsGetInput, ModelWithCounts),
+    "models.importFile": (ModelsImportFileInput, ImportedModelFile),
     "models.list": (ModelsListInput, ModelsListOutput),
     "models.listTemplates": (ModelsListTemplatesInput, ModelsListTemplatesOutput),
     "models.runs.create": (ModelsRunsCreateInput, Run),
@@ -1113,10 +1170,6 @@ __all__ = [
     "BeamVector1",
     "BeamVector2",
     "BoundingBox",
-    "BundlesExportToInput",
-    "BundlesExportToOutput",
-    "BundlesImportFromInput",
-    "BundlesImportFromOutput",
     "CallbackParams",
     "Coil1",
     "Coil2",
@@ -1129,7 +1182,7 @@ __all__ = [
     "ErrorCode",
     "ErrorData1",
     "ErrorData2",
-    "ExportedBundle",
+    "ExportedModelFile",
     "ExportedResultFile",
     "Face",
     "GeometriesCreateGeometryData",
@@ -1154,7 +1207,7 @@ __all__ = [
     "Hello",
     "Histogram",
     "Imported",
-    "ImportedBundle",
+    "ImportedModelFile",
     "IntegratorParams",
     "IonOpticsParams",
     "LiveTuningParams",
@@ -1171,8 +1224,12 @@ __all__ = [
     "ModelsCreateSimulatorType",
     "ModelsDeleteInput",
     "ModelsDeleteOutput",
+    "ModelsExportFileInput",
+    "ModelsExportFileOutput",
     "ModelsGetInput",
     "ModelsGetOutput",
+    "ModelsImportFileInput",
+    "ModelsImportFileOutput",
     "ModelsListInput",
     "ModelsListItem",
     "ModelsListOutput",

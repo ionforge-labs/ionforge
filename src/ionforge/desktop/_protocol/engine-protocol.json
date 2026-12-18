@@ -321,109 +321,6 @@
 		}
 	},
 	"procedures": {
-		"bundles.exportTo": {
-			"input": {
-				"required": [
-					"modelId",
-					"includeRuns",
-					"includeFields",
-					"path"
-				],
-				"title": "Input",
-				"type": "object",
-				"properties": {
-					"modelId": {
-						"type": "string"
-					},
-					"includeRuns": {
-						"type": "boolean"
-					},
-					"includeFields": {
-						"type": "boolean"
-					},
-					"path": {
-						"type": "string",
-						"minLength": 1
-					},
-					"overwrite": {
-						"type": "boolean",
-						"default": false
-					}
-				}
-			},
-			"output": {
-				"required": [
-					"path",
-					"sizeBytes"
-				],
-				"title": "Output",
-				"type": "object",
-				"properties": {
-					"path": {
-						"type": "string"
-					},
-					"sizeBytes": {
-						"type": "integer",
-						"format": "int64",
-						"minimum": 0,
-						"maximum": 9007199254740991
-					}
-				}
-			}
-		},
-		"bundles.importFrom": {
-			"input": {
-				"required": [
-					"projectId",
-					"path"
-				],
-				"title": "Input",
-				"type": "object",
-				"properties": {
-					"projectId": {
-						"type": "string"
-					},
-					"path": {
-						"type": "string",
-						"minLength": 1
-					}
-				}
-			},
-			"output": {
-				"$defs": {
-					"Imported": {
-						"type": "object",
-						"properties": {
-							"modelId": {
-								"type": "string"
-							},
-							"name": {
-								"type": "string"
-							},
-							"runs": {
-								"type": "integer",
-								"format": "int64"
-							}
-						},
-						"required": [
-							"modelId",
-							"name",
-							"runs"
-						]
-					}
-				},
-				"title": "Output",
-				"type": "object",
-				"properties": {
-					"imported": {
-						"$ref": "#/$defs/Imported"
-					}
-				},
-				"required": [
-					"imported"
-				]
-			}
-		},
 		"geometries.create": {
 			"input": {
 				"$defs": {
@@ -1864,7 +1761,8 @@
 							"target": {
 								"$ref": "#/$defs/TargetParams"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"SolverParams": {
 						"type": "object",
@@ -1876,6 +1774,7 @@
 								"$ref": "#/$defs/SolverResolution"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"solver_type"
 						]
@@ -1943,7 +1842,8 @@
 								"type": "number",
 								"format": "double"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"BeamParams": {
 						"type": "object",
@@ -2011,7 +1911,8 @@
 								"maximum": 9007199254740991,
 								"default": 42
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"BeamVector": {
 						"anyOf": [
@@ -2092,7 +1993,8 @@
 								"maximum": 9007199254740991,
 								"default": 10
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"Mechanics": {
 						"type": "string",
@@ -2132,7 +2034,8 @@
 								"type": "boolean",
 								"default": false
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"SpaceChargeParams": {
 						"type": "object",
@@ -2181,6 +2084,7 @@
 								"exclusiveMinimum": 0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"beam_current_a",
 							"r_max",
@@ -2200,6 +2104,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"coils"
 						]
@@ -2241,6 +2146,7 @@
 										"format": "double"
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
@@ -2295,6 +2201,7 @@
 										"exclusiveMinimum": 0
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
@@ -2352,6 +2259,7 @@
 										"exclusiveMinimum": 0
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
@@ -2370,7 +2278,8 @@
 								"$ref": "#/$defs/MirrorMode",
 								"default": "none"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"MirrorMode": {
 						"type": "string",
@@ -2412,7 +2321,8 @@
 								],
 								"default": null
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"ViscousDragParams": {
 						"type": "object",
@@ -2423,6 +2333,7 @@
 								"exclusiveMinimum": 0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"drag_coeff"
 						]
@@ -2453,6 +2364,7 @@
 								"default": 0.0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"electrode",
 							"dc_offset_v",
@@ -2477,6 +2389,7 @@
 								"format": "double"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"r_max",
 							"z_min",
@@ -2494,6 +2407,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"voltages"
 						]
@@ -2510,7 +2424,8 @@
 								"minimum": 10,
 								"maximum": 1000
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"TargetParams": {
 						"type": "object",
@@ -2519,6 +2434,7 @@
 								"$ref": "#/$defs/TargetType"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"type"
 						]
@@ -2658,6 +2574,56 @@
 				}
 			}
 		},
+		"models.exportFile": {
+			"input": {
+				"required": [
+					"modelId",
+					"includeRuns",
+					"includeFields",
+					"path"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"modelId": {
+						"type": "string"
+					},
+					"includeRuns": {
+						"type": "boolean"
+					},
+					"includeFields": {
+						"type": "boolean"
+					},
+					"path": {
+						"type": "string",
+						"minLength": 1
+					},
+					"overwrite": {
+						"type": "boolean",
+						"default": false
+					}
+				}
+			},
+			"output": {
+				"required": [
+					"path",
+					"sizeBytes"
+				],
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string"
+					},
+					"sizeBytes": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0,
+						"maximum": 9007199254740991
+					}
+				}
+			}
+		},
 		"models.get": {
 			"input": {
 				"required": [
@@ -2786,6 +2752,59 @@
 					"runCount",
 					"latestRunStatus",
 					"latestRunWarningSummary"
+				]
+			}
+		},
+		"models.importFile": {
+			"input": {
+				"required": [
+					"projectId",
+					"path"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"projectId": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string",
+						"minLength": 1
+					}
+				}
+			},
+			"output": {
+				"$defs": {
+					"Imported": {
+						"type": "object",
+						"properties": {
+							"modelId": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"runs": {
+								"type": "integer",
+								"format": "int64"
+							}
+						},
+						"required": [
+							"modelId",
+							"name",
+							"runs"
+						]
+					}
+				},
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"imported": {
+						"$ref": "#/$defs/Imported"
+					}
+				},
+				"required": [
+					"imported"
 				]
 			}
 		},
@@ -3078,7 +3097,8 @@
 							"target": {
 								"$ref": "#/$defs/TargetParams"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"SolverParams": {
 						"type": "object",
@@ -3090,6 +3110,7 @@
 								"$ref": "#/$defs/SolverResolution"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"solver_type"
 						]
@@ -3157,7 +3178,8 @@
 								"type": "number",
 								"format": "double"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"BeamParams": {
 						"type": "object",
@@ -3225,7 +3247,8 @@
 								"maximum": 9007199254740991,
 								"default": 42
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"BeamVector": {
 						"anyOf": [
@@ -3306,7 +3329,8 @@
 								"maximum": 9007199254740991,
 								"default": 10
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"Mechanics": {
 						"type": "string",
@@ -3346,7 +3370,8 @@
 								"type": "boolean",
 								"default": false
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"SpaceChargeParams": {
 						"type": "object",
@@ -3395,6 +3420,7 @@
 								"exclusiveMinimum": 0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"beam_current_a",
 							"r_max",
@@ -3414,6 +3440,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"coils"
 						]
@@ -3455,6 +3482,7 @@
 										"format": "double"
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
@@ -3509,6 +3537,7 @@
 										"exclusiveMinimum": 0
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
@@ -3566,6 +3595,7 @@
 										"exclusiveMinimum": 0
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
@@ -3584,7 +3614,8 @@
 								"$ref": "#/$defs/MirrorMode",
 								"default": "none"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"MirrorMode": {
 						"type": "string",
@@ -3626,7 +3657,8 @@
 								],
 								"default": null
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"ViscousDragParams": {
 						"type": "object",
@@ -3637,6 +3669,7 @@
 								"exclusiveMinimum": 0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"drag_coeff"
 						]
@@ -3667,6 +3700,7 @@
 								"default": 0.0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"electrode",
 							"dc_offset_v",
@@ -3691,6 +3725,7 @@
 								"format": "double"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"r_max",
 							"z_min",
@@ -3708,6 +3743,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"voltages"
 						]
@@ -3724,7 +3760,8 @@
 								"minimum": 10,
 								"maximum": 1000
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"TargetParams": {
 						"type": "object",
@@ -3733,6 +3770,7 @@
 								"$ref": "#/$defs/TargetType"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"type"
 						]
@@ -4394,7 +4432,8 @@
 							"target": {
 								"$ref": "#/$defs/TargetParams"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"SolverParams": {
 						"type": "object",
@@ -4406,6 +4445,7 @@
 								"$ref": "#/$defs/SolverResolution"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"solver_type"
 						]
@@ -4473,7 +4513,8 @@
 								"type": "number",
 								"format": "double"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"BeamParams": {
 						"type": "object",
@@ -4541,7 +4582,8 @@
 								"maximum": 9007199254740991,
 								"default": 42
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"BeamVector": {
 						"anyOf": [
@@ -4622,7 +4664,8 @@
 								"maximum": 9007199254740991,
 								"default": 10
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"Mechanics": {
 						"type": "string",
@@ -4662,7 +4705,8 @@
 								"type": "boolean",
 								"default": false
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"SpaceChargeParams": {
 						"type": "object",
@@ -4711,6 +4755,7 @@
 								"exclusiveMinimum": 0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"beam_current_a",
 							"r_max",
@@ -4730,6 +4775,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"coils"
 						]
@@ -4771,6 +4817,7 @@
 										"format": "double"
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
@@ -4825,6 +4872,7 @@
 										"exclusiveMinimum": 0
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
@@ -4882,6 +4930,7 @@
 										"exclusiveMinimum": 0
 									}
 								},
+								"additionalProperties": false,
 								"required": [
 									"type",
 									"centre",
@@ -4900,7 +4949,8 @@
 								"$ref": "#/$defs/MirrorMode",
 								"default": "none"
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"MirrorMode": {
 						"type": "string",
@@ -4942,7 +4992,8 @@
 								],
 								"default": null
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"ViscousDragParams": {
 						"type": "object",
@@ -4953,6 +5004,7 @@
 								"exclusiveMinimum": 0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"drag_coeff"
 						]
@@ -4983,6 +5035,7 @@
 								"default": 0.0
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"electrode",
 							"dc_offset_v",
@@ -5007,6 +5060,7 @@
 								"format": "double"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"r_max",
 							"z_min",
@@ -5024,6 +5078,7 @@
 								}
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"voltages"
 						]
@@ -5040,7 +5095,8 @@
 								"minimum": 10,
 								"maximum": 1000
 							}
-						}
+						},
+						"additionalProperties": false
 					},
 					"TargetParams": {
 						"type": "object",
@@ -5049,6 +5105,7 @@
 								"$ref": "#/$defs/TargetType"
 							}
 						},
+						"additionalProperties": false,
 						"required": [
 							"type"
 						]

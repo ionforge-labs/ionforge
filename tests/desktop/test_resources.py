@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from ionforge.desktop import (
     BadRequestError,
@@ -24,6 +25,7 @@ from ionforge.desktop import (
     RunListItem,
 )
 from ionforge.desktop.types import (
+    BeamParams,
     ModelsRunsCreateParams,
     ProjectsCreateOutput,
     ProjectsGetOutput,
@@ -94,6 +96,60 @@ def test_unknown_reply_fields_are_kept(start_fake: StartFake) -> None:
     assert meta.geometry_data is None
     assert meta.model_extra == {"futureField": "ignored by older SDKs"}
     assert isinstance(geometry, Page)
+
+
+@pytest.mark.parametrize(
+    ("params", "key"),
+    [
+        ({"beam": {"E_nominal": 250.0}}, "E_nominal"),
+        ({"beam": {"n_particle": 5}}, "n_particle"),
+        ({"ensemble": {"exit_plane": "y_cross_zero"}}, "exit_plane"),
+        (
+            {
+                "callbacks": {
+                    "rf_drives": [
+                        {
+                            "electrode": "Focus Electrode",
+                            "dc_offset_v": 0.0,
+                            "amplitude_v": 1.0,
+                            "freq_hz": 1e5,
+                            "omega": 6.28e5,
+                        }
+                    ]
+                }
+            },
+            "omega",
+        ),
+        (
+            {
+                "magneticField": {
+                    "coils": [
+                        {
+                            "type": "helmholtz",
+                            "centre": [0.0, 0.0, 0.0],
+                            "axis": [0.0, 0.0, 1.0],
+                            "radius": 0.01,
+                            "current_a": 1.0,
+                            "spacing": 0.01,
+                            "N": 50,
+                        }
+                    ]
+                }
+            },
+            "N",
+        ),
+        ({"beams": {}}, "beams"),
+    ],
+)
+def test_params_models_refuse_an_unknown_key(params: dict, key: str) -> None:
+    with pytest.raises(ValidationError, match=key):
+        ModelsRunsCreateParams.model_validate(params)
+
+
+def test_a_params_model_refuses_an_unknown_keyword() -> None:
+    with pytest.raises(ValidationError, match="E_nominal"):
+        BeamParams(E_nominal=250.0)
+    assert BeamParams(energy_ev=250.0).energy_ev == 250.0
 
 
 def test_geometry_from_the_builder(start_fake: StartFake) -> None:

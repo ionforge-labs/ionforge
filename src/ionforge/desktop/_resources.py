@@ -17,13 +17,13 @@ from pydantic import BaseModel, ValidationError
 from ._exceptions import ProtocolError, short_reason
 from ._generated import (
     PROCEDURES,
-    BundlesExportToOutput,
-    BundlesImportFromOutput,
     GeometriesCreateOutput,
     GeometriesGetOutput,
     GeometriesListItem,
     GeometriesUpdateOutput,
     ModelsCreateSimulatorType,
+    ModelsExportFileOutput,
+    ModelsImportFileOutput,
     ModelsRunsCreateKind,
     ModelsRunsCreateParams,
     ProjectsCreateOutput,
@@ -505,7 +505,7 @@ class Models(_Resource):
         include_fields: bool = False,
         overwrite: bool = False,
         timeout: TimeoutArg = DEFAULT,
-    ) -> BundlesExportToOutput:
+    ) -> ModelsExportFileOutput:
         """Export a model to a ``.ionforge`` file the desktop app can open.
 
         :param path: The file to write. Its folder must exist, and it must be
@@ -516,7 +516,7 @@ class Models(_Resource):
             raises :class:`ConflictError`.
         """
         value = self._engine._invoke(
-            "bundles.exportTo",
+            "models.exportFile",
             {
                 "model_id": model_id,
                 "include_runs": include_runs,
@@ -526,7 +526,7 @@ class Models(_Resource):
             },
             timeout,
         )
-        return _parse("bundles.exportTo", BundlesExportToOutput, value)
+        return _parse("models.exportFile", ModelsExportFileOutput, value)
 
     def import_from(
         self,
@@ -540,11 +540,11 @@ class Models(_Resource):
         :param path: The file. It must be outside the library folder.
         """
         value = self._engine._invoke(
-            "bundles.importFrom",
+            "models.importFile",
             {"project_id": project_id, "path": _absolute(path)},
             timeout,
         )
-        imported = _parse("bundles.importFrom", BundlesImportFromOutput, value)
+        imported = _parse("models.importFile", ModelsImportFileOutput, value)
         return self.get(imported.imported.model_id)
 
 

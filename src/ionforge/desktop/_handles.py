@@ -19,8 +19,8 @@ from ._timeouts import DEFAULT, TimeoutArg
 if TYPE_CHECKING:
     from ._engine import Engine
     from ._generated import (
-        BundlesExportToOutput,
         GeometriesUpdateOutput,
+        ModelsExportFileOutput,
         ModelsRunsCreateKind,
         ModelsRunsCreateParams,
         ResultsListItem,
@@ -103,7 +103,7 @@ class _ModelActions:
         include_fields: bool = False,
         overwrite: bool = False,
         timeout: TimeoutArg = DEFAULT,
-    ) -> BundlesExportToOutput:
+    ) -> ModelsExportFileOutput:
         """Export this model to a ``.ionforge`` file the desktop app can open.
 
         See :meth:`Models.export` for the parameters.
