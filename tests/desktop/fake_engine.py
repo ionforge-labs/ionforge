@@ -192,7 +192,7 @@ class Library:
             "simulatorType": "ion_optics",
             "geometryId": "geo-template",
             "params": {
-                "beam": {"E_nominal": 1000, "n_particles": 50, "seed": 42},
+                "beam": {"energy_ev": 1000, "n_particles": 50, "seed": 42},
                 "integrator": {"dt_init": 1e-12, "t_max": 5e-7, "max_steps": 50000},
             },
             "isTemplate": True,
@@ -632,7 +632,7 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
                 "simulatorType": "ion_optics",
                 "geometryId": m["geometryId"],
                 "params": inp.get("params", m["params"]),
-                "kind": "simulation",
+                "kind": "full",
                 "errorMessage": None,
                 "errorCode": None,
                 "createdAt": stamp,

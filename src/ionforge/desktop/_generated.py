@@ -26,7 +26,7 @@ class BoundingBox(EngineModel):
 class BundlesExportToInput(EngineModel):
     model_id: Annotated[str, Field(alias="modelId")]
     include_runs: Annotated[bool, Field(alias="includeRuns")]
-    include_bundle: Annotated[bool, Field(alias="includeBundle")]
+    include_fields: Annotated[bool, Field(alias="includeFields")]
     path: Annotated[str, Field(min_length=1)]
     overwrite: bool | None = False
 
@@ -40,17 +40,17 @@ class Coil1(EngineModel):
     type: Literal["circular_loop"]
     centre: Annotated[list[float], Field(max_length=3, min_length=3)]
     axis: Annotated[list[float], Field(max_length=3, min_length=3)]
-    r: Annotated[float, Field(alias="R", gt=0.0)]
-    i: Annotated[float, Field(alias="I")]
+    radius: Annotated[float, Field(gt=0.0)]
+    current_a: float
 
 
 class Coil2(EngineModel):
     type: Literal["solenoid"]
     centre: Annotated[list[float], Field(max_length=3, min_length=3)]
     axis: Annotated[list[float], Field(max_length=3, min_length=3)]
-    r: Annotated[float, Field(alias="R", gt=0.0)]
-    i: Annotated[float, Field(alias="I")]
-    n: Annotated[int, Field(alias="N", ge=1, le=9007199254740991)]
+    radius: Annotated[float, Field(gt=0.0)]
+    current_a: float
+    n_turns: Annotated[int, Field(ge=1, le=9007199254740991)]
     length: Annotated[float, Field(gt=0.0)]
 
 
@@ -58,9 +58,9 @@ class Coil3(EngineModel):
     type: Literal["helmholtz"]
     centre: Annotated[list[float], Field(max_length=3, min_length=3)]
     axis: Annotated[list[float], Field(max_length=3, min_length=3)]
-    r: Annotated[float, Field(alias="R", gt=0.0)]
-    i: Annotated[float, Field(alias="I")]
-    n: Annotated[int | None, Field(alias="N", ge=1, le=9007199254740991)] = 1
+    radius: Annotated[float, Field(gt=0.0)]
+    current_a: float
+    n_turns: Annotated[int | None, Field(ge=1, le=9007199254740991)] = 1
     spacing: Annotated[float, Field(gt=0.0)]
 
 
@@ -78,6 +78,13 @@ class EdgeInput(EngineModel):
     face_ids: Annotated[list[str] | None, Field(alias="faceIds")] = []
 
 
+class EnsembleParams(EngineModel):
+    slit_centre: float | None = None
+    slit_half_width: float | None = None
+    detector_plane_z: float | None = None
+    store_trajectories: bool | None = False
+
+
 class ExportedBundle(EngineModel):
     path: str
     size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
@@ -87,10 +94,6 @@ class Face(EngineModel):
     id: str
     vertex_ids: Annotated[list[str], Field(alias="vertexIds")]
     edge_ids: Annotated[list[str], Field(alias="edgeIds")]
-
-
-class FieldSolveTime(EngineModel):
-    wall_time_ms: Annotated[int | None, Field(alias="wallTimeMs")]
 
 
 class GeometriesDeleteInput(EngineModel):
@@ -164,15 +167,6 @@ class MagneticFieldParams(EngineModel):
     coils: list[Coil1 | Coil2 | Coil3]
 
 
-class MeshBudget(EngineModel):
-    input_stl_triangles: Annotated[int, Field(ge=0, le=9007199254740991)]
-    generated_panels: Annotated[int, Field(ge=0, le=9007199254740991)]
-    refined_panels: Annotated[int, Field(ge=0, le=9007199254740991)]
-    panel_limit: Annotated[int, Field(ge=1, le=9007199254740991)]
-    fits: bool
-    counts_are_lower_bounds: bool
-
-
 class ModelsCloneInput(EngineModel):
     template_id: Annotated[str, Field(alias="templateId")]
     project_id: Annotated[str, Field(alias="projectId")]
@@ -196,10 +190,6 @@ class ModelsListTemplatesInput(EngineModel):
     search: str | None = None
     limit: Annotated[int | None, Field(ge=1, le=100)] = 50
     offset: Annotated[int | None, Field(ge=0, le=9007199254740991)] = 0
-
-
-class ModelsRunsMeshBudgetOutput(RootModel[MeshBudget | None]):
-    root: MeshBudget | None
 
 
 class ParamChange(EngineModel):
@@ -264,15 +254,10 @@ class ResultsListInput(EngineModel):
 
 class RfDriveParams(EngineModel):
     electrode: Annotated[str, Field(min_length=1)]
-    v_dc: Annotated[float, Field(alias="V_dc")]
-    v_rf: Annotated[float, Field(alias="V_rf")]
-    omega: Annotated[float, Field(gt=0.0)]
-    phase: float | None = 0.0
-
-
-class RunInputs(EngineModel):
-    voltages: dict[str, Any] | None
-    geometry: str | None
+    dc_offset_v: float
+    amplitude_v: float
+    freq_hz: Annotated[float, Field(gt=0.0)]
+    phase_rad: float | None = 0.0
 
 
 class RunTransmission(EngineModel):
@@ -307,19 +292,7 @@ class RunsExportResultFileInput(EngineModel):
     overwrite: bool | None = False
 
 
-class RunsFieldSolveTimeInput(EngineModel):
-    id: str
-
-
-class RunsFilesInput(EngineModel):
-    id: str
-
-
 class RunsGetInput(EngineModel):
-    id: str
-
-
-class RunsInputsInput(EngineModel):
     id: str
 
 
@@ -350,26 +323,6 @@ class RunsResultFilesInput(EngineModel):
 class RunsSetNoteInput(EngineModel):
     id: str
     note: str | None
-
-
-class SettingsDataDirInput(RootModel[Any]):
-    root: Any
-
-
-class SettingsDataDirOutput(EngineModel):
-    path: str
-
-
-class SettingsSolverProblemInput(RootModel[Any]):
-    root: Any
-
-
-class SettingsSolverProblemOutput(EngineModel):
-    problem: str | None
-
-
-class SettingsSystemMemoryInput(RootModel[Any]):
-    root: Any
 
 
 class ShapedSlit1(EngineModel):
@@ -415,7 +368,7 @@ class SolverResolution(EngineModel):
 
 
 class SpaceChargeParams(EngineModel):
-    beam_current: Annotated[float, Field(gt=0.0)]
+    beam_current_a: Annotated[float, Field(gt=0.0)]
     r_max: Annotated[float, Field(gt=0.0)]
     z_min: float
     z_max: float
@@ -434,12 +387,6 @@ class SymmetryParams(EngineModel):
     mirror_mode: Annotated[
         Literal["none", "mirror", "biaxial"] | None, Field(alias="mirrorMode")
     ] = "none"
-
-
-class SystemMemory(EngineModel):
-    total_bytes: Annotated[int, Field(alias="totalBytes", ge=0)]
-    soft_limit_bytes: Annotated[int, Field(alias="softLimitBytes", ge=0)]
-    hard_limit_bytes: Annotated[int, Field(alias="hardLimitBytes", ge=0)]
 
 
 class TerminationStats(EngineModel):
@@ -497,8 +444,8 @@ class BeamParams(EngineModel):
         ),
     ]
     direction: BeamVector1 | BeamVector2 | None = None
-    e_nominal: Annotated[float | None, Field(alias="E_nominal", ge=0.0)] = 50.0
-    d_e_fwhm: Annotated[float | None, Field(alias="dE_fwhm", ge=0.0)] = 0.0
+    energy_ev: Annotated[float | None, Field(ge=0.0)] = 50.0
+    energy_fwhm_ev: Annotated[float | None, Field(ge=0.0)] = 0.0
     angle_fwhm_deg: Annotated[float | None, Field(ge=0.0)] = 0.0
     mass_amu: Annotated[float | None, Field(gt=0.0)] = 1.0
     charge_number: Annotated[
@@ -512,14 +459,6 @@ class CallbackParams(EngineModel):
     drag: ViscousDragParams | None = None
     rf_drives: Annotated[list[RfDriveParams] | None, Field(default_factory=list)]
     radial_aperture: RadialApertureParams | None = None
-
-
-class EnsembleParams(EngineModel):
-    exit_plane: Literal["y_cross_zero", "y_cross_positive"]
-    slit_centre: float | None = None
-    slit_half_width: float | None = None
-    detector_plane_z: float | None = None
-    store_trajectories: bool | None = False
 
 
 class ErrorData1(EngineModel):
@@ -593,7 +532,15 @@ class Model(EngineModel):
     project_id: Annotated[str | None, Field(alias="projectId")]
     name: str
     description: str | None
-    simulator_type: Annotated[str, Field(alias="simulatorType")]
+    simulator_type: Annotated[
+        Literal[
+            "ion_optics",
+            "ion_optics_unit_fields",
+            "ion_optics_fast_adjust_solve",
+            "ion_optics_fast_adjust_rerun",
+        ],
+        Field(alias="simulatorType"),
+    ]
     geometry_id: Annotated[str | None, Field(alias="geometryId")]
     params: Any
     is_template: Annotated[bool, Field(alias="isTemplate")]
@@ -606,7 +553,15 @@ class ModelWithCounts(EngineModel):
     project_id: Annotated[str | None, Field(alias="projectId")]
     name: str
     description: str | None
-    simulator_type: Annotated[str, Field(alias="simulatorType")]
+    simulator_type: Annotated[
+        Literal[
+            "ion_optics",
+            "ion_optics_unit_fields",
+            "ion_optics_fast_adjust_solve",
+            "ion_optics_fast_adjust_rerun",
+        ],
+        Field(alias="simulatorType"),
+    ]
     geometry_id: Annotated[str | None, Field(alias="geometryId")]
     params: Any
     is_template: Annotated[bool, Field(alias="isTemplate")]
@@ -699,10 +654,18 @@ class Run(EngineModel):
     status: Literal[
         "queued", "running", "completed", "failed", "cancelled", "interrupted"
     ]
-    simulator_type: Annotated[str, Field(alias="simulatorType")]
+    simulator_type: Annotated[
+        Literal[
+            "ion_optics",
+            "ion_optics_unit_fields",
+            "ion_optics_fast_adjust_solve",
+            "ion_optics_fast_adjust_rerun",
+        ],
+        Field(alias="simulatorType"),
+    ]
     geometry_id: Annotated[str | None, Field(alias="geometryId")]
     params: Any
-    kind: Literal["simulation"]
+    kind: Literal["full", "field_only", "trace_only"]
     error_message: Annotated[str | None, Field(alias="errorMessage")]
     error_code: Annotated[str | None, Field(alias="errorCode")]
     created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
@@ -730,10 +693,18 @@ class RunDetail(EngineModel):
     status: Literal[
         "queued", "running", "completed", "failed", "cancelled", "interrupted"
     ]
-    simulator_type: Annotated[str, Field(alias="simulatorType")]
+    simulator_type: Annotated[
+        Literal[
+            "ion_optics",
+            "ion_optics_unit_fields",
+            "ion_optics_fast_adjust_solve",
+            "ion_optics_fast_adjust_rerun",
+        ],
+        Field(alias="simulatorType"),
+    ]
     geometry_id: Annotated[str | None, Field(alias="geometryId")]
     params: Any
-    kind: Literal["simulation"]
+    kind: Literal["full", "field_only", "trace_only"]
     error_message: Annotated[str | None, Field(alias="errorMessage")]
     error_code: Annotated[str | None, Field(alias="errorCode")]
     created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
@@ -754,13 +725,6 @@ class RunDetail(EngineModel):
     ]
 
 
-class RunFiles(EngineModel):
-    size_bytes: Annotated[
-        int, Field(alias="sizeBytes", ge=-9007199254740991, le=9007199254740991)
-    ]
-    deleted_at: Annotated[AwareDatetime | None, Field(alias="deletedAt")]
-
-
 class RunListEntry(EngineModel):
     id: str
     model_id: Annotated[str, Field(alias="modelId")]
@@ -768,10 +732,18 @@ class RunListEntry(EngineModel):
     status: Literal[
         "queued", "running", "completed", "failed", "cancelled", "interrupted"
     ]
-    simulator_type: Annotated[str, Field(alias="simulatorType")]
+    simulator_type: Annotated[
+        Literal[
+            "ion_optics",
+            "ion_optics_unit_fields",
+            "ion_optics_fast_adjust_solve",
+            "ion_optics_fast_adjust_rerun",
+        ],
+        Field(alias="simulatorType"),
+    ]
     geometry_id: Annotated[str | None, Field(alias="geometryId")]
     params: Any
-    kind: Literal["simulation"]
+    kind: Literal["full", "field_only", "trace_only"]
     error_message: Annotated[str | None, Field(alias="errorMessage")]
     error_code: Annotated[str | None, Field(alias="errorCode")]
     created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
@@ -798,10 +770,18 @@ class RunListItem(EngineModel):
     status: Literal[
         "queued", "running", "completed", "failed", "cancelled", "interrupted"
     ]
-    simulator_type: Annotated[str, Field(alias="simulatorType")]
+    simulator_type: Annotated[
+        Literal[
+            "ion_optics",
+            "ion_optics_unit_fields",
+            "ion_optics_fast_adjust_solve",
+            "ion_optics_fast_adjust_rerun",
+        ],
+        Field(alias="simulatorType"),
+    ]
     geometry_id: Annotated[str | None, Field(alias="geometryId")]
     params: Any
-    kind: Literal["simulation"]
+    kind: Literal["full", "field_only", "trace_only"]
     error_message: Annotated[str | None, Field(alias="errorMessage")]
     error_code: Annotated[str | None, Field(alias="errorCode")]
     created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
@@ -859,14 +839,8 @@ class SerializedGeometryInput(EngineModel):
     ] = None
 
 
-class SettingsSystemMemoryOutput(RootModel[SystemMemory | None]):
-    root: SystemMemory | None
-
-
 class SolverParams(EngineModel):
-    solver_type: Literal[
-        "bem_axisym", "fd_axisym", "fd_2d", "bem_3d", "fd", "fd_3d", "bem_2d", "hybrid"
-    ]
+    solver_type: Literal["bem_axisym", "fd_axisym", "fd_2d", "bem_3d"]
     resolution: SolverResolution | None = None
 
 
@@ -962,10 +936,6 @@ class IonOpticsParams(EngineModel):
     target: TargetParams | None = None
 
 
-class MeshParams(EngineModel):
-    solver: SolverParams | None = None
-
-
 class ModelsCreateInput(EngineModel):
     project_id: Annotated[str, Field(alias="projectId")]
     name: Annotated[str, Field(max_length=200, min_length=1)]
@@ -980,7 +950,7 @@ class ModelsCreateInput(EngineModel):
 class ModelsRunsCreateInput(EngineModel):
     model_id: Annotated[str, Field(alias="modelId")]
     params: IonOpticsParams | None = None
-    kind: Literal["simulate", "solve", "run_bundle"] | None = None
+    kind: Literal["full", "field_only", "trace_only"] | None = None
     parent_run_id: Annotated[str | None, Field(alias="parentRunId")] = None
     rerun_of: Annotated[str | None, Field(alias="rerunOf")] = None
 
@@ -988,11 +958,6 @@ class ModelsRunsCreateInput(EngineModel):
 class ModelsRunsListOutput(EngineModel):
     items: list[RunListItem]
     total: int
-
-
-class ModelsRunsMeshBudgetInput(EngineModel):
-    geometry_data: Annotated[SerializedGeometryInput, Field(alias="geometryData")]
-    params: MeshParams
 
 
 class ModelsUpdateInput(EngineModel):
@@ -1023,7 +988,6 @@ class ResultsListOutput(EngineModel):
     total: int
 
 
-CreateKind = Literal["simulate", "solve", "run_bundle"]
 ErrorCode = Literal[
     "NOT_FOUND",
     "CONFLICT",
@@ -1032,7 +996,6 @@ ErrorCode = Literal[
     "NOT_IMPLEMENTED",
     "FORBIDDEN",
 ]
-ExitPlane = Literal["y_cross_zero", "y_cross_positive"]
 Mechanics = Literal["relativistic", "classical"]
 MirrorMode = Literal["none", "mirror", "biaxial"]
 Outcome = Literal["succeeded", "failed", "cancelled", "interrupted", "timed_out"]
@@ -1040,14 +1003,12 @@ ParentFieldGone = Literal["run-deleted", "files-deleted"]
 ResultFileName = Literal["result", "field"]
 ResultWarningSeverity = Literal["severe", "caution"]
 ResultWarningSource = Literal["solver", "app"]
-RunKind = Literal["simulation"]
+RunKind = Literal["full", "field_only", "trace_only"]
 RunStatus = Literal[
     "queued", "running", "completed", "failed", "cancelled", "interrupted"
 ]
 SimulatorType = Literal["ion_optics"]
-SolverType = Literal[
-    "bem_axisym", "fd_axisym", "fd_2d", "bem_3d", "fd", "fd_3d", "bem_2d", "hybrid"
-]
+SolverType = Literal["bem_axisym", "fd_axisym", "fd_2d", "bem_3d"]
 StlMode = Literal["run_only"]
 Symmetry = Literal["none", "axisymmetric", "planar"]
 TargetType = Literal["aperture", "plane", "slit"]
@@ -1071,14 +1032,12 @@ ModelsListItem = Model
 ModelsListSimulatorType = Literal["ion_optics"]
 ModelsListTemplatesItem = Model
 ModelsRunsCreateOutput = Run
-ModelsRunsCreateKind = Literal["simulate", "solve", "run_bundle"]
+ModelsRunsCreateKind = Literal["full", "field_only", "trace_only"]
 ModelsRunsCreateParams = IonOpticsParams
 ModelsRunsListItem = RunListItem
 ModelsRunsListStatus = Literal[
     "queued", "running", "completed", "failed", "cancelled", "interrupted"
 ]
-ModelsRunsMeshBudgetGeometryData = SerializedGeometryInput
-ModelsRunsMeshBudgetParams = MeshParams
 ModelsUpdateOutput = Model
 ModelsUpdateParams = IonOpticsParams
 ProjectsCreateOutput = Project
@@ -1090,10 +1049,7 @@ RunsCancelOutput = Run
 RunsDeleteFilesOutput = Run
 RunsExportResultFileOutput = ExportedResultFile
 RunsExportResultFileName = Literal["result", "field"]
-RunsFieldSolveTimeOutput = FieldSolveTime
-RunsFilesOutput = RunFiles
 RunsGetOutput = RunDetail
-RunsInputsOutput = RunInputs
 RunsListItem = RunListEntry
 RunsListStatus = Literal[
     "queued", "running", "completed", "failed", "cancelled", "interrupted"
@@ -1102,7 +1058,7 @@ RunsResultFilesItem = ResultFile
 RunsSetNoteOutput = Run
 
 PROTOCOL = 0
-PROTOCOL_SHA256 = "7425b3fb2bae2b39f9bbe6e255d644c10a7f64cfddfe87fb254e6b5774153a93"
+PROTOCOL_SHA256 = "bd051f4365f4acaf645fec422c002285d8c039f28a109fcda9485ad50835b0e0"
 ERROR_CODES: dict[str, int] = {
     "NOT_FOUND": 404,
     "CONFLICT": 409,
@@ -1129,7 +1085,6 @@ PROCEDURES: dict[str, tuple[type[BaseModel], type[BaseModel]]] = {
     "models.listTemplates": (ModelsListTemplatesInput, ModelsListTemplatesOutput),
     "models.runs.create": (ModelsRunsCreateInput, Run),
     "models.runs.list": (ModelsRunsListInput, ModelsRunsListOutput),
-    "models.runs.meshBudget": (ModelsRunsMeshBudgetInput, ModelsRunsMeshBudgetOutput),
     "models.update": (ModelsUpdateInput, Model),
     "projects.create": (ProjectsCreateInput, Project),
     "projects.delete": (ProjectsDeleteInput, ProjectsDeleteOutput),
@@ -1141,16 +1096,10 @@ PROCEDURES: dict[str, tuple[type[BaseModel], type[BaseModel]]] = {
     "runs.delete": (RunsDeleteInput, RunsDeleteOutput),
     "runs.deleteFiles": (RunsDeleteFilesInput, Run),
     "runs.exportResultFile": (RunsExportResultFileInput, ExportedResultFile),
-    "runs.fieldSolveTime": (RunsFieldSolveTimeInput, FieldSolveTime),
-    "runs.files": (RunsFilesInput, RunFiles),
     "runs.get": (RunsGetInput, RunDetail),
-    "runs.inputs": (RunsInputsInput, RunInputs),
     "runs.list": (RunsListInput, RunsListOutput),
     "runs.resultFiles": (RunsResultFilesInput, RunsResultFilesOutput),
     "runs.setNote": (RunsSetNoteInput, Run),
-    "settings.dataDir": (SettingsDataDirInput, SettingsDataDirOutput),
-    "settings.solverProblem": (SettingsSolverProblemInput, SettingsSolverProblemOutput),
-    "settings.systemMemory": (SettingsSystemMemoryInput, SettingsSystemMemoryOutput),
 }
 
 EVENTS: dict[str, type[BaseModel]] = {
@@ -1172,7 +1121,6 @@ __all__ = [
     "Coil1",
     "Coil2",
     "Coil3",
-    "CreateKind",
     "Edge",
     "EdgeInput",
     "EngineErrorBody",
@@ -1181,11 +1129,9 @@ __all__ = [
     "ErrorCode",
     "ErrorData1",
     "ErrorData2",
-    "ExitPlane",
     "ExportedBundle",
     "ExportedResultFile",
     "Face",
-    "FieldSolveTime",
     "GeometriesCreateGeometryData",
     "GeometriesCreateInput",
     "GeometriesCreateOutput",
@@ -1214,8 +1160,6 @@ __all__ = [
     "LiveTuningParams",
     "MagneticFieldParams",
     "Mechanics",
-    "MeshBudget",
-    "MeshParams",
     "MirrorMode",
     "Model",
     "ModelWithCounts",
@@ -1244,10 +1188,6 @@ __all__ = [
     "ModelsRunsListItem",
     "ModelsRunsListOutput",
     "ModelsRunsListStatus",
-    "ModelsRunsMeshBudgetGeometryData",
-    "ModelsRunsMeshBudgetInput",
-    "ModelsRunsMeshBudgetOutput",
-    "ModelsRunsMeshBudgetParams",
     "ModelsUpdateInput",
     "ModelsUpdateOutput",
     "ModelsUpdateParams",
@@ -1283,8 +1223,6 @@ __all__ = [
     "Run",
     "RunChanges",
     "RunDetail",
-    "RunFiles",
-    "RunInputs",
     "RunKind",
     "RunListEntry",
     "RunListItem",
@@ -1300,14 +1238,8 @@ __all__ = [
     "RunsExportResultFileInput",
     "RunsExportResultFileName",
     "RunsExportResultFileOutput",
-    "RunsFieldSolveTimeInput",
-    "RunsFieldSolveTimeOutput",
-    "RunsFilesInput",
-    "RunsFilesOutput",
     "RunsGetInput",
     "RunsGetOutput",
-    "RunsInputsInput",
-    "RunsInputsOutput",
     "RunsListInput",
     "RunsListItem",
     "RunsListOutput",
@@ -1319,12 +1251,6 @@ __all__ = [
     "RunsSetNoteOutput",
     "SerializedGeometry",
     "SerializedGeometryInput",
-    "SettingsDataDirInput",
-    "SettingsDataDirOutput",
-    "SettingsSolverProblemInput",
-    "SettingsSolverProblemOutput",
-    "SettingsSystemMemoryInput",
-    "SettingsSystemMemoryOutput",
     "ShapedSlit1",
     "ShapedSlit2",
     "SimulatorType",
@@ -1338,7 +1264,6 @@ __all__ = [
     "StlMode",
     "Symmetry",
     "SymmetryParams",
-    "SystemMemory",
     "TargetParams",
     "TargetType",
     "TerminationStats",

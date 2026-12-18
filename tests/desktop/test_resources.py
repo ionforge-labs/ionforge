@@ -139,9 +139,9 @@ def test_model_crud_and_params(start_fake: StartFake) -> None:
     model = engine.models.create(
         project_id=project.id,
         name="M",
-        params=ModelsRunsCreateParams.model_validate({"beam": {"E_nominal": 250.0}}),
+        params=ModelsRunsCreateParams.model_validate({"beam": {"energy_ev": 250.0}}),
     )
-    assert model.params == {"beam": {"E_nominal": 250.0}}
+    assert model.params == {"beam": {"energy_ev": 250.0}}
     updated = engine.models.update(model.id, params={"beam": {"n_particles": 10}})
     assert updated.params == {"beam": {"n_particles": 10}}
     got = engine.models.get(model.id)

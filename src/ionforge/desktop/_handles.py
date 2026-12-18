@@ -54,7 +54,7 @@ class _ModelActions:
             run uses the model's parameters.
         :param kind: The run kind; the engine's default is a full simulation.
         :param parent_run_id: A completed run of this model. With
-            ``kind="run_bundle"``, the run re-traces particles on that run's
+            ``kind="trace_only"``, the run re-traces particles on that run's
             solved field instead of solving the field again.
         """
         return self._engine.models.runs(self.id).create(
@@ -100,7 +100,7 @@ class _ModelActions:
         path: str | os.PathLike[str],
         *,
         include_runs: bool = True,
-        include_bundle: bool = False,
+        include_fields: bool = False,
         overwrite: bool = False,
         timeout: TimeoutArg = DEFAULT,
     ) -> BundlesExportToOutput:
@@ -112,7 +112,7 @@ class _ModelActions:
             self.id,
             path,
             include_runs=include_runs,
-            include_bundle=include_bundle,
+            include_fields=include_fields,
             overwrite=overwrite,
             timeout=timeout,
         )
