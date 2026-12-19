@@ -537,6 +537,9 @@
 									"type": "string"
 								},
 								"default": []
+							},
+							"transparent": {
+								"type": "boolean"
 							}
 						},
 						"additionalProperties": false,
@@ -609,7 +612,10 @@
 						"maxLength": 200
 					},
 					"description": {
-						"type": "string",
+						"type": [
+							"string",
+							"null"
+						],
 						"maxLength": 2000
 					},
 					"geometryData": {
@@ -967,6 +973,9 @@
 									"type": "string"
 								},
 								"default": []
+							},
+							"transparent": {
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -1442,6 +1451,9 @@
 									"type": "string"
 								},
 								"default": []
+							},
+							"transparent": {
+								"type": "boolean"
 							}
 						},
 						"additionalProperties": false,
@@ -1510,7 +1522,10 @@
 						"maxLength": 200
 					},
 					"description": {
-						"type": "string",
+						"type": [
+							"string",
+							"null"
+						],
 						"maxLength": 2000
 					},
 					"geometryData": {
@@ -2280,9 +2295,7 @@
 					"MirrorMode": {
 						"type": "string",
 						"enum": [
-							"none",
-							"mirror",
-							"biaxial"
+							"none"
 						]
 					},
 					"CallbackParams": {
@@ -2456,7 +2469,10 @@
 						"maxLength": 200
 					},
 					"description": {
-						"type": "string",
+						"type": [
+							"string",
+							"null"
+						],
 						"maxLength": 2000
 					},
 					"simulatorType": {
@@ -3623,9 +3639,7 @@
 					"MirrorMode": {
 						"type": "string",
 						"enum": [
-							"none",
-							"mirror",
-							"biaxial"
+							"none"
 						]
 					},
 					"CallbackParams": {
@@ -4960,9 +4974,7 @@
 					"MirrorMode": {
 						"type": "string",
 						"enum": [
-							"none",
-							"mirror",
-							"biaxial"
+							"none"
 						]
 					},
 					"CallbackParams": {
@@ -5136,11 +5148,17 @@
 						"maxLength": 200
 					},
 					"description": {
-						"type": "string",
+						"type": [
+							"string",
+							"null"
+						],
 						"maxLength": 2000
 					},
 					"geometryId": {
-						"type": "string"
+						"type": [
+							"string",
+							"null"
+						]
 					},
 					"params": {
 						"$ref": "#/$defs/IonOpticsParams"
@@ -5233,7 +5251,10 @@
 						"maxLength": 200
 					},
 					"description": {
-						"type": "string",
+						"type": [
+							"string",
+							"null"
+						],
 						"maxLength": 2000
 					}
 				},
@@ -5470,7 +5491,10 @@
 						"maxLength": 200
 					},
 					"description": {
-						"type": "string",
+						"type": [
+							"string",
+							"null"
+						],
 						"maxLength": 2000
 					}
 				},
@@ -5766,6 +5790,16 @@
 								],
 								"format": "double"
 							},
+							"detector_plane": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/DetectorPlane"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
 							"slit": {
 								"anyOf": [
 									{
@@ -5782,8 +5816,36 @@
 						},
 						"required": [
 							"detector_plane_z",
+							"detector_plane",
 							"slit",
 							"slit_at_last_point"
+						]
+					},
+					"DetectorPlane": {
+						"type": "object",
+						"properties": {
+							"centre": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							},
+							"normal": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							}
+						},
+						"required": [
+							"centre",
+							"normal"
 						]
 					},
 					"ShapedSlit": {

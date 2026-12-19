@@ -68,6 +68,11 @@ class Coil3(EngineModel):
     spacing: Annotated[float, Field(gt=0.0)]
 
 
+class DetectorPlane(EngineModel):
+    centre: Annotated[list[float], Field(max_length=3, min_length=3)]
+    normal: Annotated[list[float], Field(max_length=3, min_length=3)]
+
+
 class Edge(EngineModel):
     id: str
     v0: str
@@ -151,6 +156,7 @@ class Group(EngineModel):
     voltage: float | None
     face_ids: Annotated[list[str], Field(alias="faceIds")]
     edge_ids: Annotated[list[str], Field(alias="edgeIds")]
+    transparent: bool | None = None
 
 
 class GroupInput(EngineModel):
@@ -163,6 +169,7 @@ class GroupInput(EngineModel):
     voltage: float | None
     face_ids: Annotated[list[str] | None, Field(alias="faceIds")] = []
     edge_ids: Annotated[list[str] | None, Field(alias="edgeIds")] = []
+    transparent: bool | None = None
 
 
 class Hello(EngineModel):
@@ -509,9 +516,7 @@ class SymmetryParams(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    mirror_mode: Annotated[
-        Literal["none", "mirror", "biaxial"] | None, Field(alias="mirrorMode")
-    ] = "none"
+    mirror_mode: Annotated[Literal["none"] | None, Field(alias="mirrorMode")] = "none"
 
 
 class TerminationStats(EngineModel):
@@ -536,6 +541,7 @@ class TrajectoryLimit3(EngineModel):
 
 class TransmissionRule(EngineModel):
     detector_plane_z: float | None
+    detector_plane: DetectorPlane | None
     slit: ShapedSlit1 | ShapedSlit2 | None
     slit_at_last_point: bool
 
@@ -1186,7 +1192,7 @@ ErrorCode = Literal[
     "FORBIDDEN",
 ]
 Mechanics = Literal["relativistic", "classical"]
-MirrorMode = Literal["none", "mirror", "biaxial"]
+MirrorMode = Literal["none"]
 Outcome = Literal["succeeded", "failed", "cancelled", "interrupted", "timed_out"]
 ParentFieldGone = Literal["run-deleted", "files-deleted"]
 ResultFileName = Literal["result", "field"]
@@ -1247,7 +1253,7 @@ RunsResultFilesItem = ResultFile
 RunsSetNoteOutput = Run
 
 PROTOCOL = 0
-PROTOCOL_SHA256 = "f535e09ea1dd9aa39404fe0c87ed96dcf0cc75de7f77fc7f6c84b38de205d56a"
+PROTOCOL_SHA256 = "0e6c20349456aa10fdad15c7d591b201a5ce913e5ea98138e48c627193a5f44b"
 ERROR_CODES: dict[str, int] = {
     "NOT_FOUND": 404,
     "CONFLICT": 409,
@@ -1307,6 +1313,7 @@ __all__ = [
     "Coil1",
     "Coil2",
     "Coil3",
+    "DetectorPlane",
     "Edge",
     "EdgeInput",
     "EngineErrorBody",
