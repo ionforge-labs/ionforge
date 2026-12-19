@@ -26,9 +26,11 @@ from ionforge.desktop import (
 )
 from ionforge.desktop.types import (
     BeamParams,
+    GroupInput,
     ModelsRunsCreateParams,
     ProjectsCreateOutput,
     ProjectsGetOutput,
+    TransmissionRule,
 )
 from ionforge.geometry import Geometry, RzRect
 
@@ -62,6 +64,48 @@ def test_readme_flow(start_fake: StartFake, tmp_path: Path, transcript: Path) ->
     assert exported.sha256 == hashlib.sha256(data).hexdigest()
     assert json.loads(data)["summary"]["transmission"] == pytest.approx(0.82)
 
+    engine.close()
+    assert transcript_errors(transcript) == []
+
+
+def test_a_result_reads_the_detector_plane(
+    start_fake: StartFake, transcript: Path
+) -> None:
+    engine = start_fake()
+    run = _model(engine).run().wait(timeout=30)
+    rule = run.result().transmission
+    assert rule is not None and rule.detector_plane is not None
+    assert rule.detector_plane.centre == [0.0, 0.0, 0.05]
+    assert rule.detector_plane.normal == [0.0, 0.0, 1.0]
+    engine.close()
+    assert transcript_errors(transcript) == []
+
+
+def test_a_transmission_rule_needs_its_detector_plane() -> None:
+    rule = {"detector_plane_z": 0.05, "slit": None, "slit_at_last_point": False}
+    with pytest.raises(ValidationError, match="detector_plane"):
+        TransmissionRule.model_validate(rule)
+    with pytest.raises(ValidationError, match="normal"):
+        TransmissionRule.model_validate(
+            rule | {"detector_plane": {"centre": [0.0, 0.0, 0.05]}}
+        )
+
+
+def test_a_group_can_be_transparent(start_fake: StartFake, transcript: Path) -> None:
+    engine = start_fake()
+    project = engine.projects.create(name="P")
+    geo = Geometry(bounding_box=(0.04, 0.04, 0.06), symmetry="axisymmetric")
+    geo.add(RzRect(r=(0.0, 0.015), z=(0.0, 0.0001), voltage=0.0, name="grid"))
+    data = geo.to_serialized_geometry().model_dump(mode="json", by_alias=True)
+    data["groups"][0]["transparent"] = True
+    created = engine.geometries.create(
+        project_id=project.id, name="grid", geometry_data=data
+    )
+    stored = engine.geometries.get(created.id)
+    assert stored.geometry_data is not None
+    assert [g.transparent for g in stored.geometry_data.groups] == [True]
+    with pytest.raises(ValidationError, match="Transparent"):
+        GroupInput.model_validate(data["groups"][0] | {"Transparent": True})
     engine.close()
     assert transcript_errors(transcript) == []
 

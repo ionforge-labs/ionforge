@@ -395,7 +395,7 @@ Errors from the engine or the process are subclasses of `EngineError`. Input tha
 
 Limits:
 
-- `ionforge.desktop` needs the IonForge desktop app 0.2.0-pre.5 or later.
+- `ionforge.desktop` needs the IonForge desktop app 0.2.0-pre.6 or later.
 - The engine protocol (version 0) is not stable yet: when you update the app, update the SDK too.
 - The desktop app must be installed; the SDK does not download or install it.
 - Built-in templates are read-only: clone one with `models.clone` before you change or run it.

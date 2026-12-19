@@ -409,7 +409,12 @@ def result_item(run: dict[str, Any]) -> dict[str, Any]:
         "solverMeta": {"note": "invented"},
         "terminationStats": {"by_reason": {"exit": 41, "electrode": 9}},
         "warnings": [],
-        "transmission": None,
+        "transmission": {
+            "detector_plane_z": None,
+            "detector_plane": {"centre": [0.0, 0.0, 0.05], "normal": [0.0, 0.0, 1.0]},
+            "slit": None,
+            "slit_at_last_point": False,
+        },
         "fileSize": 2048.0,
         "createdAt": run["completedAt"],
     }
