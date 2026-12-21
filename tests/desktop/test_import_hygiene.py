@@ -40,6 +40,13 @@ def test_geometry_adds_no_process_or_thread_modules() -> None:
     assert not {m for m in added if m.startswith("ionforge.client")}
 
 
+def test_particles_imports_without_desktop_numpy_or_pandas() -> None:
+    added = _new_modules("import ionforge", "import ionforge.particles")
+    assert not {m for m in added if m.startswith("ionforge.desktop")}
+    assert not {m for m in added if m.startswith("ionforge.client")}
+    assert not added & {"numpy", "pandas", "subprocess", "threading", "httpx"}
+
+
 def test_desktop_does_not_import_httpx() -> None:
     added = _new_modules("", "import ionforge.desktop, ionforge.desktop.types")
     assert "httpx" not in added

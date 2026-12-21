@@ -1,0 +1,616 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Beam",
+  "type": "object",
+  "properties": {
+    "groups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BeamGroup"
+      },
+      "maxItems": 64,
+      "minItems": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "groups"
+  ],
+  "$defs": {
+    "BeamDirection": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "parallel"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gaussian"
+            },
+            "sigma_slope": {
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0,
+              "maximum": 1.0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "sigma_slope"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "half_angle_deg": {
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0,
+              "maximum": 90.0
+            },
+            "kind": {
+              "type": "string",
+              "const": "uniform_cone"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "half_angle_deg"
+          ]
+        }
+      ]
+    },
+    "BeamEnergy": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "fixed"
+            },
+            "value_ev": {
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value_ev"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "uniform"
+            },
+            "max_ev": {
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0
+            },
+            "min_ev": {
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "min_ev",
+            "max_ev"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "centre_ev": {
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0
+            },
+            "fwhm_ev": {
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "gaussian"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "centre_ev",
+            "fwhm_ev"
+          ]
+        }
+      ]
+    },
+    "BeamGroup": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+        },
+        "source": {
+          "$ref": "#/$defs/BeamSource"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "source"
+      ]
+    },
+    "BeamPosition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "point"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "half_extent_uvw": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "kind": {
+              "type": "string",
+              "const": "line"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "half_extent_uvw"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "inner_radius": {
+              "type": "number",
+              "format": "double",
+              "default": 0.0,
+              "minimum": 0.0
+            },
+            "kind": {
+              "type": "string",
+              "const": "disk"
+            },
+            "radius": {
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "radius"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "half_width_u": {
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0
+            },
+            "half_width_v": {
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "rectangle"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "half_width_u",
+            "half_width_v"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gaussian"
+            },
+            "sigma_u": {
+              "type": "number",
+              "format": "double",
+              "minimum": 0.0
+            },
+            "sigma_v": {
+              "type": "number",
+              "format": "double",
+              "minimum": 0.0
+            },
+            "sigma_w": {
+              "type": "number",
+              "format": "double",
+              "default": 0.0,
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "sigma_u",
+            "sigma_v"
+          ]
+        }
+      ]
+    },
+    "BeamSource": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "current_a": {
+              "type": "number",
+              "format": "double",
+              "minimum": 0.0
+            },
+            "energy": {
+              "$ref": "#/$defs/BeamEnergy"
+            },
+            "frame": {
+              "$ref": "#/$defs/SourceFrame"
+            },
+            "kind": {
+              "type": "string",
+              "const": "distribution"
+            },
+            "n_particles": {
+              "type": "integer",
+              "format": "uint32",
+              "maximum": 1000000,
+              "minimum": 1
+            },
+            "revolve": {
+              "type": "boolean",
+              "default": false
+            },
+            "seed": {
+              "type": "integer",
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "species": {
+              "$ref": "#/$defs/BeamSpecies"
+            },
+            "time": {
+              "$ref": "#/$defs/BeamTime"
+            },
+            "transverse": {
+              "$ref": "#/$defs/BeamTransverse"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "species",
+            "n_particles",
+            "seed",
+            "frame",
+            "transverse",
+            "energy",
+            "time"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "asset": {
+              "$ref": "#/$defs/ParticleAsset"
+            },
+            "kind": {
+              "type": "string",
+              "const": "particle_list"
+            },
+            "max_rows": {
+              "type": "integer",
+              "format": "uint32",
+              "maximum": 1000000,
+              "minimum": 1
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "asset"
+          ]
+        }
+      ]
+    },
+    "BeamSpecies": {
+      "type": "object",
+      "properties": {
+        "charge_number": {
+          "type": "integer",
+          "format": "int32",
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "not": {
+            "const": 0
+          }
+        },
+        "mass_amu": {
+          "type": "number",
+          "format": "double",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "mass_amu",
+        "charge_number"
+      ]
+    },
+    "BeamTime": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "fixed"
+            },
+            "t_s": {
+              "type": "number",
+              "format": "double",
+              "maximum": 1000.0,
+              "minimum": -1000.0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "t_s"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "end_s": {
+              "type": "number",
+              "format": "double",
+              "maximum": 1000.0,
+              "minimum": -1000.0
+            },
+            "kind": {
+              "type": "string",
+              "const": "uniform"
+            },
+            "start_s": {
+              "type": "number",
+              "format": "double",
+              "maximum": 1000.0,
+              "minimum": -1000.0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "start_s",
+            "end_s"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "centre_s": {
+              "type": "number",
+              "format": "double",
+              "maximum": 1000.0,
+              "minimum": -1000.0
+            },
+            "fwhm_s": {
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0,
+              "maximum": 250.0
+            },
+            "kind": {
+              "type": "string",
+              "const": "gaussian"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "centre_s",
+            "fwhm_s"
+          ]
+        }
+      ]
+    },
+    "BeamTransverse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "direction": {
+              "$ref": "#/$defs/BeamDirection"
+            },
+            "kind": {
+              "type": "string",
+              "const": "separable"
+            },
+            "position": {
+              "$ref": "#/$defs/BeamPosition"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "position",
+            "direction"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "twiss"
+            },
+            "profile": {
+              "$ref": "#/$defs/TwissProfile"
+            },
+            "u": {
+              "$ref": "#/$defs/TwissPlane"
+            },
+            "v": {
+              "$ref": "#/$defs/TwissPlane"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "profile",
+            "u",
+            "v"
+          ]
+        }
+      ]
+    },
+    "ParticleAsset": {
+      "type": "object",
+      "properties": {
+        "n_particles": {
+          "type": "integer",
+          "format": "uint32",
+          "maximum": 1000000,
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "n_particles"
+      ]
+    },
+    "SourceFrame": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "origin": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "u": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "origin",
+        "axis",
+        "u"
+      ]
+    },
+    "TwissPlane": {
+      "type": "object",
+      "properties": {
+        "alpha": {
+          "type": "number",
+          "format": "double"
+        },
+        "beta_m": {
+          "type": "number",
+          "format": "double",
+          "exclusiveMinimum": 0
+        },
+        "emittance_m_rad": {
+          "type": "number",
+          "format": "double",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "alpha",
+        "beta_m",
+        "emittance_m_rad"
+      ]
+    },
+    "TwissProfile": {
+      "type": "string",
+      "enum": [
+        "gaussian",
+        "kv"
+      ]
+    }
+  }
+}
