@@ -86,7 +86,7 @@ def main() -> int:
             "origin": [0.0, -0.015],
             "direction": [0.0, 1.0],
         }
-        model = engine.models.update(model.id, params=params)
+        model = model.update(params=params)
 
         run = model.run().wait(timeout=600)
         run.raise_for_status()

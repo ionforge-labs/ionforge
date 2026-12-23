@@ -53,6 +53,7 @@ RESERVED_NAMES = frozenset(
         "ForbiddenError",
         "NotFoundError",
         "ConflictError",
+        "RevisionConflict",
         "InternalServerError",
     }
 )

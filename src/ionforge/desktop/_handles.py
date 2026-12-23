@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Self
 
 from pydantic import PrivateAttr
@@ -39,6 +40,7 @@ class _ModelActions:
     if TYPE_CHECKING:
         id: str
         geometry_id: str | None
+        revision: str
         _engine: Engine
 
     def run(
@@ -62,7 +64,38 @@ class _ModelActions:
             params=params, kind=kind, parent_run_id=parent_run_id
         )
 
-    def set_voltage(self, group: str, voltage: float | None) -> GeometriesUpdateOutput:
+    def update(
+        self,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        geometry_id: str | None = None,
+        params: ModelsRunsCreateParams | Mapping[str, Any] | None = None,
+        force: bool = False,
+    ) -> Model:
+        """Change this model and return its new state.
+
+        Sends the ``revision`` of this snapshot, so the engine refuses the
+        change when another writer changed the model since it was read. Only
+        the parameters you pass are sent; see :meth:`Models.update`.
+
+        :param force: Save without the revision check: the last write wins.
+        :raises RevisionConflict: when the model changed since this snapshot
+            was read. Nothing was saved: read the model again with
+            ``engine.models.get``, then make the change.
+        """
+        return self._engine.models.update(
+            self.id,
+            name=name,
+            description=description,
+            geometry_id=geometry_id,
+            params=params,
+            expected_revision=None if force else self.revision,
+        )
+
+    def set_voltage(
+        self, group: str, voltage: float | None, *, force: bool = False
+    ) -> GeometriesUpdateOutput:
         """Set the voltage of an electrode group of this model's geometry.
 
         *group* matches a group's name or id; every group that matches is set.
@@ -70,11 +103,19 @@ class _ModelActions:
         geometry shares. A model made with ``models.clone`` gets its own copy
         of the geometry.
 
+        Reads the geometry, changes the voltage and saves the geometry with
+        the revision it read, so a change that another writer saves in
+        between is not lost.
+
         :param group: The group name or id.
         :param voltage: The voltage in volts, or ``None`` for no voltage.
+        :param force: Save without the revision check: the last write wins.
         :returns: The updated geometry.
         :raises ValueError: when the model has no geometry.
         :raises KeyError: when no group matches.
+        :raises RevisionConflict: when another writer changed the geometry
+            between the read and the save. Nothing was saved: call
+            ``set_voltage`` again.
         """
         if self.geometry_id is None:
             raise ValueError(f"model {self.id} has no geometry")
@@ -94,7 +135,11 @@ class _ModelActions:
             )
         for item in matched:
             item["voltage"] = voltage
-        return engine.geometries.update(self.geometry_id, geometry_data=data)
+        return engine.geometries.update(
+            self.geometry_id,
+            geometry_data=data,
+            expected_revision=None if force else geometry.revision,
+        )
 
     def export(
         self,
@@ -122,7 +167,10 @@ class _ModelActions:
 class Model(gen.ModelsUpdateOutput, gen.ModelsCreateOutput, _ModelActions):
     """A model, with methods to run, change and export it.
 
-    ``geometry_revision`` is set only on the reply of :meth:`Models.update`.
+    ``revision`` changes when the model's name, description, params or
+    geometry id change; a change of the geometry's data, such as a voltage,
+    changes the geometry's ``revision`` instead. ``geometry_revision`` is set
+    only on the reply of :meth:`Models.update`.
     """
 
     _engine: Engine = PrivateAttr()

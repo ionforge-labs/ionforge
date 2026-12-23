@@ -66,6 +66,14 @@ SPEC = json.loads(PROTOCOL_BYTES)
 STATUS = SPEC["errorCodes"]
 EXIT = SPEC["exitCodes"]
 TEMPLATE_ID = "template-einzel"
+# The engine's words for a stale expectedRevision.
+MODEL_CHANGED = (
+    "The model was changed by another writer since it was read. "
+    "Read it again, then make the change. The save wrote nothing."
+)
+GEOMETRY_CHANGED = (
+    "The geometry of the model was changed by another writer. The save wrote nothing."
+)
 FWHM_PER_SIGMA = 2.3548200450309493
 
 
@@ -381,9 +389,7 @@ class Library:
             "projectId": g["projectId"],
             "name": g["name"],
             "description": g["description"],
-            "revision": hashlib.sha256(
-                json.dumps(g["data"], sort_keys=True).encode("utf-8")
-            ).hexdigest()[:16],
+            "revision": revision_of(g["data"]),
             "sizeBytes": len(json.dumps(g["data"])),
             "vertexCount": len(g["data"]["vertices"]),
             "faceCount": len(g["data"]["faces"]),
@@ -401,6 +407,7 @@ class Library:
 
     def model_out(self, m: dict[str, Any], counts: bool = False) -> dict[str, Any]:
         out = dict(m)
+        out["revision"] = model_revision(m)
         if counts:
             runs = [r for r in self.runs.values() if r["modelId"] == m["id"]]
             out["runCount"] = len(runs)
@@ -450,6 +457,22 @@ class Library:
 
 
 LIB = Library()
+
+
+def revision_of(value: Any) -> str:
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True).encode("utf-8")
+    ).hexdigest()[:16]
+
+
+def model_revision(m: dict[str, Any]) -> str:
+    return revision_of([m[k] for k in ("name", "description", "geometryId", "params")])
+
+
+def at_revision(inp: dict[str, Any], revision: str, message: str) -> None:
+    expected = inp.get("expectedRevision")
+    if expected is not None and expected != revision:
+        raise Fail("CONFLICT", message)
 
 
 def page(items: list[Any], inp: dict[str, Any], default_limit: int = 25) -> Any:
@@ -869,6 +892,7 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
             return page(items, inp)
         if path == "geometries.update":
             g = LIB.get(LIB.geometries, "geometry", inp.get("id"))
+            at_revision(inp, revision_of(g["data"]), GEOMETRY_CHANGED)
             if "geometryData" in inp:
                 g["data"] = inp["geometryData"]
             for key in ("name", "description"):
@@ -926,6 +950,7 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
             return LIB.model_out(LIB.get(LIB.models, "model", inp.get("id")), True)
         if path == "models.update":
             m = editable_model(inp.get("id"))
+            at_revision(inp, model_revision(m), MODEL_CHANGED)
             check_params(inp.get("params"))
             for key in ("name", "description", "geometryId", "params"):
                 if key in inp:

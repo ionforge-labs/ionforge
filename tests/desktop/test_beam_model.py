@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
@@ -30,6 +30,7 @@ from ionforge.desktop.beam import (
     GaussianPosition,
     GaussianTime,
     Group,
+    GroupColour,
     Line,
     Parallel,
     ParticleListSource,
@@ -353,3 +354,87 @@ def test_replace_group_works_on_the_groups_of_a_model() -> None:
     assert out[1]["name"] == "replacement"
     assert out[1]["source"]["n_particles"] == 7
     assert _protocol_errors({"groups": out}) == []
+
+
+def test_group_colours_are_the_protocol_colours() -> None:
+    defs = UPDATE_INPUT["$defs"]
+    assert defs["BeamGroup"]["properties"]["colour"] == {"$ref": "#/$defs/GroupColour"}
+    assert "colour" not in defs["BeamGroup"]["required"]
+    assert list(get_args(GroupColour)) == defs["GroupColour"]["enum"]
+
+
+@pytest.mark.parametrize("colour", get_args(GroupColour))
+def test_a_group_colour_round_trips_through_the_model_form(colour: str) -> None:
+    group = Group(name="Ar+", id="g1", colour=colour, source=_distribution())
+    beam = Beam([group])
+    out = beam.to_model()
+    assert out["groups"][0]["colour"] == colour
+    assert _protocol_errors(out) == []
+    assert gen.BeamGroups.model_validate(out).groups[0].colour == colour
+    assert Beam.from_model(out).groups[0].colour == colour
+    assert Beam.from_model(out).to_model() == out
+
+
+def test_an_automatic_colour_is_not_written() -> None:
+    out = Beam([Group(name="Ar+", id="g1", source=_distribution())]).to_model()
+    assert "colour" not in out["groups"][0]
+    assert Beam.from_model(out).groups[0].colour is None
+
+
+FRAME_3D = Frame(origin=[0.0, 0.0, -0.015], axis=[0.0, 0.0, 1.0], u=[1.0, 0.0, 0.0])
+
+
+def test_a_run_wire_group_has_no_colour() -> None:
+    group = Group(name="Ar+", colour="pink", source=_distribution(frame=FRAME_3D))
+    beam = Beam([group])
+    assert beam.groups[0].to_wire().keys() == {"name", "source"}
+    wire = beam.to_wire()
+    wire["groups"][0]["colour"] = "pink"
+    with pytest.raises(BeamError) as info:
+        Beam.from_wire(wire)
+    assert info.value.path == "beam.groups[0]"
+    assert info.value.reason == "unknown key 'colour'"
+
+
+def test_an_unknown_colour_is_refused_with_the_choices() -> None:
+    with pytest.raises(BeamError) as info:
+        Group(name="Ar+", colour="red", source=_distribution())  # type: ignore[arg-type]  # wrong on purpose
+    assert info.value.path == "colour"
+    assert str(info.value) == (
+        "colour: must be one of 'orange', 'sky_blue', 'green', 'yellow', "
+        "'blue', 'vermilion', 'pink', or None for automatic; got 'red'"
+    )
+
+
+@pytest.mark.parametrize(
+    ("colour", "reason"),
+    [
+        (None, "must not be null"),
+        ("Orange", "must be one of"),
+        (3, "must be one of"),
+    ],
+)
+def test_a_stored_colour_the_engine_refuses_is_refused(
+    colour: Any, reason: str
+) -> None:
+    out = Beam([Group(name="Ar+", id="g1", source=_distribution())]).to_model()
+    out["groups"][0]["colour"] = colour
+    assert _protocol_errors(out) != []
+    with pytest.raises(BeamError) as info:
+        Beam.from_model(out)
+    assert info.value.path == "beam.groups[0].colour"
+    assert info.value.reason.startswith(reason)
+
+
+def test_replace_group_keeps_or_sets_the_colour() -> None:
+    old = Group(name="Ar+", id="g1", colour="green", source=_distribution())
+    groups = Beam([old]).to_model()["groups"]
+    kept = replace_group(groups, "g1", Group(name="Ar+", source=_distribution()))
+    assert kept[0]["colour"] == "green"
+    new = Group(name="Ar+", colour="vermilion", source=_distribution())
+    assert replace_group(groups, "g1", new)[0]["colour"] == "vermilion"
+    plain = Beam([Group(name="Ar+", id="g1", source=_distribution())]).to_model()
+    out = replace_group(
+        plain["groups"], "g1", Group(name="Ar+", source=_distribution())
+    )
+    assert "colour" not in out[0]

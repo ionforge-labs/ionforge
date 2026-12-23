@@ -302,12 +302,25 @@ class Geometries(_Resource):
         | Mapping[str, Any]
         | BaseModel
         | None = None,
+        expected_revision: str | None = None,
     ) -> GeometriesUpdateOutput:
-        """Rename a geometry, change its description, or replace its data."""
+        """Rename a geometry, change its description, or replace its data.
+
+        :param expected_revision: The ``revision`` of the geometry you read
+            and changed. The engine then saves only if the geometry still has
+            that revision. Without it, the last write wins.
+        :raises RevisionConflict: when the geometry has another revision.
+        """
         data = None if geometry_data is None else _geometry_payload(geometry_data)
         value = self._engine._invoke(
             "geometries.update",
-            _given(id=id, name=name, description=description, geometry_data=data),
+            _given(
+                id=id,
+                name=name,
+                description=description,
+                geometry_data=data,
+                expected_revision=expected_revision,
+            ),
         )
         return _parse("geometries.update", GeometriesUpdateOutput, value)
 
@@ -468,12 +481,21 @@ class Models(_Resource):
         description: str | None = None,
         geometry_id: str | None = None,
         params: ModelsRunsCreateParams | Mapping[str, Any] | None = None,
+        expected_revision: str | None = None,
     ) -> Model:
         """Change a model. Only the parameters you pass are sent.
 
         A ``beam`` in *params* replaces the whole beam: a dict with every
         group in full, or a :class:`~ionforge.desktop.beam.Beam` whose groups
         have ids.
+
+        To change a model you read, use :meth:`Model.update`, which sends the
+        revision it read.
+
+        :param expected_revision: The ``revision`` of the model you read and
+            changed. The engine then saves only if the model still has that
+            revision. Without it, the last write wins.
+        :raises RevisionConflict: when the model has another revision.
         """
         value = self._engine._invoke(
             "models.update",
@@ -483,6 +505,7 @@ class Models(_Resource):
                 description=description,
                 geometry_id=geometry_id,
                 params=_params(params),
+                expected_revision=expected_revision,
             ),
         )
         _parse("models.update", Model, value)

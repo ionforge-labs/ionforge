@@ -955,6 +955,7 @@ class Model(EngineModel):
     is_template: Annotated[bool, Field(alias="isTemplate")]
     created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
     updated_at: Annotated[AwareDatetime, Field(alias="updatedAt")]
+    revision: str
 
 
 class ModelWithCounts(EngineModel):
@@ -976,6 +977,7 @@ class ModelWithCounts(EngineModel):
     is_template: Annotated[bool, Field(alias="isTemplate")]
     created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
     updated_at: Annotated[AwareDatetime, Field(alias="updatedAt")]
+    revision: str
     run_count: Annotated[
         int, Field(alias="runCount", ge=-9007199254740991, le=9007199254740991)
     ]
@@ -1040,6 +1042,7 @@ class ModelsUpdateOutput(EngineModel):
     is_template: Annotated[bool, Field(alias="isTemplate")]
     created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
     updated_at: Annotated[AwareDatetime, Field(alias="updatedAt")]
+    revision: str
     geometry_revision: Annotated[str | None, Field(alias="geometryRevision")] = None
 
 
@@ -1572,6 +1575,10 @@ class BeamGroup(EngineModel):
         ),
     ]
     enabled: bool | None = True
+    colour: (
+        Literal["orange", "sky_blue", "green", "yellow", "blue", "vermilion", "pink"]
+        | None
+    ) = None
     source: Annotated[
         GroupSourceDistribution | GroupSourceParticleList, Field(discriminator="kind")
     ]
@@ -1638,6 +1645,7 @@ class ModelsUpdateInput(EngineModel):
     geometry_id: Annotated[str | None, Field(alias="geometryId")] = None
     params: IonOpticsParams | None = None
     geometry: MeshReplacement | None = None
+    expected_revision: Annotated[str | None, Field(alias="expectedRevision")] = None
 
 
 Coil = CoilCircularLoop | CoilSolenoid | CoilHelmholtz
@@ -1658,6 +1666,9 @@ ErrorCode = Literal[
     "FORBIDDEN",
 ]
 ErrorData = ErrorDataParentFieldGone | ErrorDataFileTaken | ErrorDataParticleList
+GroupColour = Literal[
+    "orange", "sky_blue", "green", "yellow", "blue", "vermilion", "pink"
+]
 GroupSource = GroupSourceDistribution | GroupSourceParticleList
 ListRefusalCode = Literal[
     "too_many_rows",
@@ -1763,7 +1774,7 @@ RunsResultFilesItem = ResultFile
 RunsSetNoteOutput = Run
 
 PROTOCOL = 1
-PROTOCOL_SHA256 = "9cb13654b2f3eb43765716e4eb0b3ad4f45e8a250ae9d4afc555577f8265fd50"
+PROTOCOL_SHA256 = "fa8c27015ed29ac3f25621ae8a2f84debc16b32b7ea6edddbae61de913af1958"
 ERROR_CODES: dict[str, int] = {
     "NOT_FOUND": 404,
     "CONFLICT": 409,
@@ -1877,6 +1888,7 @@ __all__ = [
     "GeometryImportSourceStlInput",
     "GeometryWithData",
     "Group",
+    "GroupColour",
     "GroupDistributions",
     "GroupInput",
     "GroupSource",

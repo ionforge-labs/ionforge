@@ -69,7 +69,7 @@ def main() -> int:
         for group in params["beam"]["groups"]:
             if group["source"]["kind"] == "distribution":
                 group["source"]["n_particles"] = args.particles
-        model = engine.models.update(model.id, params=params)
+        model = model.update(params=params)
 
         a, b = args.low, args.high
         c, d = b - INVPHI * (b - a), a + INVPHI * (b - a)
