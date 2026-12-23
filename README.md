@@ -359,18 +359,62 @@ with Engine(library) as engine:  # finds the installed app, or set IONFORGE_ENGI
     run = model.run().wait(timeout=600)
     run.raise_for_status()  # raises RunFailed with the reason if it failed
 
-    print("transmission:", run.result().summary["transmission"])
+    summary = run.result().summary
+    print("transmission:", summary.transmission)
+    for group in summary.groups:  # one entry for each beam group
+        print(group.name, group.transmission, group.spot_fwhm_m)
     run.export_result_file("field", "einzel-field.npz", overwrite=True)
 ```
 
 `Engine` finds the app in this order: the `executable=` argument, the `IONFORGE_ENGINE` environment variable, then the default install location (`%LOCALAPPDATA%\IonForge\ionforge-desktop.exe` on Windows, `IonForge.app` in `/Applications` or `~/Applications` on macOS, `ionforge-desktop` on `PATH` on Linux). Leaving the `with` block stops the engine: it answers every call it has read, stops its unfinished runs (they are marked interrupted) and exits.
 
 - **One process per library.** A library folder is open in one IonForge process at a time: the app window or one engine. A second one on the same folder raises `LibraryBusy`. Use a folder of its own for scripts; the engine refuses the app's own data folder.
-- **Resources.** `engine.projects`, `engine.geometries`, `engine.models` and `engine.runs` use the same method names as the cloud client (`create`, `list`, `get`, `update`, `delete`, `clone`, `list_templates`). `engine.call(path, input)` calls any engine procedure directly; it sends the input unchecked.
-- **Files.** `run.result_files()` lists a run's files: `result` (JSON) and `field` (the solved field as a NumPy `.npz`). `run.export_result_file(name, path)` writes one to a path outside the library. `model.export(path)` writes a `.ionforge` file that the app opens with **File**, **Import Model**; `engine.import_model(path, project_id=...)` reads one.
+- **Resources.** `engine.projects`, `engine.geometries`, `engine.models`, `engine.runs` and `engine.particle_lists` use the same method names as the cloud client (`create`, `list`, `get`, `update`, `delete`, `clone`, `list_templates`). `engine.call(path, input)` calls any engine procedure directly; it sends the input unchecked.
+- **Files.** `run.result_files()` lists a run's files: `result` (JSON), `field` (the solved field as a NumPy `.npz`) and `state` (the final state of every launched particle, as a text table). `run.export_result_file(name, path)` writes one to a path outside the library; `run.export_particles(path, kind)` writes the particles of a run: `"final"` (the `state` table), `"transmitted"` (the same table with the transmitted particles only) or `"continuation"` (the transmitted particles as a particle list file, to launch in a next run). A relative path is made absolute from the current folder before the call; an existing file raises `ConflictError` unless `overwrite=True`. `model.export(path)` writes a `.ionforge` file that the app opens with **File**, **Import Model**; `engine.import_model(path, project_id=...)` reads one.
 - **Voltages.** `model.set_voltage(group, volts)` changes the geometry, which every model that uses that geometry shares. A model made with `models.clone` gets its own copy of the geometry.
 - **Waiting.** `run.wait(timeout=...)` wakes on the engine's run events, with a slow polling fallback. A failed run gives its reason in `run.error_message`.
+- **Results.** `run.result().summary` has the statistics of all particles (`transmission`, `spot_fwhm_m`, `exit_energy_mean_ev`, ...) and `summary.groups`, the same statistics for each beam group. `run.result().distributions` has the histograms, also for each group. A statistic with too few samples is `None`. A width named FWHM is 2.3548200450309493 times the standard deviation.
 - **Types.** Replies are Pydantic models generated from the engine's protocol file; fields the SDK does not know yet are kept in `model_extra`. All generated models are in `ionforge.desktop.types`.
+
+### Beams
+
+The beam of a model is a list of groups. Each group has an `id`, a `name` and one source: a distribution that the app samples, or a stored particle list. `ionforge.desktop.beam` has a builder for each kind; a builder checks its values when it is made and raises `BeamError`, which names the field.
+
+```python
+from ionforge.desktop.beam import (
+    Beam, Disk, Distribution, FixedTime, Frame, GaussianDirection,
+    GaussianEnergy, Group, Separable, Species,
+)
+
+def ions(group_id: str, name: str, mass_amu: float) -> Group:
+    return Group(
+        id=group_id,
+        name=name,
+        source=Distribution(
+            species=Species(mass_amu=mass_amu, charge_number=1),
+            n_particles=1000,
+            frame=Frame(origin=[0.0, -0.015], axis=[0.0, 1.0]),  # (r, z), m
+            transverse=Separable(
+                position=Disk(radius=0.5e-3),  # m
+                direction=GaussianDirection.from_fwhm_deg(2.0),
+            ),
+            energy=GaussianEnergy(centre_ev=1000.0, fwhm_ev=0.5),
+            time=FixedTime(t_s=0.0),
+        ),
+    )
+
+beam = Beam([ions("ar", "Ar+", 39.948), ions("kr", "Kr+", 83.798)])
+model = engine.models.update(model.id, params={**model.params, "beam": beam})
+```
+
+- **Units.** SI: lengths in m, times in s, currents in A. Energies are in eV and masses in atomic mass units.
+- **Frames.** An axisymmetric or planar model takes two numbers per vector, `(r, z)` or `(x, y)`. A 3D model takes three numbers and a reference direction `u`.
+- **Kinds.** Position: `Point`, `Line`, `Disk`, `Rectangle`, `GaussianPosition`. Direction: `Parallel`, `GaussianDirection`, `UniformCone`. Or `Twiss` in place of both, with the emittance given by name (`emittance_rms`, `TwissPlane.from_edge`, `TwissPlane.from_normalised`). Energy: `FixedEnergy`, `UniformEnergy`, `GaussianEnergy`. Birth time: `FixedTime`, `UniformTime`, `GaussianTime`.
+- **Seeds.** A group made without a seed gets one that no other group of its beam uses, the same one each time the script runs.
+- **A beam is sent whole.** `models.update` and a run override (`model.run(params={"beam": ...})`) replace every group. The engine refuses a partial beam such as `{"beam": {"n_particles": 100}}`. To change one group, read `model.params["beam"]["groups"]`, change it and send the list, or use `replace_group`.
+- **Reference ray.** `params["ensemble"]["reference_ray"]` places the exit plane. `{"mode": "follow_group", "group_id": "ar"}` follows a group; a beam that removes the followed group needs a new reference ray in the same call. A particle list has no axis to follow: for a list group, pin the ray with `{"mode": "fixed", "origin": [...], "direction": [...]}`.
+- **Particle lists.** `ionforge.particles.ParticleList` reads and writes the `ionforge-particles 1` text format (one row for each particle: position, velocity, birth time, species, current), with numpy and pandas conversion; `ray_fan` builds a list of rays. `engine.particle_lists.import_file(path, name=...)` puts a list file into the library and returns `list` (the library entry) and `created` (`False` when the library already has a list with the same particles; the name is then not used). `ParticleListSource(asset=Asset.of(entry))` launches the list from a group. `engine.particle_lists.list()` and `get(id)` read the library, and `export_file(id, path)` writes a stored list to a file. With `run.export_particles(path, "continuation")` a script launches the transmitted particles of one run in a next run.
+- **List names.** The app refuses a list name with a space at either end, a control character, a path separator or an invisible format character. The SDK does not check the name: the app's refusal is a `BadRequestError` with the app's message.
 
 Examples in [`examples/desktop/`](examples/desktop/), each a single file you can copy. Each takes the library folder as its first argument and `--engine PATH`:
 
@@ -379,15 +423,17 @@ Examples in [`examples/desktop/`](examples/desktop/), each a single file you can
 - [`voltage_scan.py`](examples/desktop/voltage_scan.py): transmission and spot size over a list of focus voltages, written to CSV.
 - [`voltage_search.py`](examples/desktop/voltage_search.py): a golden-section search for the focus voltage with the smallest spot.
 - [`handle_errors.py`](examples/desktop/handle_errors.py): `LibraryBusy`, a timed-out wait and `cancel`, `RunFailed`, and a refused export.
+- [`two_species.py`](examples/desktop/two_species.py): a beam of two ion species built with the beam builders, the result of each group, and the final state table.
+- [`particle_list_round_trip.py`](examples/desktop/particle_list_round_trip.py): a ray fan written to a particle list file, imported and launched, then the transmitted particles of that run exported, imported and launched in a second run.
 
-Errors from the engine or the process are subclasses of `EngineError`. Input that does not fit the protocol (for example `n_particles=0`) raises `ValueError` before anything is sent: a pydantic `ValidationError`, which is a `ValueError`.
+Errors from the engine or the process are subclasses of `EngineError`. Input that does not fit the protocol (for example a group with `n_particles: 0`) raises `ValueError` before anything is sent: a pydantic `ValidationError`, which is a `ValueError`.
 
 | Exception | When |
 |---|---|
 | `EngineNotFound` | No app executable was found. |
 | `EngineExited` | The engine exited, or refused to start; has `exit_code` and `stderr_tail`. |
 | `LibraryBusy` | The library is open in another IonForge process (an `EngineExited`). |
-| `ProtocolMismatch` | The app speaks a protocol version this SDK does not support. |
+| `ProtocolMismatch` | The app speaks a protocol number this SDK does not support, or was built from another protocol file. The message says which side to update. |
 | `ProtocolError` | The engine sent a reply that does not match this SDK's protocol file; has `path` and `reason`. |
 | `EngineTimeout` | A call or a wait passed its timeout (also a `TimeoutError`). |
 | `RunFailed` | `raise_for_status()` or `result()` on a run that did not complete. |
@@ -395,8 +441,8 @@ Errors from the engine or the process are subclasses of `EngineError`. Input tha
 
 Limits:
 
-- `ionforge.desktop` needs the IonForge desktop app 0.2.0-pre.6 or later.
-- The engine protocol (version 0) is not stable yet: when you update the app, update the SDK too.
+- This version of `ionforge.desktop` needs the IonForge desktop app 0.2.0-pre.7. An SDK release matches one engine protocol file: at start, the SDK compares the protocol number (1) and the SHA-256 of the app's protocol file with its own, and raises `ProtocolMismatch` on a difference.
+- The engine protocol is not stable yet: when you update the app, update the SDK too.
 - The desktop app must be installed; the SDK does not download or install it.
 - Built-in templates are read-only: clone one with `models.clone` before you change or run it.
 - One process per library: the app must not have the same library folder open while a script uses it.

@@ -3,9 +3,11 @@
 The protocol file describes every procedure's input and output as a standalone
 JSON Schema with its own local ``$defs``. This script hoists those definitions
 into one shared namespace (identical definitions share one class; definitions
-that share a name but differ get a distinct name), runs
-``datamodel-codegen`` over the merged schema, and appends a registry that maps
-each procedure path and event name to its generated classes.
+that share a name but differ get a distinct name), gives each case of a union
+a definition named after the union and the case, marks a union with one tag
+property as discriminated, runs ``datamodel-codegen`` over the merged schema,
+and appends a registry that maps each procedure path and event name to its
+generated classes.
 
 Usage::
 
@@ -104,6 +106,13 @@ def _rewrite(node: Any, mapping: dict[str, str]) -> Any:
         for key, value in node.items():
             if key == "$ref":
                 out[key] = _REF_PREFIX + mapping[value[len(_REF_PREFIX) :]]
+            elif key == "discriminator":
+                out[key] = value | {
+                    "mapping": {
+                        tag: _REF_PREFIX + mapping[ref[len(_REF_PREFIX) :]]
+                        for tag, ref in value["mapping"].items()
+                    }
+                }
             elif key in ("$defs", "title"):
                 continue
             else:
@@ -134,6 +143,85 @@ def _topological(defs: dict[str, Any]) -> list[str]:
     for name in sorted(defs):
         visit(name)
     return order
+
+
+def _tag_property(branches: list[Any]) -> str | None:
+    """The one property that holds a different string constant in every branch."""
+    found: list[str] = []
+    for name in branches[0].get("properties", {}):
+        values = [b.get("properties", {}).get(name, {}).get("const") for b in branches]
+        if all(isinstance(v, str) for v in values) and len(set(values)) == len(values):
+            found.append(name)
+    return found[0] if len(found) == 1 else None
+
+
+def _merged_lengths(branches: list[Any]) -> dict[str, Any] | None:
+    """One array schema for branches that differ only in a fixed length.
+
+    Returns ``None`` unless the lengths are consecutive, so the merged range
+    accepts exactly what the branches accept.
+    """
+    if not all(
+        isinstance(b, dict)
+        and b.get("type") == "array"
+        and isinstance(b.get("minItems"), int)
+        and b.get("minItems") == b.get("maxItems")
+        for b in branches
+    ):
+        return None
+    lengths = sorted(b["minItems"] for b in branches)
+    rest = [
+        {k: v for k, v in b.items() if k not in ("minItems", "maxItems")}
+        for b in branches
+    ]
+    consecutive = lengths == list(range(lengths[0], lengths[0] + len(lengths)))
+    if not consecutive or any(r != rest[0] for r in rest):
+        return None
+    return rest[0] | {"minItems": lengths[0], "maxItems": lengths[-1]}
+
+
+def _name_union_branches(defs: dict[str, Any]) -> dict[str, Any]:
+    """Give each object branch of a union definition a definition of its own.
+
+    A branch is named after its union and its tag value (``GroupSource`` with
+    ``kind: "particle_list"`` gives ``GroupSourceParticleList``), and a union
+    of two or more tagged branches becomes a discriminated union. A union
+    without a tag whose branches each require one key is named after that key.
+    """
+    out: dict[str, Any] = {}
+    for name, schema in defs.items():
+        keyword = next((k for k in ("oneOf", "anyOf") if k in schema), None)
+        branches = schema[keyword] if keyword else []
+        merged = _merged_lengths(branches) if branches else None
+        if merged is not None:
+            out[name] = {k: v for k, v in schema.items() if k != keyword} | merged
+            continue
+        if not branches or not all(
+            isinstance(b, dict) and b.get("type") == "object" for b in branches
+        ):
+            out[name] = schema
+            continue
+        tag = _tag_property(branches)
+        if tag is not None:
+            labels = [b["properties"][tag]["const"] for b in branches]
+        elif all(len(b.get("required", [])) == 1 for b in branches):
+            labels = [b["required"][0] for b in branches]
+        else:
+            out[name] = schema
+            continue
+        refs: dict[str, str] = {}
+        for label, branch in zip(labels, branches, strict=True):
+            branch_name = name + _pascal(re.sub(r"[^A-Za-z0-9]+", ".", label))
+            if branch_name in defs or branch_name in out:
+                raise ValueError(f"union branch name {branch_name!r} is taken")
+            out[branch_name] = branch
+            refs[label] = _REF_PREFIX + branch_name
+        union = {k: v for k, v in schema.items() if k != keyword}
+        union[keyword] = [{"$ref": ref} for ref in refs.values()]
+        if tag is not None and len(branches) > 1:
+            union["discriminator"] = {"propertyName": tag, "mapping": refs}
+        out[name] = union
+    return out
 
 
 class _Namespace:
@@ -177,7 +265,7 @@ class _Namespace:
         is_input: bool,
     ) -> str:
         """Hoist *schema*'s local ``$defs`` and store its root; return the root name."""
-        local = schema.get("$defs", {})
+        local = _name_union_branches(schema.get("$defs", {}))
         mapping: dict[str, str] = {}
         for name in _topological(local):
             candidates = [name]
@@ -334,6 +422,13 @@ def _registry_source(
         choices = _string_choices(schema)
         if choices is not None and name not in classes:
             lines.append(f"{name} = Literal[{', '.join(map(repr, choices))}]")
+            continue
+        members = [
+            _ref_name(branch)
+            for branch in schema.get("oneOf") or schema.get("anyOf") or []
+        ]
+        if members and name not in classes and all(m in classes for m in members):
+            lines.append(f"{name} = {' | '.join(map(str, members))}")
     lines += ["", *_path_aliases(registry, merged, classes)]
     lines += [
         "",

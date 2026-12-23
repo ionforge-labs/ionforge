@@ -48,18 +48,66 @@ class LibraryBusy(EngineExited):
 
 
 class ProtocolMismatch(EngineError):
-    """The engine speaks a protocol version that this SDK does not support."""
+    """The desktop app and this SDK do not speak the same engine protocol.
 
-    def __init__(self, engine_protocol: int, supported: tuple[int, ...]) -> None:
-        super().__init__(
-            f"the engine speaks protocol {engine_protocol}; this version of the "
-            f"ionforge SDK supports {', '.join(map(str, supported))}. Install "
-            "the SDK release that matches the desktop app."
-        )
+    Raised when the engine starts. The app reports a protocol number and the
+    SHA-256 of its protocol file; the SDK needs a number it supports and the
+    hash of the protocol file it was built from. One SDK release matches one
+    protocol file, so the message says which side to change.
+    """
+
+    def __init__(
+        self,
+        engine_protocol: int,
+        supported: tuple[int, ...],
+        *,
+        app_version: str | None = None,
+        sdk_version: str | None = None,
+        engine_sha256: str | None = None,
+        sdk_sha256: str | None = None,
+    ) -> None:
+        app = "the desktop app" + (f" {app_version}" if app_version else "")
+        sdk = "ionforge SDK" + (f" {sdk_version}" if sdk_version else "")
+        numbers = ", ".join(map(str, supported))
+        if engine_protocol in supported:
+            theirs = (
+                f"protocol file SHA-256 {engine_sha256}"
+                if engine_sha256
+                else "no SHA-256 of its protocol file"
+            )
+            text = (
+                f"{app} and {sdk} both name engine protocol {engine_protocol}, "
+                f"but they were built from different protocol files: the app "
+                f"reports {theirs}; the SDK was built from {sdk_sha256}. "
+                "Install the SDK release that matches this version of the "
+                "desktop app, or the app release that matches this SDK."
+            )
+        elif supported and engine_protocol < min(supported):
+            text = (
+                f"{app} speaks engine protocol {engine_protocol}; {sdk} "
+                f"supports {numbers}. The app is older than this SDK: update "
+                "the desktop app, or install the older SDK release that "
+                "matches it."
+            )
+        else:
+            text = (
+                f"{app} speaks engine protocol {engine_protocol}; {sdk} "
+                f"supports {numbers}. The app is newer than this SDK: update "
+                "the SDK (pip install --upgrade ionforge)."
+            )
+        super().__init__(text)
         self.engine_protocol = engine_protocol
         """The protocol number from ``engine.hello``."""
         self.supported = supported
         """The protocol numbers this SDK supports."""
+        self.app_version = app_version
+        """The version of the desktop app, when it reported one."""
+        self.sdk_version = sdk_version
+        """The version of this SDK, when it is installed as a package."""
+        self.engine_sha256 = engine_sha256
+        """The SHA-256 the app reported for its protocol file, if any."""
+        self.sdk_sha256 = sdk_sha256
+        """The SHA-256 of the protocol file this SDK was built from."""
 
 
 class ProtocolError(EngineError):

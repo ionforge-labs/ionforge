@@ -3,15 +3,17 @@
 The desktop app runs as an *engine*: a child process on one library folder
 that answers calls over its standard input and output. :class:`Engine` starts
 and stops it and exposes the library through ``engine.projects``,
-``engine.geometries``, ``engine.models`` and ``engine.runs``::
+``engine.geometries``, ``engine.models``, ``engine.runs`` and
+``engine.particle_lists``::
 
     from ionforge.desktop import Engine
 
     with Engine("/path/to/library") as engine:
         project = engine.projects.create(name="Lens study")
 
-The generated data models of every engine procedure are in
-:mod:`ionforge.desktop.types`. This module needs no extra dependencies.
+The beam of a model is built with :mod:`ionforge.desktop.beam`. The generated
+data models of every engine procedure are in :mod:`ionforge.desktop.types`.
+This module needs no extra dependencies.
 """
 
 from ._connection import EngineEvent
@@ -46,6 +48,7 @@ from ._resources import (
     ModelRuns,
     Models,
     Page,
+    ParticleLists,
     Projects,
     RunResults,
     Runs,
@@ -69,6 +72,7 @@ __all__ = [
     "ModelRuns",
     "Runs",
     "RunResults",
+    "ParticleLists",
     "Page",
     # Models and runs with methods
     "Model",

@@ -3,7 +3,7 @@
 One run per voltage, one after another: the app runs one simulation at a
 time and queues the rest, so waiting for each run before starting the next
 keeps the table in order and costs nothing. Prints voltage, transmission and
-spot size (the FWHM of the beam at the exit plane, ``psf_fwhm_m``) and writes
+spot size (the FWHM of the beam at the exit plane, ``spot_fwhm_m``) and writes
 the same table to a CSV file.
 
 Needs the IonForge desktop app installed. Run::
@@ -51,10 +51,12 @@ def main() -> int:
             run = model.run().wait(timeout=600)
             run.raise_for_status()
             summary = run.result().summary
-            spot = summary.get("psf_fwhm_m")
-            rows.append((volts, summary["transmission"], spot))
+            if summary is None:
+                raise SystemExit(f"run {run.id} has no summary")
+            spot = summary.spot_fwhm_m
+            rows.append((volts, summary.transmission, spot))
             shown = "-" if spot is None else f"{spot * 1e6:.1f}"
-            print(f"{volts:>10.0f} {summary['transmission']:>13.3f} {shown:>15}")
+            print(f"{volts:>10.0f} {summary.transmission:>13.3f} {shown:>15}")
 
     with open(args.csv, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)

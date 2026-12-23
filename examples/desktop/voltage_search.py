@@ -1,15 +1,19 @@
 """Find the focus voltage that gives the smallest spot, with a 1-D search.
 
 Objective: the spot size at the exit plane, the FWHM of the transmitted beam
-(``psf_fwhm_m`` in the run summary), as a function of the focus electrode
+(``spot_fwhm_m`` in the run summary), as a function of the focus electrode
 voltage of the Einzel lens template. A golden-section search narrows the
 bracket [--low, --high] until it is shorter than --tolerance volts or
 --max-runs runs are spent. It assumes one minimum inside the bracket.
 
 Each run traces a finite number of particles, so the spot size carries
-statistical noise. The template fixes the random seed, so the same voltage
+statistical noise. Each beam group has a fixed random seed, so the same voltage
 gives the same answer and the objective is smooth; with more particles the
 minimum moves less between seeds, and each run takes longer.
+
+The particle count is a field of each beam group. A change to the beam sends
+the whole list of groups, every group in full, so the script reads the
+model's groups, changes the count in each, and sends them all back.
 
 Needs the IonForge desktop app installed. Run::
 
@@ -33,7 +37,10 @@ def spot_size(model: Model, volts: float) -> float:
     model.set_voltage("Focus Electrode", volts)
     run = model.run().wait(timeout=600)
     run.raise_for_status()
-    spot = run.result().summary["psf_fwhm_m"]
+    summary = run.result().summary
+    if summary is None or summary.spot_fwhm_m is None:
+        raise SystemExit(f"run {run.id} has no spot size: too few particles passed")
+    spot = summary.spot_fwhm_m
     print(f"  focus {volts:9.1f} V -> spot FWHM {spot * 1e6:8.2f} um")
     return spot
 
@@ -58,8 +65,10 @@ def main() -> int:
         model = engine.models.clone(
             template_id=templates["Einzel Lens"].id, project_id=project.id, name="E"
         )
-        params = copy.deepcopy(model.params or {})
-        params.setdefault("beam", {})["n_particles"] = args.particles
+        params = copy.deepcopy(model.params)
+        for group in params["beam"]["groups"]:
+            if group["source"]["kind"] == "distribution":
+                group["source"]["n_particles"] = args.particles
         model = engine.models.update(model.id, params=params)
 
         a, b = args.low, args.high

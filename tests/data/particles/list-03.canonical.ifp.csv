@@ -1,0 +1,5 @@
+# ionforge-particles 1
+# record: source
+# units: m, m/s, s, amu, e, A
+# columns: x,y,z,vx,vy,vz,t,mass_amu,charge_number,current_a
+0e0,0e0,0e0,0e0,0e0,0e0,0e0,4e1,-1,

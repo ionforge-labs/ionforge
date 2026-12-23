@@ -48,7 +48,9 @@ def main() -> int:
         run = model.run().wait(timeout=600)
         run.raise_for_status()
         summary = run.result().summary
-        print(f"transmission: {summary['transmission']:.3f}")
+        if summary is None:
+            raise SystemExit(f"run {run.id} has no summary")
+        print(f"transmission: {summary.transmission:.3f}")
 
         run.export_result_file("field", field_file, overwrite=True)
 

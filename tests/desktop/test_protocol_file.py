@@ -177,7 +177,14 @@ def _definition_names(names: set[str]) -> set[str]:
         for path in gen.PROCEDURES
     }
     stems.add("EngineHello")
-    allowed = {"PROCEDURES", "PROTOCOL", "EXIT_CODES", "EVENTS", "ERROR_CODES"}
+    allowed = {
+        "PROCEDURES",
+        "PROTOCOL",
+        "PROTOCOL_SHA256",
+        "EXIT_CODES",
+        "EVENTS",
+        "ERROR_CODES",
+    }
     return {
         name
         for name in names
@@ -242,10 +249,12 @@ def test_integral_floats_read_as_integers_and_integers_are_sent() -> None:
         gen.ProjectsGetOutput.model_validate(
             project.model_dump(by_alias=True) | {"modelCount": 2.5}
         )
-    params = gen.ModelsRunsCreateParams.model_validate({"beam": {"n_particles": 50.0}})
+    params = gen.ModelsRunsCreateParams.model_validate(
+        {"integrator": {"max_steps": 50.0}}
+    )
     wire = params.model_dump(mode="json", by_alias=True, exclude_unset=True)
-    assert wire == {"beam": {"n_particles": 50}}
-    assert type(wire["beam"]["n_particles"]) is int
+    assert wire == {"integrator": {"max_steps": 50}}
+    assert type(wire["integrator"]["max_steps"]) is int
 
 
 def test_generated_names_do_not_shadow_the_public_api() -> None:
