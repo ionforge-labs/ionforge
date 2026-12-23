@@ -330,6 +330,21 @@ class ParticleAsset(EngineModel):
     n_particles: Annotated[int, Field(ge=1, le=1000000)]
 
 
+class ParticleListsExportFileInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: str
+    path: Annotated[str, Field(min_length=1)]
+    overwrite: bool | None = False
+
+
+class ParticleListsExportFileOutput(EngineModel):
+    path: str
+    size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
+    sha256: str
+
+
 class ParticleListsGetInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -517,6 +532,24 @@ class RunsDeleteInput(EngineModel):
 
 class RunsDeleteOutput(EngineModel):
     deleted: Literal[True]
+
+
+class RunsExportParticlesInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: str
+    kind: Literal["final", "transmitted", "continuation"]
+    path: Annotated[str, Field(min_length=1)]
+    overwrite: bool | None = False
+
+
+class RunsExportParticlesOutput(EngineModel):
+    kind: Literal["final", "transmitted", "continuation"]
+    path: str
+    n_particles: Annotated[int, Field(alias="nParticles", ge=1, le=1000000)]
+    size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
+    sha256: str
 
 
 class RunsExportResultFileInput(EngineModel):
@@ -1018,6 +1051,20 @@ class ParticleList(EngineModel):
     byte_size: Annotated[int, Field(alias="byteSize", ge=1, le=9007199254740991)]
     created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
     origin: str
+
+
+class ParticleListsImportFileInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    path: Annotated[str, Field(min_length=1)]
+    name: str | None = None
+    species: Species | None = None
+
+
+class ParticleListsImportFileOutput(EngineModel):
+    list: ParticleList
+    created: bool
 
 
 class ParticleListsListOutput(EngineModel):
@@ -1633,6 +1680,7 @@ Mechanics = Literal["relativistic", "classical"]
 MirrorMode = Literal["none"]
 Outcome = Literal["succeeded", "failed", "cancelled", "interrupted", "timed_out"]
 ParentFieldGone = Literal["run-deleted", "files-deleted"]
+ParticleExportKind = Literal["final", "transmitted", "continuation"]
 PositionDistribution = (
     PositionDistributionPoint
     | PositionDistributionLine
@@ -1694,6 +1742,7 @@ ModelsRunsListStatus = Literal[
 ModelsUpdateGeometry = MeshReplacement
 ModelsUpdateParams = IonOpticsParams
 ParticleListsGetOutput = ParticleList
+ParticleListsImportFileSpecies = Species
 ParticleListsListItem = ParticleList
 ProjectsCreateOutput = Project
 ProjectsGetOutput = ProjectWithCounts
@@ -1702,6 +1751,7 @@ ProjectsUpdateOutput = Project
 ResultsListItem = ResultItem
 RunsCancelOutput = Run
 RunsDeleteFilesOutput = Run
+RunsExportParticlesKind = Literal["final", "transmitted", "continuation"]
 RunsExportResultFileOutput = ExportedResultFile
 RunsExportResultFileName = Literal["result", "field", "state"]
 RunsGetOutput = RunDetail
@@ -1713,7 +1763,7 @@ RunsResultFilesItem = ResultFile
 RunsSetNoteOutput = Run
 
 PROTOCOL = 1
-PROTOCOL_SHA256 = "f56ddff5634efdb7aa02d03ac112b222781b1a8ce968fc06910d073c231e1434"
+PROTOCOL_SHA256 = "9cb13654b2f3eb43765716e4eb0b3ad4f45e8a250ae9d4afc555577f8265fd50"
 ERROR_CODES: dict[str, int] = {
     "NOT_FOUND": 404,
     "CONFLICT": 409,
@@ -1741,7 +1791,15 @@ PROCEDURES: dict[str, tuple[type[BaseModel], type[BaseModel]]] = {
     "models.runs.create": (ModelsRunsCreateInput, Run),
     "models.runs.list": (ModelsRunsListInput, ModelsRunsListOutput),
     "models.update": (ModelsUpdateInput, ModelsUpdateOutput),
+    "particleLists.exportFile": (
+        ParticleListsExportFileInput,
+        ParticleListsExportFileOutput,
+    ),
     "particleLists.get": (ParticleListsGetInput, ParticleList),
+    "particleLists.importFile": (
+        ParticleListsImportFileInput,
+        ParticleListsImportFileOutput,
+    ),
     "particleLists.list": (ParticleListsListInput, ParticleListsListOutput),
     "projects.create": (ProjectsCreateInput, Project),
     "projects.delete": (ProjectsDeleteInput, ProjectsDeleteOutput),
@@ -1752,6 +1810,7 @@ PROCEDURES: dict[str, tuple[type[BaseModel], type[BaseModel]]] = {
     "runs.cancel": (RunsCancelInput, Run),
     "runs.delete": (RunsDeleteInput, RunsDeleteOutput),
     "runs.deleteFiles": (RunsDeleteFilesInput, Run),
+    "runs.exportParticles": (RunsExportParticlesInput, RunsExportParticlesOutput),
     "runs.exportResultFile": (RunsExportResultFileInput, ExportedResultFile),
     "runs.get": (RunsGetInput, RunDetail),
     "runs.list": (RunsListInput, RunsListOutput),
@@ -1876,9 +1935,15 @@ __all__ = [
     "ParamChange",
     "ParentFieldGone",
     "ParticleAsset",
+    "ParticleExportKind",
     "ParticleList",
+    "ParticleListsExportFileInput",
+    "ParticleListsExportFileOutput",
     "ParticleListsGetInput",
     "ParticleListsGetOutput",
+    "ParticleListsImportFileInput",
+    "ParticleListsImportFileOutput",
+    "ParticleListsImportFileSpecies",
     "ParticleListsListInput",
     "ParticleListsListItem",
     "ParticleListsListOutput",
@@ -1934,6 +1999,9 @@ __all__ = [
     "RunsDeleteFilesOutput",
     "RunsDeleteInput",
     "RunsDeleteOutput",
+    "RunsExportParticlesInput",
+    "RunsExportParticlesKind",
+    "RunsExportParticlesOutput",
     "RunsExportResultFileInput",
     "RunsExportResultFileName",
     "RunsExportResultFileOutput",

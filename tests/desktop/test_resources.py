@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -38,6 +41,7 @@ from ionforge.desktop.beam import (
     Point,
     Separable,
     Species,
+    ray_fan,
 )
 from ionforge.desktop.beam import Group as BeamGroup
 from ionforge.desktop.types import (
@@ -48,12 +52,16 @@ from ionforge.desktop.types import (
     GroupSummary,
     ModelsRunsCreateParams,
     ParticleList,
+    ParticleListsExportFileOutput,
+    ParticleListsImportFileOutput,
     ProjectsCreateOutput,
     ProjectsGetOutput,
     ResultSummary,
+    RunsExportParticlesOutput,
     TransmissionRule,
 )
 from ionforge.geometry import Geometry, RzRect
+from ionforge.particles import ParticleList as ParticleFile
 
 from .conftest import StartFake, transcript_errors
 
@@ -613,18 +621,41 @@ def test_a_result_has_statistics_and_histograms_for_each_group(
     assert transcript_errors(transcript) == []
 
 
-def test_export_particles_writes_the_final_state_table(
-    start_fake: StartFake, tmp_path: Path
+def _requests(transcript: Path, path: str) -> list[dict[str, Any]]:
+    """The inputs of the calls to one procedure, as the engine read them."""
+    entries = [
+        json.loads(line) for line in transcript.read_text(encoding="utf-8").splitlines()
+    ]
+    return [e["in"]["input"] for e in entries if e.get("in", {}).get("path") == path]
+
+
+def _fan() -> ParticleFile:
+    return ray_fan(
+        origin=[0.0, 0.0, -0.015],
+        axis=[0.0, 0.0, 1.0],
+        u=[1.0, 0.0, 0.0],
+        half_angle_deg=2.0,
+        n_rays=11,
+        energy_ev=1000.0,
+        mass_amu=39.948,
+        charge_number=1,
+    )
+
+
+def test_export_particles_final_is_the_state_table(
+    start_fake: StartFake, tmp_path: Path, transcript: Path
 ) -> None:
     engine = start_fake()
     model = engine.models.update(_model(engine).id, params={"beam": _beam()})
     run = model.run().wait(timeout=30)
     target = tmp_path / "final.state.csv"
-    written = run.export_particles(target)
-    assert written.name == "state"
+    written = run.export_particles(target, "final")
+    assert isinstance(written, RunsExportParticlesOutput)
+    assert (written.kind, written.n_particles) == ("final", 200)
     assert written.path == str(target)
     data = target.read_bytes()
     assert written.sha256 == hashlib.sha256(data).hexdigest()
+    assert written.size_bytes == len(data)
     lines = data.decode("utf-8").splitlines()
     assert lines[:2] == ["# ionforge-particles 1", "# record: state"]
     assert lines[3].startswith("# columns: particle_id,group,termination,transmitted,")
@@ -633,12 +664,267 @@ def test_export_particles_writes_the_final_state_table(
     assert [int(row[0]) for row in rows] == list(range(200))
     assert sum(int(row[3]) for row in rows if row[1] == "1") == 82
 
-    with pytest.raises(ConflictError):
-        engine.runs.export_particles(run.id, target)
-    again = engine.runs.export_particles(run.id, target, overwrite=True)
+    same = tmp_path / "state.csv"
+    run.export_result_file("state", same)
+    assert same.read_bytes() == data
+
+    with pytest.raises(ConflictError, match="overwrite: true") as taken:
+        engine.runs.export_particles(run.id, target, "final")
+    assert taken.value.data == {"particleList": {"code": "target_exists"}}
+    again = engine.runs.export_particles(run.id, target, "final", overwrite=True)
     assert again.sha256 == written.sha256
-    with pytest.raises(BadRequestError):
-        run.export_particles(engine.library / "inside.csv")
+    with pytest.raises(BadRequestError, match="inside the library folder"):
+        run.export_particles(engine.library / "inside.csv", "final")
+    with pytest.raises(BadRequestError, match="does not exist"):
+        run.export_particles(tmp_path / "no-folder" / "x.csv", "final")
+    with pytest.raises(ValidationError, match="kind"):
+        run.export_particles(tmp_path / "x.csv", "everything")  # ty: ignore[invalid-argument-type]
+    with pytest.raises(NotFoundError):
+        engine.runs.export_particles("run-missing", tmp_path / "x.csv", "final")
+    engine.close()
+    assert _requests(transcript, "runs.exportParticles")[:2] == [
+        {"id": run.id, "kind": "final", "path": str(target), "overwrite": False},
+        {"id": run.id, "kind": "final", "path": str(target), "overwrite": False},
+    ]
+    assert transcript_errors(transcript) == []
+
+
+def test_export_particles_transmitted_and_continuation(
+    start_fake: StartFake, tmp_path: Path
+) -> None:
+    engine = start_fake()
+    model = engine.models.update(_model(engine).id, params={"beam": _beam()})
+    run = model.run().wait(timeout=30)
+    transmitted = run.export_particles(tmp_path / "t.csv", "transmitted")
+    assert (transmitted.kind, transmitted.n_particles) == ("transmitted", 164)
+    rows = [
+        line.split(",")
+        for line in (tmp_path / "t.csv").read_text("utf-8").splitlines()[4:]
+    ]
+    assert len(rows) == 164 and {row[3] for row in rows} == {"1"}
+
+    continuation = run.export_particles(tmp_path / "c.ifp.csv", "continuation")
+    assert (continuation.kind, continuation.n_particles) == ("continuation", 164)
+    particles = ParticleFile.read(tmp_path / "c.ifp.csv")
+    assert len(particles) == 164
+    assert particles[0].mass_amu == pytest.approx(39.948)
+
+
+def test_export_particles_refusals_keep_the_engine_message(
+    start_fake: StartFake, tmp_path: Path
+) -> None:
+    engine = start_fake("run-seconds=30")
+    running = _model(engine).run()
+    with pytest.raises(ConflictError, match=running.id):
+        running.export_particles(tmp_path / "early.csv", "final")
+    engine.close()
+
+
+def test_export_particles_needs_a_transmitted_particle(
+    start_fake: StartFake, tmp_path: Path
+) -> None:
+    quick = start_fake()
+    source = dataclasses.replace(_beam().groups[0].source, n_particles=1)
+    one = Beam([BeamGroup(id="one", name="one", source=source)])
+    run = _model(quick).run(params={"beam": one}).wait(timeout=30)
+    assert run.export_particles(tmp_path / "f.csv", "final").n_particles == 1
+    for kind in ("transmitted", "continuation"):
+        with pytest.raises(BadRequestError) as info:
+            run.export_particles(tmp_path / f"{kind}.csv", kind)
+        assert info.value.message == "The run has no transmitted particle to export"
+        assert not (tmp_path / f"{kind}.csv").exists()
+
+
+def test_a_list_file_is_imported_and_exported(
+    start_fake: StartFake, tmp_path: Path, transcript: Path
+) -> None:
+    engine = start_fake()
+    source = tmp_path / "ray-fan.ifp.csv"
+    fan = _fan()
+    fan.write(source)
+
+    imported = engine.particle_lists.import_file(source, name="Fan")
+    assert isinstance(imported, ParticleListsImportFileOutput)
+    assert imported.created is True
+    entry = imported.list
+    assert isinstance(entry, ParticleList)
+    assert (entry.name, entry.n_particles, entry.origin) == (
+        "Fan",
+        11,
+        "ray-fan.ifp.csv",
+    )
+    assert engine.particle_lists.get(entry.id) == entry
+    assert engine.particle_lists.list() == [entry]
+
+    again = engine.particle_lists.import_file(source, name="Other name")
+    assert again.created is False
+    assert again.list == entry
+    assert len(engine.particle_lists.list()) == 1
+
+    target = tmp_path / "out.ifp.csv"
+    written = engine.particle_lists.export_file(entry.id, target)
+    assert isinstance(written, ParticleListsExportFileOutput)
+    assert written.path == str(target)
+    data = target.read_bytes()
+    assert (written.size_bytes, written.sha256) == (
+        len(data),
+        hashlib.sha256(data).hexdigest(),
+    )
+    assert ParticleFile.read(target) == fan
+
+    with pytest.raises(ConflictError, match="overwrite: true") as taken:
+        engine.particle_lists.export_file(entry.id, target)
+    assert taken.value.data == {"particleList": {"code": "target_exists"}}
+    engine.particle_lists.export_file(entry.id, target, overwrite=True)
+    with pytest.raises(NotFoundError):
+        engine.particle_lists.export_file("lst-missing", tmp_path / "x.csv")
+    with pytest.raises(BadRequestError, match="inside the library folder"):
+        engine.particle_lists.export_file(entry.id, engine.library / "x.csv")
+    with pytest.raises(BadRequestError, match="does not exist"):
+        engine.particle_lists.export_file(entry.id, tmp_path / "none" / "x.csv")
+    engine.close()
+    assert _requests(transcript, "particleLists.importFile") == [
+        {"path": str(source), "name": "Fan"},
+        {"path": str(source), "name": "Other name"},
+    ]
+    assert _requests(transcript, "particleLists.exportFile")[0] == {
+        "id": entry.id,
+        "path": str(target),
+        "overwrite": False,
+    }
+    assert transcript_errors(transcript) == []
+
+
+def test_a_list_file_without_a_name_or_species_columns(
+    start_fake: StartFake, tmp_path: Path, transcript: Path
+) -> None:
+    engine = start_fake()
+    bare = tmp_path / "bare.ifp.csv"
+    bare.write_text(
+        "# ionforge-particles 1\n# record: source\n# units: m, m/s, s\n"
+        "# columns: x,y,z,vx,vy,vz,t\n0,0,0,0,0,1,0\n1,0,0,0,0,1,0\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(BadRequestError, match="no species columns") as missing:
+        engine.particle_lists.import_file(bare)
+    assert missing.value.data == {
+        "particleList": {"code": "species_missing", "part": "species"}
+    }
+    species = Species(mass_amu=4.002602, charge_number=1)
+    imported = engine.particle_lists.import_file(bare, species=species)
+    assert (imported.list.name, imported.list.n_particles) == ("bare", 2)
+    as_mapping = engine.particle_lists.import_file(
+        bare, species={"mass_amu": 4.002602, "charge_number": 1}
+    )
+    assert as_mapping.created is False
+    with pytest.raises(ValidationError, match="mass_amu"):
+        engine.particle_lists.import_file(bare, species={"mass_amu": 0})
+    engine.close()
+    assert _requests(transcript, "particleLists.importFile")[1] == {
+        "path": str(bare),
+        "species": {"mass_amu": 4.002602, "charge_number": 1},
+    }
+
+
+def test_a_relative_path_is_made_absolute_before_the_call(
+    start_fake: StartFake,
+    tmp_path: Path,
+    transcript: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = start_fake()
+    _fan().write(tmp_path / "fan.ifp.csv")
+    monkeypatch.chdir(tmp_path)
+    entry = engine.particle_lists.import_file("fan.ifp.csv").list
+    engine.particle_lists.export_file(entry.id, "copy.ifp.csv")
+    run = _model(engine).run().wait(timeout=30)
+    run.export_particles("next.ifp.csv", "continuation")
+    engine.close()
+    folder = os.path.abspath(".")
+    for procedure, name in (
+        ("particleLists.importFile", "fan.ifp.csv"),
+        ("particleLists.exportFile", "copy.ifp.csv"),
+        ("runs.exportParticles", "next.ifp.csv"),
+    ):
+        assert _requests(transcript, procedure)[0]["path"] == os.path.join(folder, name)
+
+
+def test_list_file_refusals_come_through_with_message_and_data(
+    start_fake: StartFake, tmp_path: Path
+) -> None:
+    engine = start_fake()
+    with pytest.raises(BadRequestError) as none:
+        engine.particle_lists.import_file(tmp_path / "none.ifp.csv")
+    assert none.value.message == f"No file at {tmp_path / 'none.ifp.csv'}"
+
+    not_a_list = tmp_path / "notes.txt"
+    not_a_list.write_text("hello\n", encoding="utf-8")
+    with pytest.raises(BadRequestError, match="line 1, header") as bad:
+        engine.particle_lists.import_file(not_a_list)
+    assert bad.value.data == {
+        "particleList": {"code": "bad_format", "line": 1, "part": "header"}
+    }
+
+    run = _model(engine).run().wait(timeout=30)
+    state = run.export_particles(tmp_path / "state.csv", "final")
+    with pytest.raises(BadRequestError, match="state table") as table:
+        engine.particle_lists.import_file(state.path)
+    assert table.value.data is not None
+    assert table.value.data["particleList"]["code"] == "state_record"
+
+    _fan().write(tmp_path / "fan.ifp.csv")
+    with pytest.raises(BadRequestError, match="states its own species"):
+        engine.particle_lists.import_file(
+            tmp_path / "fan.ifp.csv", species=Species(mass_amu=1, charge_number=1)
+        )
+    with pytest.raises(BadRequestError, match="inside the library folder"):
+        engine.particle_lists.import_file(engine.library / "fan.ifp.csv")
+    assert engine.particle_lists.list() == []
+
+
+@pytest.mark.parametrize("name", [" Fan", "Fan ", "a/b", "a\\b", "two\nlines", ""])
+def test_a_list_name_the_app_refuses_gives_its_message(
+    start_fake: StartFake, tmp_path: Path, name: str
+) -> None:
+    """The SDK sends the name as it is: the app decides."""
+    engine = start_fake()
+    _fan().write(tmp_path / "fan.ifp.csv")
+    with pytest.raises(BadRequestError) as info:
+        engine.particle_lists.import_file(tmp_path / "fan.ifp.csv", name=name)
+    assert info.value.code == "BAD_REQUEST"
+    assert info.value.message == (
+        "name: expected one line of text with no space at either end, "
+        'no control character, "/" or "\\"'
+    )
+    assert engine.particle_lists.list() == []
+
+
+def test_a_list_goes_through_two_runs(start_fake: StartFake, tmp_path: Path) -> None:
+    """Build, write, import, run, export continuation, import, run again."""
+    engine = start_fake()
+    _fan().write(tmp_path / "fan.ifp.csv")
+    first = engine.particle_lists.import_file(tmp_path / "fan.ifp.csv", name="Fan")
+
+    def launch(entry: ParticleList) -> Beam:
+        source = ParticleListSource(asset=Asset.of(entry))
+        return Beam([BeamGroup(id="list", name=entry.name, source=source)])
+
+    model = _model(engine)
+    run = model.run(params={"beam": launch(first.list)}).wait(timeout=30)
+    summary = run.result().summary
+    assert summary is not None
+    assert (summary.n_launched, summary.n_transmitted) == (11, 9)
+
+    written = run.export_particles(tmp_path / "stage-2.ifp.csv", "continuation")
+    assert written.n_particles == 9
+    second = engine.particle_lists.import_file(written.path, name="Stage 2")
+    assert second.created is True
+    assert second.list.n_particles == 9
+    assert second.list.sha256 != first.list.sha256
+    next_run = model.run(params={"beam": launch(second.list)}).wait(timeout=30)
+    next_summary = next_run.result().summary
+    assert next_summary is not None
+    assert [(g.name, g.n_launched) for g in next_summary.groups] == [("Stage 2", 9)]
 
 
 def test_particle_lists_are_listed_and_feed_a_group(

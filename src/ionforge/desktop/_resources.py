@@ -26,7 +26,9 @@ from ._generated import (
     ModelsImportFileOutput,
     ModelsRunsCreateKind,
     ModelsRunsCreateParams,
+    ParticleListsExportFileOutput,
     ParticleListsGetOutput,
+    ParticleListsImportFileOutput,
     ParticleListsListItem,
     ParticleListsListOutput,
     ProjectsCreateOutput,
@@ -34,6 +36,8 @@ from ._generated import (
     ProjectsListItem,
     ProjectsUpdateOutput,
     ResultsListItem,
+    RunsExportParticlesKind,
+    RunsExportParticlesOutput,
     RunsExportResultFileName,
     RunsExportResultFileOutput,
     RunsListStatus,
@@ -50,7 +54,7 @@ from ._handles import (
     wait_for_run,
 )
 from ._timeouts import DEFAULT, TimeoutArg
-from .beam import Beam
+from .beam import Beam, Species
 
 if TYPE_CHECKING:
     from ionforge.geometry.builder import Geometry as GeometryBuilder
@@ -718,36 +722,57 @@ class Runs(_Resource):
         self,
         id: str,
         path: str | os.PathLike[str],
+        kind: RunsExportParticlesKind,
         *,
         overwrite: bool = False,
         timeout: TimeoutArg = DEFAULT,
-    ) -> RunsExportResultFileOutput:
-        """Write the final state of every launched particle of a run to *path*.
+    ) -> RunsExportParticlesOutput:
+        """Write the particles of a completed run to *path*.
 
-        The file is a text table in the ``ionforge-particles 1`` format,
-        record ``state``: four header lines that start with ``#``, then one
-        comma-separated row for each launched particle, in ascending
-        ``particle_id``. The columns are ``particle_id``, ``group`` (the
-        index of the particle's group in the result's ``summary.groups``),
-        ``termination`` (why the particle stopped), ``transmitted`` (1 or
-        0), the last position ``x, y, z`` (m) and velocity ``vx, vy, vz``
-        (m/s), ``t`` (absolute time, s), ``t_birth`` (s), ``elapsed`` (flight
-        duration, s), ``mass_amu``, ``charge_number`` and ``current_a`` (A,
-        empty when no current is stated). For a transmitted particle the
-        state is its state at the exit.
+        This calls the engine procedure ``runs.exportParticles``.
+        ``"final"`` writes the same table that
+        ``export_result_file(id, "state", path)`` writes.
 
-        A run made by a version of the app before this format has no state
-        table; the engine answers :class:`NotFoundError`.
+        ``"final"`` and ``"transmitted"`` write a text table in the
+        ``ionforge-particles 1`` format, record ``state``: four header lines
+        that start with ``#``, then one comma-separated row for each
+        particle, in ascending ``particle_id``. The columns are
+        ``particle_id``, ``group`` (the index of the particle's group in the
+        result's ``summary.groups``), ``termination`` (why the particle
+        stopped), ``transmitted`` (1 or 0), the last position ``x, y, z``
+        (m) and velocity ``vx, vy, vz`` (m/s), ``t`` (absolute time, s),
+        ``t_birth`` (s), ``elapsed`` (flight duration, s), ``mass_amu``,
+        ``charge_number`` and ``current_a`` (A, empty when no current is
+        stated). For a transmitted particle the state is its state at the
+        exit.
 
-        :param path: The file to write. Its folder must exist, and it must be
-            outside the library folder.
+        ``"continuation"`` writes the transmitted particles as a particle
+        list: the file that :meth:`ParticleLists.import_file` and
+        :meth:`ionforge.particles.ParticleList.read` read, to launch them in
+        a next run.
+
+        The engine answers :class:`NotFoundError` for a run that has no final
+        state table (a run made by an older version of the app),
+        :class:`BadRequestError` for ``"transmitted"`` or ``"continuation"``
+        when the run transmitted no particle, and :class:`ConflictError` for
+        a run that is not completed.
+
+        :param kind: ``"final"`` (every launched particle), ``"transmitted"``
+            (the transmitted particles only) or ``"continuation"``.
+        :param path: The file to write. A relative path is made absolute
+            from the current folder before the call. Its folder must exist,
+            and it must be outside the library folder.
         :param overwrite: Replace an existing file. Otherwise an existing file
             raises :class:`ConflictError`.
-        :returns: The written file's absolute path, size and sha256.
+        :returns: The kind, the written file's absolute path, its number of
+            particles, its size and its sha256.
         """
-        return self.export_result_file(
-            id, "state", path, overwrite=overwrite, timeout=timeout
+        value = self._engine._invoke(
+            "runs.exportParticles",
+            {"id": id, "kind": kind, "path": _absolute(path), "overwrite": overwrite},
+            timeout,
         )
+        return _parse("runs.exportParticles", RunsExportParticlesOutput, value)
 
 
 class ParticleLists(_Resource):
@@ -766,8 +791,9 @@ class ParticleLists(_Resource):
             source=ParticleListSource(asset=Asset.of(entry)),
         )
 
-    The engine protocol lets a script read the lists of its library. It has
-    no procedure for a script to add a list.
+    :meth:`import_file` puts a particle list file into the library, and
+    :meth:`export_file` writes a stored list to a file. The file format is
+    the one :class:`ionforge.particles.ParticleList` writes and reads.
     """
 
     def list(self) -> builtins.list[ParticleListsListItem]:
@@ -779,3 +805,76 @@ class ParticleLists(_Resource):
         """Get one particle list entry: its name, sha256 and row count."""
         value = self._engine._invoke("particleLists.get", {"id": id})
         return _parse("particleLists.get", ParticleListsGetOutput, value)
+
+    def import_file(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        name: str | None = None,
+        species: Species | Mapping[str, Any] | None = None,
+        timeout: TimeoutArg = DEFAULT,
+    ) -> ParticleListsImportFileOutput:
+        """Read a particle list file and put the list into the library.
+
+        The reply has ``list``, the library entry (as :meth:`get` gives it),
+        and ``created``. ``created`` is ``False`` when the library already
+        has a list with the same particles: ``list`` is then that entry, and
+        *name* is not used. Give the entry to
+        :meth:`Asset.of <ionforge.desktop.beam.Asset.of>` to launch the list
+        from a beam group.
+
+        The engine checks the file and the name; the SDK does not. A file
+        that is not a valid list, or a file the engine cannot read, raises
+        :class:`BadRequestError`: the message names the line and the part,
+        and ``error.data["particleList"]`` has ``code``, ``line``, ``part``
+        and ``limit``. A name that the app does not take (for example a name
+        with a leading or trailing space, a control character or a path
+        separator) raises :class:`BadRequestError` with the app's message.
+
+        :param path: The file. A relative path is made absolute from the
+            current folder before the call. It must be outside the library
+            folder.
+        :param name: The name of the list. Without it the list takes the name
+            of the file.
+        :param species: The species of every particle
+            (:class:`~ionforge.desktop.beam.Species`, or a mapping with
+            ``mass_amu`` and ``charge_number``), for a file that has no
+            species columns.
+        """
+        if isinstance(species, Species):
+            species = species.to_wire()
+        value = self._engine._invoke(
+            "particleLists.importFile",
+            _given(path=_absolute(path), name=name, species=species),
+            timeout,
+        )
+        return _parse("particleLists.importFile", ParticleListsImportFileOutput, value)
+
+    def export_file(
+        self,
+        id: str,
+        path: str | os.PathLike[str],
+        *,
+        overwrite: bool = False,
+        timeout: TimeoutArg = DEFAULT,
+    ) -> ParticleListsExportFileOutput:
+        """Write a particle list of the library to *path*.
+
+        The file has the form the library stores, which
+        :meth:`ionforge.particles.ParticleList.read` reads. An unknown *id*
+        raises :class:`NotFoundError`.
+
+        :param id: The id of the list (``entry.id``).
+        :param path: The file to write. A relative path is made absolute
+            from the current folder before the call. Its folder must exist,
+            and it must be outside the library folder.
+        :param overwrite: Replace an existing file. Otherwise an existing file
+            raises :class:`ConflictError`.
+        :returns: The written file's absolute path, size and sha256.
+        """
+        value = self._engine._invoke(
+            "particleLists.exportFile",
+            {"id": id, "path": _absolute(path), "overwrite": overwrite},
+            timeout,
+        )
+        return _parse("particleLists.exportFile", ParticleListsExportFileOutput, value)

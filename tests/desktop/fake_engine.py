@@ -199,6 +199,19 @@ def template_group() -> dict[str, Any]:
     }
 
 
+LIST_HEAD = (
+    "# ionforge-particles 1\n"
+    "# record: source\n"
+    "# units: m, m/s, s, amu, e, A\n"
+    "# columns: x,y,z,vx,vy,vz,t,mass_amu,charge_number,current_a\n"
+)
+
+
+def list_file(rows: list[str]) -> bytes:
+    """A particle list file with the given rows."""
+    return (LIST_HEAD + "".join(row + "\n" for row in rows)).encode("utf-8")
+
+
 def particle_list(name: str, rows: int, stamp: str) -> dict[str, Any]:
     """An invented entry of the library's particle lists."""
     digest = hashlib.sha256(name.encode("utf-8")).hexdigest()
@@ -213,6 +226,85 @@ def particle_list(name: str, rows: int, stamp: str) -> dict[str, Any]:
     }
 
 
+def list_refusal(message: str, code: str, **fields: Any) -> Fail:
+    return Fail("BAD_REQUEST", message, {"particleList": {"code": code} | fields})
+
+
+def read_list(path: str, species: Any) -> list[str]:
+    """The rows of a particle list file, each with its species columns.
+
+    Refuses a small part of what the engine refuses, in the engine's shape.
+    """
+    if not os.path.isabs(path):
+        raise Fail("BAD_REQUEST", f"The path must be absolute: {path}")
+    if LIBRARY and Path(os.path.realpath(path)).is_relative_to(
+        os.path.realpath(LIBRARY)
+    ):
+        raise Fail("BAD_REQUEST", f"{path} is inside the library folder")
+    if not os.path.exists(path):
+        raise Fail("BAD_REQUEST", f"No file at {path}")
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        raise list_refusal(f"cannot read {path}", "unreadable") from None
+    if not lines or lines[0] != "# ionforge-particles 1":
+        raise list_refusal(
+            "line 1, header: not a particle list", "bad_format", line=1, part="header"
+        )
+    if "# record: state" in lines[:4]:
+        raise list_refusal(
+            "line 2, record: a state table is not a particle list",
+            "state_record",
+            line=2,
+            part="record",
+        )
+    columns = next(
+        (x.split(":", 1)[1].strip().split(",") for x in lines if "# columns:" in x), []
+    )
+    in_file = "mass_amu" in columns
+    if in_file and species is not None:
+        raise list_refusal(
+            "species: the file states its own species",
+            "species_in_file",
+            part="species",
+        )
+    if not in_file and species is None:
+        raise list_refusal(
+            "species: the file has no species columns",
+            "species_missing",
+            part="species",
+        )
+    rows = [x for x in lines if x and not x.startswith("#")]
+    if not in_file:
+        tail = f",{species['mass_amu']},{species['charge_number']},"
+        rows = [row + tail for row in rows]
+    if not rows:
+        raise list_refusal("rows: the list has no particle", "empty_list", part="rows")
+    for number, row in enumerate(rows, 5):
+        if row.count(",") != 9:
+            raise list_refusal(
+                f"line {number}, fields: expected 10 values",
+                "bad_value",
+                line=number,
+                part="fields",
+            )
+    return rows
+
+
+def check_list_name(name: str) -> None:
+    separators = "/\\"
+    if (
+        not name
+        or name != name.strip()
+        or any(ord(c) < 32 or c in separators for c in name)
+    ):
+        raise Fail(
+            "BAD_REQUEST",
+            "name: expected one line of text with no space at either end, "
+            'no control character, "/" or "\\"',
+        )
+
+
 class Library:
     """The fake's in-memory library."""
 
@@ -223,6 +315,7 @@ class Library:
         self.models: dict[str, dict[str, Any]] = {}
         self.runs: dict[str, dict[str, Any]] = {}
         self.lists: dict[str, dict[str, Any]] = {}
+        self.list_files: dict[str, bytes] = {}
         self.calls: dict[str, int] = {}
         self.seq = 0
         stamp = now()
@@ -230,6 +323,9 @@ class Library:
             for name, rows in (("Ray fan", 11), ("Measured beam", 2000)):
                 entry = particle_list(name, rows, stamp)
                 self.lists[entry["id"]] = entry
+                self.list_files[entry["id"]] = list_file(
+                    [f"0,0,-1.5e-2,{k},0,6.9e4,0,3.9948e1,1," for k in range(rows)]
+                )
         self.geometries["geo-template"] = self.new_geometry(
             "Einzel Lens", None, geometry_data(), stamp
         )
@@ -371,10 +467,10 @@ def need_str(inp: dict[str, Any], key: str) -> str:
     return value
 
 
-def dest_path(inp: dict[str, Any]) -> Path:
+def dest_path(inp: dict[str, Any], taken: dict[str, Any] | None = None) -> Path:
     path = need_str(inp, "path")
     if not os.path.isabs(path):
-        raise Fail("BAD_REQUEST", "path must be absolute")
+        raise Fail("BAD_REQUEST", f"The path must be absolute: {path}")
     dest = Path(path)
     if LIBRARY and Path(os.path.realpath(dest)).is_relative_to(
         os.path.realpath(LIBRARY)
@@ -383,7 +479,11 @@ def dest_path(inp: dict[str, Any]) -> Path:
     if not dest.parent.is_dir():
         raise Fail("BAD_REQUEST", "the folder of path does not exist")
     if dest.exists() and not inp.get("overwrite", False):
-        raise Fail("CONFLICT", "a file is there", {"fileTaken": True})
+        raise Fail(
+            "CONFLICT",
+            f"A file already exists at {path}; pass overwrite: true to replace it",
+            taken or {"fileTaken": True},
+        )
     return dest
 
 
@@ -517,7 +617,7 @@ def invented_distributions(summary: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def state_table(run: dict[str, Any]) -> bytes:
+def state_table(run: dict[str, Any], only_transmitted: bool = False) -> bytes:
     """An invented final state table: one row for each launched particle."""
     lines = [
         "# ionforge-particles 1",
@@ -531,12 +631,21 @@ def state_table(run: dict[str, Any]) -> bytes:
         for k in range(stats["n_launched"]):
             passed = k < stats["n_transmitted"]
             word = "passed_detector" if passed else "hit_electrode"
-            lines.append(
-                f"{particle},{index},{word},{int(passed)},"
-                "0e0,0e0,5e-2,0e0,0e0,6.9e4,7e-7,0e0,7e-7,3.9948e1,1,"
-            )
+            if passed or not only_transmitted:
+                lines.append(
+                    f"{particle},{index},{word},{int(passed)},"
+                    "0e0,0e0,5e-2,0e0,0e0,6.9e4,7e-7,0e0,7e-7,3.9948e1,1,"
+                )
             particle += 1
     return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def continuation_list(run: dict[str, Any]) -> bytes:
+    """The transmitted particles of a run as a particle list file."""
+    count = run["_summary"]["n_transmitted"]
+    return list_file(
+        [f"{k}e-6,0,5e-2,0,0,6.9e4,7e-7,3.9948e1,1," for k in range(count)]
+    )
 
 
 def run_worker(run: dict[str, Any]) -> None:
@@ -938,6 +1047,63 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
                 "name": name,
                 "path": str(dest),
                 "mediaType": media_type,
+                "sizeBytes": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+        if path == "runs.exportParticles":
+            run = completed_run(inp)
+            kind = inp.get("kind")
+            if kind not in ("final", "transmitted", "continuation"):
+                raise Fail("BAD_REQUEST", "Input validation failed")
+            transmitted = run["_summary"]["n_transmitted"]
+            if kind != "final" and transmitted == 0:
+                raise Fail(
+                    "BAD_REQUEST", "The run has no transmitted particle to export"
+                )
+            dest = dest_path(inp, {"particleList": {"code": "target_exists"}})
+            if kind == "continuation":
+                data = continuation_list(run)
+            else:
+                data = state_table(run, only_transmitted=kind == "transmitted")
+            write_file(dest, data)
+            return {
+                "kind": kind,
+                "path": str(dest),
+                "nParticles": run["_summary"]["n_launched"]
+                if kind == "final"
+                else transmitted,
+                "sizeBytes": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+        if path == "particleLists.importFile":
+            source = need_str(inp, "path")
+            rows = read_list(source, inp.get("species"))
+            data = list_file(rows)
+            digest = hashlib.sha256(data).hexdigest()
+            for entry in LIB.lists.values():
+                if entry["sha256"] == digest:
+                    return {"list": entry, "created": False}
+            name = inp.get("name", Path(source).name.split(".")[0])
+            check_list_name(name)
+            entry = {
+                "id": "lst-" + digest[:12],
+                "name": name,
+                "sha256": digest,
+                "nParticles": len(rows),
+                "byteSize": len(data),
+                "createdAt": now(),
+                "origin": Path(source).name,
+            }
+            LIB.lists[entry["id"]] = entry
+            LIB.list_files[entry["id"]] = data
+            return {"list": entry, "created": True}
+        if path == "particleLists.exportFile":
+            entry = LIB.get(LIB.lists, "particle list", inp.get("id"))
+            dest = dest_path(inp, {"particleList": {"code": "target_exists"}})
+            data = LIB.list_files[entry["id"]]
+            write_file(dest, data)
+            return {
+                "path": str(dest),
                 "sizeBytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
             }

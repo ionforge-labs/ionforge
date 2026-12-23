@@ -85,6 +85,8 @@ def main() -> int:
             "mode": "follow_group",
             "group_id": "ar",
         }
+        # At the same energy Kr+ is slower than Ar+: give it time to reach the exit.
+        params["integrator"] = {**params["integrator"], "t_max": 2e-6}  # s
         model = engine.models.update(model.id, params=params)
 
         run = model.run().wait(timeout=600)
@@ -103,7 +105,7 @@ def main() -> int:
                 f"{group.transmission:>13.3f} {shown:>15}"
             )
 
-        run.export_particles(state_file, overwrite=True)
+        run.export_particles(state_file, "final", overwrite=True)
 
     # The table has 4 header lines, then one row for each launched particle.
     # Column 2 is the index of the particle's group, column 4 is 1 if it passed.

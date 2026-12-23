@@ -94,6 +94,20 @@ def test_another_protocol_file_is_refused_and_both_builds_are_named(
     assert "Install the SDK release that matches this version" in text
 
 
+def test_an_app_built_before_the_script_calls_for_lists_is_refused(
+    start_fake: StartFake,
+) -> None:
+    """The protocol file before ``particleLists.importFile``: same number."""
+    error = _refusal(start_fake, "app-earlier-build")
+    assert error.engine_protocol == 1
+    assert error.engine_sha256 == _hello("app-earlier-build")["protocolSha256"]
+    assert error.engine_sha256 != gen.PROTOCOL_SHA256
+    text = str(error)
+    assert "different protocol files" in text
+    assert error.engine_sha256 in text and gen.PROTOCOL_SHA256 in text
+    assert "Install the SDK release that matches this version" in text
+
+
 def test_the_refusal_names_the_sdk_version(start_fake: StartFake) -> None:
     error = _refusal(start_fake, "app-other-build")
     assert error.sdk_version is not None

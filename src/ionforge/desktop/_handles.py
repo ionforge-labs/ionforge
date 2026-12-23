@@ -232,16 +232,18 @@ class _RunActions:
     def export_particles(
         self,
         path: str | os.PathLike[str],
+        kind: gen.RunsExportParticlesKind,
         *,
         overwrite: bool = False,
         timeout: TimeoutArg = DEFAULT,
-    ) -> RunsExportResultFileOutput:
-        """Write the final state of every launched particle to *path*.
+    ) -> gen.RunsExportParticlesOutput:
+        """Write the particles of this run to *path*.
 
-        See :meth:`Runs.export_particles` for the file and the parameters.
+        *kind* is ``"final"``, ``"transmitted"`` or ``"continuation"``. See
+        :meth:`Runs.export_particles` for the files and the parameters.
         """
         return self._engine.runs.export_particles(
-            self.id, path, overwrite=overwrite, timeout=timeout
+            self.id, path, kind, overwrite=overwrite, timeout=timeout
         )
 
 

@@ -106,7 +106,10 @@ def test_example_runs_on_the_fake_engine(name: str, tmp_path: Path) -> None:
         assert "  Kr+: 82 particles passed" in lines
     if name == "particle_list_round_trip":
         assert "11 rays, read back unchanged" in out
-        assert "the final state of 50 particles" in out
+        assert "Ray fan: 11 particles, imported" in out
+        assert "run 1: 9 of 11 transmitted" in out
+        assert "9 particles at the exit" in out
+        assert "run 2: 9 launched: {'passed_detector': 7, 'hit_electrode': 2}" in out
 
 
 @pytest.mark.skipif(
