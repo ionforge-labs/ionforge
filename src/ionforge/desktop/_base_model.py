@@ -7,7 +7,7 @@ class EngineModel(BaseModel):
     """Accepts camelCase or snake_case names and keeps fields it does not know.
 
     A newer engine may add fields to a reply; they parse into ``model_extra``
-    instead of failing. The parameter models (``BeamParams``, ``SolverParams``,
+    instead of failing. The parameter models (``BeamGroups``, ``SolverParams``,
     ...) override this and refuse a field they do not know, as the engine does,
     so a misspelt or renamed parameter fails before it is sent.
     """

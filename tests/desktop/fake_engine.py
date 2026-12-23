@@ -8,11 +8,15 @@ Behaviour is set by the ``FAKE_ENGINE`` environment variable, a comma list of
 ``flag`` or ``flag=value`` items:
 
 - ``protocol=N``: report protocol N in ``engine.hello``.
+- ``no-hash``: leave ``protocolSha256`` out of ``engine.hello``.
+- ``hash=HEX``: report HEX as ``protocolSha256``.
+- ``hello-file=PATH``: answer ``engine.hello`` with the JSON value in PATH.
 - ``busy``: refuse to start because the library is open elsewhere (exit 2).
 - ``refuse``: refuse to start for another reason (exit 2).
 - ``unclean``: exit 3 after stdin closes.
 - ``ignore-eof``: keep running after stdin closes.
 - ``ignore-term``: ignore SIGTERM (POSIX).
+- ``lists``: start with two particle lists in the library.
 - ``no-events``: send no ``run://updated`` events.
 - ``run-seconds=S``: how long a run stays ``running`` (default 0.2 s plus
   0.1 ms per particle).
@@ -57,10 +61,12 @@ PROTOCOL_FILE = (
     Path(__file__).resolve().parents[2]
     / "src/ionforge/desktop/_protocol/engine-protocol.json"
 )
-SPEC = json.loads(PROTOCOL_FILE.read_text(encoding="utf-8"))
+PROTOCOL_BYTES = PROTOCOL_FILE.read_bytes()
+SPEC = json.loads(PROTOCOL_BYTES)
 STATUS = SPEC["errorCodes"]
 EXIT = SPEC["exitCodes"]
 TEMPLATE_ID = "template-einzel"
+FWHM_PER_SIGMA = 2.3548200450309493
 
 
 def _flags() -> dict[str, str]:
@@ -169,6 +175,44 @@ def geometry_data() -> dict[str, Any]:
     }
 
 
+def template_group() -> dict[str, Any]:
+    """The one group of the template: argon ions from a point on the axis."""
+    return {
+        "id": "beam",
+        "name": "Beam",
+        "enabled": True,
+        "source": {
+            "kind": "distribution",
+            "species": {"mass_amu": 39.948, "charge_number": 1},
+            "n_particles": 50,
+            "seed": 42,
+            "frame": {"origin": [0.0, -0.015], "axis": [0.0, 1.0]},
+            "revolve": False,
+            "transverse": {
+                "kind": "separable",
+                "position": {"kind": "point"},
+                "direction": {"kind": "gaussian", "sigma_slope": 0.0148},
+            },
+            "energy": {"kind": "fixed", "value_ev": 1000.0},
+            "time": {"kind": "fixed", "t_s": 0.0},
+        },
+    }
+
+
+def particle_list(name: str, rows: int, stamp: str) -> dict[str, Any]:
+    """An invented entry of the library's particle lists."""
+    digest = hashlib.sha256(name.encode("utf-8")).hexdigest()
+    return {
+        "id": "lst-" + digest[:12],
+        "name": name,
+        "sha256": digest,
+        "nParticles": rows,
+        "byteSize": 120 + 80 * rows,
+        "createdAt": stamp,
+        "origin": name.lower().replace(" ", "-") + ".ifp.csv",
+    }
+
+
 class Library:
     """The fake's in-memory library."""
 
@@ -178,9 +222,14 @@ class Library:
         self.geometries: dict[str, dict[str, Any]] = {}
         self.models: dict[str, dict[str, Any]] = {}
         self.runs: dict[str, dict[str, Any]] = {}
+        self.lists: dict[str, dict[str, Any]] = {}
         self.calls: dict[str, int] = {}
         self.seq = 0
         stamp = now()
+        if "lists" in FLAGS:
+            for name, rows in (("Ray fan", 11), ("Measured beam", 2000)):
+                entry = particle_list(name, rows, stamp)
+                self.lists[entry["id"]] = entry
         self.geometries["geo-template"] = self.new_geometry(
             "Einzel Lens", None, geometry_data(), stamp
         )
@@ -192,7 +241,10 @@ class Library:
             "simulatorType": "ion_optics",
             "geometryId": "geo-template",
             "params": {
-                "beam": {"energy_ev": 1000, "n_particles": 50, "seed": 42},
+                "beam": {"groups": [template_group()]},
+                "ensemble": {
+                    "reference_ray": {"mode": "follow_group", "group_id": "beam"}
+                },
                 "integrator": {"dt_init": 1e-12, "t_max": 5e-7, "max_steps": 50000},
             },
             "isTemplate": True,
@@ -233,6 +285,9 @@ class Library:
             "projectId": g["projectId"],
             "name": g["name"],
             "description": g["description"],
+            "revision": hashlib.sha256(
+                json.dumps(g["data"], sort_keys=True).encode("utf-8")
+            ).hexdigest()[:16],
             "sizeBytes": len(json.dumps(g["data"])),
             "vertexCount": len(g["data"]["vertices"]),
             "faceCount": len(g["data"]["faces"]),
@@ -349,27 +404,139 @@ def set_status(run: dict[str, Any], status: str, **fields: Any) -> None:
         OUT.event("run://updated", {"runId": run["id"]})
 
 
+def run_groups(run: dict[str, Any]) -> list[dict[str, Any]]:
+    """The enabled groups of a run's beam."""
+    beam = (run["params"] or {}).get("beam") or {}
+    return [g for g in beam.get("groups", []) if g.get("enabled", True)]
+
+
+def group_particles(group: dict[str, Any]) -> int:
+    source = group["source"]
+    if source["kind"] == "particle_list":
+        return int(source["asset"]["n_particles"])
+    return int(source["n_particles"])
+
+
 def run_seconds(run: dict[str, Any]) -> float:
     if "run-seconds" in FLAGS:
         return float(FLAGS["run-seconds"])
-    beam = (run["params"] or {}).get("beam") or {}
-    return 0.2 + float(beam.get("n_particles", 50)) / 10_000
+    return 0.2 + sum(map(group_particles, run_groups(run))) / 10_000
+
+
+def _statistics(launched: int, transmitted: int, fwhm: float) -> dict[str, Any]:
+    std = fwhm / FWHM_PER_SIGMA
+    some = transmitted > 0
+    return {
+        "n_launched": launched,
+        "n_transmitted": transmitted,
+        "transmission": transmitted / launched if launched else 0.0,
+        "launched_current_a": None,
+        "transmitted_current_a": None,
+        "net_transmitted_current_a": None,
+        "exit_energy_mean_ev": 1000.0 if some else None,
+        "exit_energy_std_ev": 0.0 if some else None,
+        "exit_energy_fwhm_ev": 0.0 if some else None,
+        "spot_mean_m": 0.0 if some else None,
+        "spot_std_m": std if some else None,
+        "spot_fwhm_m": fwhm if some else None,
+        "spot_std_xyz_m": [std, std, 0.0] if some else None,
+        "spot_radius_rms_m": std if some else None,
+        "spot_radius_std_m": std / 2 if some else None,
+        "elapsed_mean_s": 7.0e-7 if some else None,
+        "elapsed_std_s": 1.0e-9 if some else None,
+        "arrival_mean_s": 7.0e-7 if some else None,
+        "arrival_std_s": 1.0e-9 if some else None,
+        "termination_by_reason": {
+            word: count
+            for word, count in (
+                ("passed_detector", transmitted),
+                ("hit_electrode", launched - transmitted),
+            )
+            if count
+        },
+    }
 
 
 def invented_summary(run: dict[str, Any]) -> dict[str, Any]:
-    """Made-up numbers: the spot is smallest at a focus voltage of -14 kV."""
-    groups = LIB.geometries[run["geometryId"]]["data"]["groups"]
-    focus = next((g["voltage"] for g in groups if "focus" in g["name"].lower()), None)
+    """Made-up numbers: the spot is smallest at a focus voltage of -14 kV.
+
+    Each group transmits 82 % of its particles, rounded down.
+    """
+    electrodes = LIB.geometries[run["geometryId"]]["data"]["groups"]
+    focus = next(
+        (g["voltage"] for g in electrodes if "focus" in g["name"].lower()), None
+    )
     offset = 0.0 if focus is None else (focus + 14_000.0) / 1_000.0
     fwhm = 2.0e-5 + 1.5e-6 * offset * offset
-    return {
-        "transmission": 0.82,
-        "n_launched": 50,
-        "n_transmitted": 41,
-        "psf_fwhm_m": fwhm,
-        "psf_rms_m": [fwhm / 2.35, fwhm / 2.35, 0.0],
-        "mean_exit_energy_ev": 1000.0,
+    groups = [
+        {"name": g["name"]}
+        | _statistics(group_particles(g), group_particles(g) * 82 // 100, fwhm)
+        for g in run_groups(run)
+    ]
+    launched = sum(g["n_launched"] for g in groups)
+    transmitted = sum(g["n_transmitted"] for g in groups)
+    return _statistics(launched, transmitted, fwhm) | {
+        "domain": "axisym",
+        "transmission_curve": None,
+        "spot_axes": None,
+        "groups": groups,
     }
+
+
+def _histogram(count: int, low: float, high: float, bins: int) -> Any:
+    if count == 0:
+        return None
+    if low == high:
+        return {"count": count, "min": low, "max": high, "mean": low, "bins": [count]}
+    filled = [count // bins] * bins
+    filled[-1] += count - sum(filled)
+    return {
+        "count": count,
+        "min": low,
+        "max": high,
+        "mean": (low + high) / 2,
+        "bins": filled,
+    }
+
+
+def _histograms(stats: dict[str, Any]) -> dict[str, Any]:
+    launched, transmitted = stats["n_launched"], stats["n_transmitted"]
+    return {
+        "input_energies_ev": _histogram(launched, 1000.0, 1000.0, 30),
+        "exit_energies_ev": _histogram(transmitted, 1000.0, 1000.0, 30),
+        "exit_positions_m": _histogram(transmitted, -1.0e-4, 1.0e-4, 25),
+        "exit_elapsed_s": _histogram(transmitted, 6.9e-7, 7.1e-7, 30),
+        "exit_radii_m": _histogram(transmitted, 0.0, 1.0e-4, 25),
+        "exit_times_s": None,
+    }
+
+
+def invented_distributions(summary: dict[str, Any]) -> dict[str, Any]:
+    return _histograms(summary) | {
+        "groups": [{"name": g["name"]} | _histograms(g) for g in summary["groups"]]
+    }
+
+
+def state_table(run: dict[str, Any]) -> bytes:
+    """An invented final state table: one row for each launched particle."""
+    lines = [
+        "# ionforge-particles 1",
+        "# record: state",
+        "# units: -, -, -, -, m, m, m, m/s, m/s, m/s, s, s, s, amu, e, A",
+        "# columns: particle_id,group,termination,transmitted,x,y,z,vx,vy,vz,"
+        "t,t_birth,elapsed,mass_amu,charge_number,current_a",
+    ]
+    particle = 0
+    for index, stats in enumerate(run["_summary"]["groups"]):
+        for k in range(stats["n_launched"]):
+            passed = k < stats["n_transmitted"]
+            word = "passed_detector" if passed else "hit_electrode"
+            lines.append(
+                f"{particle},{index},{word},{int(passed)},"
+                "0e0,0e0,5e-2,0e0,0e0,6.9e4,7e-7,0e0,7e-7,3.9948e1,1,"
+            )
+            particle += 1
+    return ("\n".join(lines) + "\n").encode("utf-8")
 
 
 def run_worker(run: dict[str, Any]) -> None:
@@ -405,9 +572,11 @@ def result_item(run: dict[str, Any]) -> dict[str, Any]:
         "id": "res-" + run["id"],
         "runId": run["id"],
         "summary": run["_summary"],
-        "distributions": None,
+        "distributions": invented_distributions(run["_summary"]),
         "solverMeta": {"note": "invented"},
-        "terminationStats": {"by_reason": {"exit": 41, "electrode": 9}},
+        "terminationStats": {
+            "by_reason": run["_summary"]["termination_by_reason"],
+        },
         "warnings": [],
         "transmission": {
             "detector_plane_z": None,
@@ -415,7 +584,7 @@ def result_item(run: dict[str, Any]) -> dict[str, Any]:
             "slit": None,
             "slit_at_last_point": False,
         },
-        "fileSize": 2048.0,
+        "fileSize": 2048,
         "createdAt": run["completedAt"],
     }
 
@@ -447,6 +616,28 @@ def field_archive() -> bytes:
         archive.writestr("r.npy", _npy((4,)))
         archive.writestr("z.npy", _npy((6,)))
     return buffer.getvalue()
+
+
+def check_params(params: Any) -> None:
+    """Refuse what the engine refuses in the beam of a model or a run."""
+    if not isinstance(params, dict) or "beam" not in params:
+        return
+    beam = params["beam"]
+    if not isinstance(beam, dict) or not isinstance(beam.get("groups"), list):
+        raise Fail("BAD_REQUEST", "beam: a beam is a full list of groups")
+    stored = {entry["sha256"]: entry for entry in LIB.lists.values()}
+    for group in beam["groups"]:
+        source = group.get("source") if isinstance(group, dict) else None
+        if not isinstance(source, dict) or not {"id", "name"} <= set(group):
+            raise Fail("BAD_REQUEST", "beam.groups: a group needs id, name and source")
+        if source.get("kind") == "particle_list":
+            asset = source.get("asset") or {}
+            entry = stored.get(asset.get("sha256"))
+            if entry is None or entry["nParticles"] != asset.get("n_particles"):
+                raise Fail(
+                    "BAD_REQUEST",
+                    f"Group {group['name']!r}: the particle list is not in the library",
+                )
 
 
 def editable_model(model_id: Any) -> dict[str, Any]:
@@ -481,11 +672,19 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
     stamp = now()
 
     if path == "engine.hello":
-        return {
+        if "hello-file" in FLAGS:
+            return json.loads(Path(FLAGS["hello-file"]).read_text(encoding="utf-8"))
+        hello = {
             "protocol": int(FLAGS.get("protocol", SPEC["protocol"])),
+            "protocolSha256": FLAGS.get(
+                "hash", hashlib.sha256(PROTOCOL_BYTES).hexdigest()
+            ),
             "appVersion": "0.0.0-fake",
             "solver": "fake-solver-build",
         }
+        if "no-hash" in FLAGS:
+            del hello["protocolSha256"]
+        return hello
     if path == "fake.echo":
         return inp
     if path == "fake.sleep":
@@ -599,6 +798,7 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
                 geometry_id, params = copy["id"], source["params"]
             else:
                 geometry_id, params = inp.get("geometryId"), inp.get("params", {})
+                check_params(params)
             m = {
                 "id": "mdl-" + uuid.uuid4().hex[:12],
                 "projectId": project_id,
@@ -617,6 +817,7 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
             return LIB.model_out(LIB.get(LIB.models, "model", inp.get("id")), True)
         if path == "models.update":
             m = editable_model(inp.get("id"))
+            check_params(inp.get("params"))
             for key in ("name", "description", "geometryId", "params"):
                 if key in inp:
                     m[key] = inp[key]
@@ -628,6 +829,7 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
             return {"deleted": True}
         if path == "models.runs.create":
             m = editable_model(inp.get("modelId"))
+            check_params(inp.get("params"))
             LIB.seq += 1
             run = {
                 "id": "run-" + uuid.uuid4().hex[:12],
@@ -636,7 +838,7 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
                 "status": "queued",
                 "simulatorType": "ion_optics",
                 "geometryId": m["geometryId"],
-                "params": inp.get("params", m["params"]),
+                "params": (m["params"] or {}) | inp.get("params", {}),
                 "kind": "full",
                 "errorMessage": None,
                 "errorCode": None,
@@ -710,25 +912,39 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
                         "sizeBytes": None,
                         "sha256": None,
                     },
+                    {
+                        "name": "state",
+                        "mediaType": "text/csv",
+                        "sizeBytes": len(state_table(run)),
+                        "sha256": hashlib.sha256(state_table(run)).hexdigest(),
+                    },
                 ]
             }
         if path == "runs.exportResultFile":
             run = completed_run(inp)
             name = inp.get("name")
-            if name not in ("result", "field"):
-                raise Fail("BAD_REQUEST", "name must be result or field")
+            files = {
+                "result": (result_document, "application/json"),
+                "field": (lambda _run: field_archive(), "application/x-npz"),
+                "state": (state_table, "text/csv"),
+            }
+            if name not in files:
+                raise Fail("BAD_REQUEST", "name must be result, field or state")
             dest = dest_path(inp)
-            data = result_document(run) if name == "result" else field_archive()
+            make, media_type = files[name]
+            data = make(run)
             write_file(dest, data)
             return {
                 "name": name,
                 "path": str(dest),
-                "mediaType": "application/json"
-                if name == "result"
-                else "application/x-npz",
+                "mediaType": media_type,
                 "sizeBytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
             }
+        if path == "particleLists.list":
+            return {"items": list(LIB.lists.values())}
+        if path == "particleLists.get":
+            return LIB.get(LIB.lists, "particle list", inp.get("id"))
         if path == "models.exportFile":
             m = LIB.get(LIB.models, "model", inp.get("modelId"))
             dest = dest_path(inp)

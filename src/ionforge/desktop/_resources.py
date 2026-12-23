@@ -1,4 +1,4 @@
-"""Resources of the engine: projects, geometries, models and runs.
+"""Resources of the engine: projects, geometries, models, runs, particle lists.
 
 Method names follow :mod:`ionforge.client` where both offer the same action.
 """
@@ -26,6 +26,9 @@ from ._generated import (
     ModelsImportFileOutput,
     ModelsRunsCreateKind,
     ModelsRunsCreateParams,
+    ParticleListsGetOutput,
+    ParticleListsListItem,
+    ParticleListsListOutput,
     ProjectsCreateOutput,
     ProjectsGetOutput,
     ProjectsListItem,
@@ -47,6 +50,7 @@ from ._handles import (
     wait_for_run,
 )
 from ._timeouts import DEFAULT, TimeoutArg
+from .beam import Beam
 
 if TYPE_CHECKING:
     from ionforge.geometry.builder import Geometry as GeometryBuilder
@@ -125,6 +129,13 @@ def _bound_page(engine: Engine, path: str, cls: type[H], value: Any) -> Page[H]:
 
 def _given(**fields: Any) -> dict[str, Any]:
     return {key: value for key, value in fields.items() if value is not None}
+
+
+def _params(params: Any) -> Any:
+    """Parameters with a :class:`Beam` builder replaced by its model form."""
+    if isinstance(params, Mapping) and isinstance(params.get("beam"), Beam):
+        return {**params, "beam": params["beam"].to_model()}
+    return params
 
 
 def _absolute(path: str | os.PathLike[str]) -> str:
@@ -317,7 +328,12 @@ class ModelRuns(_Resource):
     ) -> Run:
         """Start a run of the model; it does not wait for the run to finish.
 
-        :param params: Parameter overrides for this run only.
+        :param params: Parameter overrides for this run only. A ``beam``
+            here replaces the whole beam of the model for this run: give
+            every group in full (a dict with ``groups``, or a
+            :class:`~ionforge.desktop.beam.Beam` whose groups have ids). To
+            change one group, see
+            :func:`~ionforge.desktop.beam.replace_group`.
         :param kind: The run kind; the engine's default is a full simulation.
         :param parent_run_id: A completed run of this model. With
             ``kind="trace_only"``, the run re-traces particles on that run's
@@ -327,7 +343,7 @@ class ModelRuns(_Resource):
             "models.runs.create",
             _given(
                 model_id=self._model_id,
-                params=params,
+                params=_params(params),
                 kind=kind,
                 parent_run_id=parent_run_id,
             ),
@@ -370,7 +386,12 @@ class Models(_Resource):
         geometry_id: str | None = None,
         params: ModelsRunsCreateParams | Mapping[str, Any] | None = None,
     ) -> Model:
-        """Create a model."""
+        """Create a model.
+
+        :param params: The model's parameters. ``params["beam"]`` is a dict
+            with ``groups`` or a :class:`~ionforge.desktop.beam.Beam` whose
+            groups have ids.
+        """
         value = self._engine._invoke(
             "models.create",
             _given(
@@ -379,7 +400,7 @@ class Models(_Resource):
                 description=description,
                 simulator_type=simulator_type,
                 geometry_id=geometry_id,
-                params=params,
+                params=_params(params),
             ),
         )
         _parse("models.create", Model, value)
@@ -444,7 +465,12 @@ class Models(_Resource):
         geometry_id: str | None = None,
         params: ModelsRunsCreateParams | Mapping[str, Any] | None = None,
     ) -> Model:
-        """Change a model. Only the parameters you pass are sent."""
+        """Change a model. Only the parameters you pass are sent.
+
+        A ``beam`` in *params* replaces the whole beam: a dict with every
+        group in full, or a :class:`~ionforge.desktop.beam.Beam` whose groups
+        have ids.
+        """
         value = self._engine._invoke(
             "models.update",
             _given(
@@ -452,7 +478,7 @@ class Models(_Resource):
                 name=name,
                 description=description,
                 geometry_id=geometry_id,
-                params=params,
+                params=_params(params),
             ),
         )
         _parse("models.update", Model, value)
@@ -654,8 +680,10 @@ class Runs(_Resource):
         """List the files a completed run has.
 
         ``result`` is the run's full result as JSON; ``field`` is the solved
-        field as a NumPy ``.npz`` archive. The engine makes ``field`` when it
-        is exported, so its size and sha256 are ``None`` here.
+        field as a NumPy ``.npz`` archive; ``state`` is the final state of
+        every launched particle as a text table (see
+        :meth:`export_particles`). The engine makes ``field`` when it is
+        exported, so its size and sha256 are ``None`` here.
         """
         value = self._engine._invoke("runs.resultFiles", {"id": id})
         return _parse("runs.resultFiles", RunsResultFilesOutput, value).items
@@ -671,7 +699,8 @@ class Runs(_Resource):
     ) -> RunsExportResultFileOutput:
         """Write one result file of a completed run to *path*.
 
-        :param name: ``"result"`` (JSON) or ``"field"`` (NumPy ``.npz``).
+        :param name: ``"result"`` (JSON), ``"field"`` (NumPy ``.npz``) or
+            ``"state"`` (the final state table, as text).
         :param path: The file to write. Its folder must exist, and it must be
             outside the library folder.
         :param overwrite: Replace an existing file. Otherwise an existing file
@@ -684,3 +713,69 @@ class Runs(_Resource):
             timeout,
         )
         return _parse("runs.exportResultFile", RunsExportResultFileOutput, value)
+
+    def export_particles(
+        self,
+        id: str,
+        path: str | os.PathLike[str],
+        *,
+        overwrite: bool = False,
+        timeout: TimeoutArg = DEFAULT,
+    ) -> RunsExportResultFileOutput:
+        """Write the final state of every launched particle of a run to *path*.
+
+        The file is a text table in the ``ionforge-particles 1`` format,
+        record ``state``: four header lines that start with ``#``, then one
+        comma-separated row for each launched particle, in ascending
+        ``particle_id``. The columns are ``particle_id``, ``group`` (the
+        index of the particle's group in the result's ``summary.groups``),
+        ``termination`` (why the particle stopped), ``transmitted`` (1 or
+        0), the last position ``x, y, z`` (m) and velocity ``vx, vy, vz``
+        (m/s), ``t`` (absolute time, s), ``t_birth`` (s), ``elapsed`` (flight
+        duration, s), ``mass_amu``, ``charge_number`` and ``current_a`` (A,
+        empty when no current is stated). For a transmitted particle the
+        state is its state at the exit.
+
+        A run made by a version of the app before this format has no state
+        table; the engine answers :class:`NotFoundError`.
+
+        :param path: The file to write. Its folder must exist, and it must be
+            outside the library folder.
+        :param overwrite: Replace an existing file. Otherwise an existing file
+            raises :class:`ConflictError`.
+        :returns: The written file's absolute path, size and sha256.
+        """
+        return self.export_result_file(
+            id, "state", path, overwrite=overwrite, timeout=timeout
+        )
+
+
+class ParticleLists(_Resource):
+    """Particle lists in the engine's library.
+
+    A particle list is a stored table of launch states (position, velocity,
+    birth time, species and optional current of each particle). A beam group
+    launches one through :class:`~ionforge.desktop.beam.ParticleListSource`::
+
+        from ionforge.desktop.beam import Asset, Group, ParticleListSource
+
+        entry = engine.particle_lists.list()[0]
+        group = Group(
+            id="measured",
+            name=entry.name,
+            source=ParticleListSource(asset=Asset.of(entry)),
+        )
+
+    The engine protocol lets a script read the lists of its library. It has
+    no procedure for a script to add a list.
+    """
+
+    def list(self) -> builtins.list[ParticleListsListItem]:
+        """List the particle lists of the library."""
+        value = self._engine._invoke("particleLists.list", {})
+        return _parse("particleLists.list", ParticleListsListOutput, value).items
+
+    def get(self, id: str) -> ParticleListsGetOutput:
+        """Get one particle list entry: its name, sha256 and row count."""
+        value = self._engine._invoke("particleLists.get", {"id": id})
+        return _parse("particleLists.get", ParticleListsGetOutput, value)

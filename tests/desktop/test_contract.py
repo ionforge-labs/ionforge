@@ -78,11 +78,12 @@ def test_readme_flow_against_the_real_engine(tmp_path: Path) -> None:
         run = model.run().wait(timeout=600)
         run.raise_for_status()
         result = run.result()
-        transmission = result.summary["transmission"]
-        assert 0.0 <= transmission <= 1.0
+        assert result.summary is not None
+        assert 0.0 <= result.summary.transmission <= 1.0
+        assert [g.name for g in result.summary.groups]
 
         files = run.result_files()
-        assert {f.name for f in files} >= {"result", "field"}
+        assert {f.name for f in files} >= {"result", "field", "state"}
         exported = run.export_result_file("result", tmp_path / "result.json")
         digest = hashlib.sha256((tmp_path / "result.json").read_bytes()).hexdigest()
         assert exported.sha256 == digest
@@ -103,7 +104,8 @@ def test_readme_flow_against_the_real_engine(tmp_path: Path) -> None:
         rz_model.set_voltage("mid", -1500.0)
         rz_run = rz_model.run().wait(timeout=600)
         rz_run.raise_for_status()
-        assert rz_run.result().summary["transmission"] == 1
+        rz_summary = rz_run.result().summary
+        assert rz_summary is not None and rz_summary.transmission == 1
 
         mesh = engine.geometries.create(
             project_id=project.id, name="mesh", geometry_data=_mesh_lens()

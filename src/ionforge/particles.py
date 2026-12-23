@@ -35,13 +35,15 @@ columns in that order, each float as the shortest decimal that reads back to
 the same binary64 value (``1e-3``, ``-1.5e-2``, ``6.9455e4``), every zero as
 ``0e0``, and an empty ``current_a`` field when the current is unset.
 
+The desktop app gives a list its identity, a SHA-256, when it imports the
+file. This module does not compute one.
+
 numpy and pandas are imported only by the methods that convert to or from
 them.
 """
 
 from __future__ import annotations
 
-import hashlib
 import io
 import math
 import numbers
@@ -412,7 +414,7 @@ class ParticleList:
         return self.to_bytes() == other.to_bytes()
 
     def __hash__(self) -> int:
-        return hash(self.sha256())
+        return hash(self.to_bytes())
 
     def __repr__(self) -> str:
         return f"ParticleList(<{len(self)} rows>)"
@@ -427,10 +429,6 @@ class ParticleList:
         """Write the canonical text of the list to a file."""
         with open(path, "wb") as f:
             self._write(f)
-
-    def sha256(self) -> str:
-        """SHA-256 of :meth:`to_bytes`, as 64 lower-case hex characters."""
-        return hashlib.sha256(self.to_bytes()).hexdigest()
 
     def to_arrays(self) -> dict[str, np.ndarray]:
         """The columns as numpy arrays, keyed by column name.

@@ -1,6 +1,6 @@
 {
 	"jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
-	"protocol": 0,
+	"protocol": 1,
 	"frames": {
 		"request": {
 			"type": "object",
@@ -99,6 +99,17 @@
 									"$ref": "#/$defs/FileTaken"
 								}
 							}
+						},
+						{
+							"required": [
+								"particleList"
+							],
+							"type": "object",
+							"properties": {
+								"particleList": {
+									"$ref": "#/$defs/ListRefusal"
+								}
+							}
 						}
 					]
 				},
@@ -117,6 +128,104 @@
 				"FileTaken": {
 					"type": "boolean",
 					"const": true
+				},
+				"ListRefusal": {
+					"required": [
+						"code"
+					],
+					"type": "object",
+					"properties": {
+						"code": {
+							"$ref": "#/$defs/ListRefusalCode"
+						},
+						"line": {
+							"minimum": 1,
+							"type": [
+								"integer",
+								"null"
+							],
+							"format": "uint64"
+						},
+						"part": {
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						"limit": {
+							"minimum": 0,
+							"type": [
+								"integer",
+								"null"
+							],
+							"format": "uint64"
+						}
+					},
+					"additionalProperties": false
+				},
+				"ListRefusalCode": {
+					"oneOf": [
+						{
+							"const": "too_many_rows",
+							"type": "string"
+						},
+						{
+							"const": "file_too_large",
+							"type": "string"
+						},
+						{
+							"const": "line_too_long",
+							"type": "string"
+						},
+						{
+							"const": "empty_list",
+							"type": "string"
+						},
+						{
+							"const": "bad_column",
+							"type": "string"
+						},
+						{
+							"const": "bad_value",
+							"type": "string"
+						},
+						{
+							"const": "bad_format",
+							"type": "string"
+						},
+						{
+							"const": "state_record",
+							"type": "string"
+						},
+						{
+							"const": "species_in_file",
+							"type": "string"
+						},
+						{
+							"const": "species_missing",
+							"type": "string"
+						},
+						{
+							"const": "species_half",
+							"type": "string"
+						},
+						{
+							"const": "species_argument",
+							"type": "string"
+						},
+						{
+							"const": "target_exists",
+							"type": "string"
+						},
+						{
+							"const": "not_in_library",
+							"type": "string"
+						},
+						{
+							"const": "unreadable",
+							"type": "string"
+						}
+					]
 				},
 				"EngineError": {
 					"required": [
@@ -304,6 +413,9 @@
 					"format": "uint32",
 					"minimum": 0
 				},
+				"protocolSha256": {
+					"type": "string"
+				},
 				"appVersion": {
 					"type": "string"
 				},
@@ -314,6 +426,7 @@
 			"title": "Hello",
 			"required": [
 				"protocol",
+				"protocolSha256",
 				"appVersion",
 				"solver"
 			],
@@ -659,6 +772,9 @@
 							"null"
 						]
 					},
+					"revision": {
+						"type": "string"
+					},
 					"sizeBytes": {
 						"type": "integer",
 						"format": "int64",
@@ -701,6 +817,7 @@
 					"projectId",
 					"name",
 					"description",
+					"revision",
 					"sizeBytes",
 					"vertexCount",
 					"faceCount",
@@ -1053,6 +1170,9 @@
 							"null"
 						]
 					},
+					"revision": {
+						"type": "string"
+					},
 					"sizeBytes": {
 						"type": "integer",
 						"format": "int64",
@@ -1098,6 +1218,7 @@
 					"projectId",
 					"name",
 					"description",
+					"revision",
 					"sizeBytes",
 					"vertexCount",
 					"faceCount",
@@ -1164,6 +1285,9 @@
 									"null"
 								]
 							},
+							"revision": {
+								"type": "string"
+							},
 							"sizeBytes": {
 								"type": "integer",
 								"format": "int64",
@@ -1206,6 +1330,7 @@
 							"projectId",
 							"name",
 							"description",
+							"revision",
 							"sizeBytes",
 							"vertexCount",
 							"faceCount",
@@ -1530,6 +1655,9 @@
 					},
 					"geometryData": {
 						"$ref": "#/$defs/SerializedGeometry"
+					},
+					"expectedRevision": {
+						"type": "string"
 					}
 				},
 				"additionalProperties": false,
@@ -1564,6 +1692,9 @@
 							"string",
 							"null"
 						]
+					},
+					"revision": {
+						"type": "string"
 					},
 					"sizeBytes": {
 						"type": "integer",
@@ -1607,6 +1738,7 @@
 					"projectId",
 					"name",
 					"description",
+					"revision",
 					"sizeBytes",
 					"vertexCount",
 					"faceCount",
@@ -1729,7 +1861,7 @@
 								"$ref": "#/$defs/SolverParams"
 							},
 							"beam": {
-								"$ref": "#/$defs/BeamParams"
+								"$ref": "#/$defs/BeamGroups"
 							},
 							"integrator": {
 								"$ref": "#/$defs/IntegratorParams"
@@ -1856,74 +1988,174 @@
 						},
 						"additionalProperties": false
 					},
-					"BeamParams": {
+					"BeamGroups": {
 						"type": "object",
 						"properties": {
-							"position": {
-								"$ref": "#/$defs/BeamVector",
-								"default": [
-									-0.05,
-									0.0
+							"groups": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/BeamGroup"
+								},
+								"maxItems": 64
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"groups"
+						]
+					},
+					"BeamGroup": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 64,
+								"pattern": "^[A-Za-z0-9_-]+$"
+							},
+							"name": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 64,
+								"pattern": "^[^\\u0000-\\u0020\\u007F-\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]([^\\u0000-\\u001F\\u007F-\\u009F]*[^\\u0000-\\u0020\\u007F-\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])?$"
+							},
+							"enabled": {
+								"type": "boolean",
+								"default": true
+							},
+							"source": {
+								"$ref": "#/$defs/GroupSource"
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"id",
+							"name",
+							"source"
+						]
+					},
+					"GroupSource": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "distribution"
+									},
+									"species": {
+										"$ref": "#/$defs/Species"
+									},
+									"n_particles": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 1000000
+									},
+									"seed": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"current_a": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"frame": {
+										"$ref": "#/$defs/SourceFrame"
+									},
+									"revolve": {
+										"type": "boolean",
+										"default": false
+									},
+									"transverse": {
+										"$ref": "#/$defs/Transverse"
+									},
+									"energy": {
+										"$ref": "#/$defs/EnergyDistribution"
+									},
+									"time": {
+										"$ref": "#/$defs/TimeDistribution"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"species",
+									"n_particles",
+									"seed",
+									"frame",
+									"transverse",
+									"energy",
+									"time"
 								]
 							},
-							"direction": {
-								"anyOf": [
-									{
-										"$ref": "#/$defs/BeamVector"
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "particle_list"
 									},
-									{
-										"type": "null"
+									"asset": {
+										"$ref": "#/$defs/ParticleAsset"
 									}
-								],
-								"default": null
-							},
-							"energy_ev": {
-								"type": "number",
-								"format": "double",
-								"minimum": 0,
-								"default": 50.0
-							},
-							"energy_fwhm_ev": {
-								"type": "number",
-								"format": "double",
-								"minimum": 0,
-								"default": 0.0
-							},
-							"angle_fwhm_deg": {
-								"type": "number",
-								"format": "double",
-								"minimum": 0,
-								"default": 0.0
-							},
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"asset"
+								]
+							}
+						]
+					},
+					"Species": {
+						"type": "object",
+						"properties": {
 							"mass_amu": {
 								"type": "number",
 								"format": "double",
-								"default": 1.0,
 								"exclusiveMinimum": 0
 							},
 							"charge_number": {
 								"type": "integer",
 								"format": "int64",
-								"minimum": -9007199254740991,
-								"maximum": 9007199254740991,
-								"default": 1
-							},
-							"n_particles": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991,
-								"default": 100
-							},
-							"seed": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": -9007199254740991,
-								"maximum": 9007199254740991,
-								"default": 42
+								"minimum": -2147483648,
+								"maximum": 2147483647
 							}
 						},
-						"additionalProperties": false
+						"additionalProperties": false,
+						"required": [
+							"mass_amu",
+							"charge_number"
+						]
+					},
+					"SourceFrame": {
+						"type": "object",
+						"properties": {
+							"origin": {
+								"$ref": "#/$defs/BeamVector"
+							},
+							"axis": {
+								"$ref": "#/$defs/BeamVector"
+							},
+							"u": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"origin",
+							"axis"
+						]
 					},
 					"BeamVector": {
 						"anyOf": [
@@ -1945,6 +2177,438 @@
 								"minItems": 3,
 								"maxItems": 3
 							}
+						]
+					},
+					"Transverse": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "separable"
+									},
+									"position": {
+										"$ref": "#/$defs/PositionDistribution"
+									},
+									"direction": {
+										"$ref": "#/$defs/DirectionDistribution"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"position",
+									"direction"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "twiss"
+									},
+									"profile": {
+										"$ref": "#/$defs/TwissProfile"
+									},
+									"u": {
+										"$ref": "#/$defs/TwissPlane"
+									},
+									"v": {
+										"$ref": "#/$defs/TwissPlane"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"profile",
+									"u",
+									"v"
+								]
+							}
+						]
+					},
+					"PositionDistribution": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "point"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "line"
+									},
+									"half_extent_uvw": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"half_extent_uvw"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "disk"
+									},
+									"radius": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"inner_radius": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0,
+										"default": 0.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"radius"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "rectangle"
+									},
+									"half_width_u": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"half_width_v": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"half_width_u",
+									"half_width_v"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "gaussian"
+									},
+									"sigma_u": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"sigma_v": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"sigma_w": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0,
+										"default": 0.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"sigma_u",
+									"sigma_v"
+								]
+							}
+						]
+					},
+					"DirectionDistribution": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "parallel"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "gaussian"
+									},
+									"sigma_slope": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0,
+										"maximum": 1.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"sigma_slope"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "uniform_cone"
+									},
+									"half_angle_deg": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0,
+										"maximum": 90.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"half_angle_deg"
+								]
+							}
+						]
+					},
+					"TwissProfile": {
+						"type": "string",
+						"enum": [
+							"gaussian",
+							"kv"
+						]
+					},
+					"TwissPlane": {
+						"type": "object",
+						"properties": {
+							"alpha": {
+								"type": "number",
+								"format": "double"
+							},
+							"beta_m": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"emittance_m_rad": {
+								"type": "number",
+								"format": "double",
+								"minimum": 0
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"alpha",
+							"beta_m",
+							"emittance_m_rad"
+						]
+					},
+					"EnergyDistribution": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "fixed"
+									},
+									"value_ev": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"value_ev"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "uniform"
+									},
+									"min_ev": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"max_ev": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"min_ev",
+									"max_ev"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "gaussian"
+									},
+									"centre_ev": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"fwhm_ev": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"centre_ev",
+									"fwhm_ev"
+								]
+							}
+						]
+					},
+					"TimeDistribution": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "fixed"
+									},
+									"t_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": -1000.0,
+										"maximum": 1000.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"t_s"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "uniform"
+									},
+									"start_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": -1000.0,
+										"maximum": 1000.0
+									},
+									"end_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": -1000.0,
+										"maximum": 1000.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"start_s",
+									"end_s"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "gaussian"
+									},
+									"centre_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": -1000.0,
+										"maximum": 1000.0
+									},
+									"fwhm_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"centre_s",
+									"fwhm_s"
+								]
+							}
+						]
+					},
+					"ParticleAsset": {
+						"type": "object",
+						"properties": {
+							"sha256": {
+								"type": "string",
+								"minLength": 64,
+								"maxLength": 64,
+								"pattern": "^[0-9a-f]+$"
+							},
+							"n_particles": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 1000000
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"sha256",
+							"n_particles"
 						]
 					},
 					"IntegratorParams": {
@@ -2044,18 +2708,61 @@
 							"store_trajectories": {
 								"type": "boolean",
 								"default": false
+							},
+							"reference_ray": {
+								"$ref": "#/$defs/ReferenceRay"
 							}
 						},
 						"additionalProperties": false
 					},
+					"ReferenceRay": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"mode": {
+										"type": "string",
+										"const": "follow_group"
+									},
+									"group_id": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 64,
+										"pattern": "^[A-Za-z0-9_-]+$"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"mode",
+									"group_id"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"mode": {
+										"type": "string",
+										"const": "fixed"
+									},
+									"origin": {
+										"$ref": "#/$defs/BeamVector"
+									},
+									"direction": {
+										"$ref": "#/$defs/BeamVector"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"mode",
+									"origin",
+									"direction"
+								]
+							}
+						]
+					},
 					"SpaceChargeParams": {
 						"type": "object",
 						"properties": {
-							"beam_current_a": {
-								"type": "number",
-								"format": "double",
-								"exclusiveMinimum": 0
-							},
 							"r_max": {
 								"type": "number",
 								"format": "double",
@@ -2097,7 +2804,6 @@
 						},
 						"additionalProperties": false,
 						"required": [
-							"beam_current_a",
 							"r_max",
 							"z_min",
 							"z_max",
@@ -2350,7 +3056,7 @@
 					"RfDriveParams": {
 						"type": "object",
 						"properties": {
-							"electrode": {
+							"group_id": {
 								"type": "string",
 								"minLength": 1
 							},
@@ -2375,7 +3081,7 @@
 						},
 						"additionalProperties": false,
 						"required": [
-							"electrode",
+							"group_id",
 							"dc_offset_v",
 							"amplitude_v",
 							"freq_hz"
@@ -3073,7 +3779,7 @@
 								"$ref": "#/$defs/SolverParams"
 							},
 							"beam": {
-								"$ref": "#/$defs/BeamParams"
+								"$ref": "#/$defs/BeamGroups"
 							},
 							"integrator": {
 								"$ref": "#/$defs/IntegratorParams"
@@ -3200,74 +3906,174 @@
 						},
 						"additionalProperties": false
 					},
-					"BeamParams": {
+					"BeamGroups": {
 						"type": "object",
 						"properties": {
-							"position": {
-								"$ref": "#/$defs/BeamVector",
-								"default": [
-									-0.05,
-									0.0
+							"groups": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/BeamGroup"
+								},
+								"maxItems": 64
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"groups"
+						]
+					},
+					"BeamGroup": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 64,
+								"pattern": "^[A-Za-z0-9_-]+$"
+							},
+							"name": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 64,
+								"pattern": "^[^\\u0000-\\u0020\\u007F-\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]([^\\u0000-\\u001F\\u007F-\\u009F]*[^\\u0000-\\u0020\\u007F-\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])?$"
+							},
+							"enabled": {
+								"type": "boolean",
+								"default": true
+							},
+							"source": {
+								"$ref": "#/$defs/GroupSource"
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"id",
+							"name",
+							"source"
+						]
+					},
+					"GroupSource": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "distribution"
+									},
+									"species": {
+										"$ref": "#/$defs/Species"
+									},
+									"n_particles": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 1000000
+									},
+									"seed": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"current_a": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"frame": {
+										"$ref": "#/$defs/SourceFrame"
+									},
+									"revolve": {
+										"type": "boolean",
+										"default": false
+									},
+									"transverse": {
+										"$ref": "#/$defs/Transverse"
+									},
+									"energy": {
+										"$ref": "#/$defs/EnergyDistribution"
+									},
+									"time": {
+										"$ref": "#/$defs/TimeDistribution"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"species",
+									"n_particles",
+									"seed",
+									"frame",
+									"transverse",
+									"energy",
+									"time"
 								]
 							},
-							"direction": {
-								"anyOf": [
-									{
-										"$ref": "#/$defs/BeamVector"
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "particle_list"
 									},
-									{
-										"type": "null"
+									"asset": {
+										"$ref": "#/$defs/ParticleAsset"
 									}
-								],
-								"default": null
-							},
-							"energy_ev": {
-								"type": "number",
-								"format": "double",
-								"minimum": 0,
-								"default": 50.0
-							},
-							"energy_fwhm_ev": {
-								"type": "number",
-								"format": "double",
-								"minimum": 0,
-								"default": 0.0
-							},
-							"angle_fwhm_deg": {
-								"type": "number",
-								"format": "double",
-								"minimum": 0,
-								"default": 0.0
-							},
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"asset"
+								]
+							}
+						]
+					},
+					"Species": {
+						"type": "object",
+						"properties": {
 							"mass_amu": {
 								"type": "number",
 								"format": "double",
-								"default": 1.0,
 								"exclusiveMinimum": 0
 							},
 							"charge_number": {
 								"type": "integer",
 								"format": "int64",
-								"minimum": -9007199254740991,
-								"maximum": 9007199254740991,
-								"default": 1
-							},
-							"n_particles": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991,
-								"default": 100
-							},
-							"seed": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": -9007199254740991,
-								"maximum": 9007199254740991,
-								"default": 42
+								"minimum": -2147483648,
+								"maximum": 2147483647
 							}
 						},
-						"additionalProperties": false
+						"additionalProperties": false,
+						"required": [
+							"mass_amu",
+							"charge_number"
+						]
+					},
+					"SourceFrame": {
+						"type": "object",
+						"properties": {
+							"origin": {
+								"$ref": "#/$defs/BeamVector"
+							},
+							"axis": {
+								"$ref": "#/$defs/BeamVector"
+							},
+							"u": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"origin",
+							"axis"
+						]
 					},
 					"BeamVector": {
 						"anyOf": [
@@ -3289,6 +4095,438 @@
 								"minItems": 3,
 								"maxItems": 3
 							}
+						]
+					},
+					"Transverse": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "separable"
+									},
+									"position": {
+										"$ref": "#/$defs/PositionDistribution"
+									},
+									"direction": {
+										"$ref": "#/$defs/DirectionDistribution"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"position",
+									"direction"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "twiss"
+									},
+									"profile": {
+										"$ref": "#/$defs/TwissProfile"
+									},
+									"u": {
+										"$ref": "#/$defs/TwissPlane"
+									},
+									"v": {
+										"$ref": "#/$defs/TwissPlane"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"profile",
+									"u",
+									"v"
+								]
+							}
+						]
+					},
+					"PositionDistribution": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "point"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "line"
+									},
+									"half_extent_uvw": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"half_extent_uvw"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "disk"
+									},
+									"radius": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"inner_radius": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0,
+										"default": 0.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"radius"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "rectangle"
+									},
+									"half_width_u": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"half_width_v": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"half_width_u",
+									"half_width_v"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "gaussian"
+									},
+									"sigma_u": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"sigma_v": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"sigma_w": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0,
+										"default": 0.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"sigma_u",
+									"sigma_v"
+								]
+							}
+						]
+					},
+					"DirectionDistribution": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "parallel"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "gaussian"
+									},
+									"sigma_slope": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0,
+										"maximum": 1.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"sigma_slope"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "uniform_cone"
+									},
+									"half_angle_deg": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0,
+										"maximum": 90.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"half_angle_deg"
+								]
+							}
+						]
+					},
+					"TwissProfile": {
+						"type": "string",
+						"enum": [
+							"gaussian",
+							"kv"
+						]
+					},
+					"TwissPlane": {
+						"type": "object",
+						"properties": {
+							"alpha": {
+								"type": "number",
+								"format": "double"
+							},
+							"beta_m": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"emittance_m_rad": {
+								"type": "number",
+								"format": "double",
+								"minimum": 0
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"alpha",
+							"beta_m",
+							"emittance_m_rad"
+						]
+					},
+					"EnergyDistribution": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "fixed"
+									},
+									"value_ev": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"value_ev"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "uniform"
+									},
+									"min_ev": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"max_ev": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"min_ev",
+									"max_ev"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "gaussian"
+									},
+									"centre_ev": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"fwhm_ev": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"centre_ev",
+									"fwhm_ev"
+								]
+							}
+						]
+					},
+					"TimeDistribution": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "fixed"
+									},
+									"t_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": -1000.0,
+										"maximum": 1000.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"t_s"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "uniform"
+									},
+									"start_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": -1000.0,
+										"maximum": 1000.0
+									},
+									"end_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": -1000.0,
+										"maximum": 1000.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"start_s",
+									"end_s"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "gaussian"
+									},
+									"centre_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": -1000.0,
+										"maximum": 1000.0
+									},
+									"fwhm_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"centre_s",
+									"fwhm_s"
+								]
+							}
+						]
+					},
+					"ParticleAsset": {
+						"type": "object",
+						"properties": {
+							"sha256": {
+								"type": "string",
+								"minLength": 64,
+								"maxLength": 64,
+								"pattern": "^[0-9a-f]+$"
+							},
+							"n_particles": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 1000000
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"sha256",
+							"n_particles"
 						]
 					},
 					"IntegratorParams": {
@@ -3388,18 +4626,61 @@
 							"store_trajectories": {
 								"type": "boolean",
 								"default": false
+							},
+							"reference_ray": {
+								"$ref": "#/$defs/ReferenceRay"
 							}
 						},
 						"additionalProperties": false
 					},
+					"ReferenceRay": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"mode": {
+										"type": "string",
+										"const": "follow_group"
+									},
+									"group_id": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 64,
+										"pattern": "^[A-Za-z0-9_-]+$"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"mode",
+									"group_id"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"mode": {
+										"type": "string",
+										"const": "fixed"
+									},
+									"origin": {
+										"$ref": "#/$defs/BeamVector"
+									},
+									"direction": {
+										"$ref": "#/$defs/BeamVector"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"mode",
+									"origin",
+									"direction"
+								]
+							}
+						]
+					},
 					"SpaceChargeParams": {
 						"type": "object",
 						"properties": {
-							"beam_current_a": {
-								"type": "number",
-								"format": "double",
-								"exclusiveMinimum": 0
-							},
 							"r_max": {
 								"type": "number",
 								"format": "double",
@@ -3441,7 +4722,6 @@
 						},
 						"additionalProperties": false,
 						"required": [
-							"beam_current_a",
 							"r_max",
 							"z_min",
 							"z_max",
@@ -3694,7 +4974,7 @@
 					"RfDriveParams": {
 						"type": "object",
 						"properties": {
-							"electrode": {
+							"group_id": {
 								"type": "string",
 								"minLength": 1
 							},
@@ -3719,7 +4999,7 @@
 						},
 						"additionalProperties": false,
 						"required": [
-							"electrode",
+							"group_id",
 							"dc_offset_v",
 							"amplitude_v",
 							"freq_hz"
@@ -4408,7 +5688,7 @@
 								"$ref": "#/$defs/SolverParams"
 							},
 							"beam": {
-								"$ref": "#/$defs/BeamParams"
+								"$ref": "#/$defs/BeamGroups"
 							},
 							"integrator": {
 								"$ref": "#/$defs/IntegratorParams"
@@ -4535,74 +5815,174 @@
 						},
 						"additionalProperties": false
 					},
-					"BeamParams": {
+					"BeamGroups": {
 						"type": "object",
 						"properties": {
-							"position": {
-								"$ref": "#/$defs/BeamVector",
-								"default": [
-									-0.05,
-									0.0
+							"groups": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/BeamGroup"
+								},
+								"maxItems": 64
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"groups"
+						]
+					},
+					"BeamGroup": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 64,
+								"pattern": "^[A-Za-z0-9_-]+$"
+							},
+							"name": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 64,
+								"pattern": "^[^\\u0000-\\u0020\\u007F-\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]([^\\u0000-\\u001F\\u007F-\\u009F]*[^\\u0000-\\u0020\\u007F-\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])?$"
+							},
+							"enabled": {
+								"type": "boolean",
+								"default": true
+							},
+							"source": {
+								"$ref": "#/$defs/GroupSource"
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"id",
+							"name",
+							"source"
+						]
+					},
+					"GroupSource": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "distribution"
+									},
+									"species": {
+										"$ref": "#/$defs/Species"
+									},
+									"n_particles": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 1000000
+									},
+									"seed": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"current_a": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"frame": {
+										"$ref": "#/$defs/SourceFrame"
+									},
+									"revolve": {
+										"type": "boolean",
+										"default": false
+									},
+									"transverse": {
+										"$ref": "#/$defs/Transverse"
+									},
+									"energy": {
+										"$ref": "#/$defs/EnergyDistribution"
+									},
+									"time": {
+										"$ref": "#/$defs/TimeDistribution"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"species",
+									"n_particles",
+									"seed",
+									"frame",
+									"transverse",
+									"energy",
+									"time"
 								]
 							},
-							"direction": {
-								"anyOf": [
-									{
-										"$ref": "#/$defs/BeamVector"
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "particle_list"
 									},
-									{
-										"type": "null"
+									"asset": {
+										"$ref": "#/$defs/ParticleAsset"
 									}
-								],
-								"default": null
-							},
-							"energy_ev": {
-								"type": "number",
-								"format": "double",
-								"minimum": 0,
-								"default": 50.0
-							},
-							"energy_fwhm_ev": {
-								"type": "number",
-								"format": "double",
-								"minimum": 0,
-								"default": 0.0
-							},
-							"angle_fwhm_deg": {
-								"type": "number",
-								"format": "double",
-								"minimum": 0,
-								"default": 0.0
-							},
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"asset"
+								]
+							}
+						]
+					},
+					"Species": {
+						"type": "object",
+						"properties": {
 							"mass_amu": {
 								"type": "number",
 								"format": "double",
-								"default": 1.0,
 								"exclusiveMinimum": 0
 							},
 							"charge_number": {
 								"type": "integer",
 								"format": "int64",
-								"minimum": -9007199254740991,
-								"maximum": 9007199254740991,
-								"default": 1
-							},
-							"n_particles": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": 1,
-								"maximum": 9007199254740991,
-								"default": 100
-							},
-							"seed": {
-								"type": "integer",
-								"format": "int64",
-								"minimum": -9007199254740991,
-								"maximum": 9007199254740991,
-								"default": 42
+								"minimum": -2147483648,
+								"maximum": 2147483647
 							}
 						},
-						"additionalProperties": false
+						"additionalProperties": false,
+						"required": [
+							"mass_amu",
+							"charge_number"
+						]
+					},
+					"SourceFrame": {
+						"type": "object",
+						"properties": {
+							"origin": {
+								"$ref": "#/$defs/BeamVector"
+							},
+							"axis": {
+								"$ref": "#/$defs/BeamVector"
+							},
+							"u": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"origin",
+							"axis"
+						]
 					},
 					"BeamVector": {
 						"anyOf": [
@@ -4624,6 +6004,438 @@
 								"minItems": 3,
 								"maxItems": 3
 							}
+						]
+					},
+					"Transverse": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "separable"
+									},
+									"position": {
+										"$ref": "#/$defs/PositionDistribution"
+									},
+									"direction": {
+										"$ref": "#/$defs/DirectionDistribution"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"position",
+									"direction"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "twiss"
+									},
+									"profile": {
+										"$ref": "#/$defs/TwissProfile"
+									},
+									"u": {
+										"$ref": "#/$defs/TwissPlane"
+									},
+									"v": {
+										"$ref": "#/$defs/TwissPlane"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"profile",
+									"u",
+									"v"
+								]
+							}
+						]
+					},
+					"PositionDistribution": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "point"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "line"
+									},
+									"half_extent_uvw": {
+										"type": "array",
+										"items": {
+											"type": "number",
+											"format": "double"
+										},
+										"minItems": 3,
+										"maxItems": 3
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"half_extent_uvw"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "disk"
+									},
+									"radius": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"inner_radius": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0,
+										"default": 0.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"radius"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "rectangle"
+									},
+									"half_width_u": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"half_width_v": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"half_width_u",
+									"half_width_v"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "gaussian"
+									},
+									"sigma_u": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"sigma_v": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"sigma_w": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0,
+										"default": 0.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"sigma_u",
+									"sigma_v"
+								]
+							}
+						]
+					},
+					"DirectionDistribution": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "parallel"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "gaussian"
+									},
+									"sigma_slope": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0,
+										"maximum": 1.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"sigma_slope"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "uniform_cone"
+									},
+									"half_angle_deg": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0,
+										"maximum": 90.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"half_angle_deg"
+								]
+							}
+						]
+					},
+					"TwissProfile": {
+						"type": "string",
+						"enum": [
+							"gaussian",
+							"kv"
+						]
+					},
+					"TwissPlane": {
+						"type": "object",
+						"properties": {
+							"alpha": {
+								"type": "number",
+								"format": "double"
+							},
+							"beta_m": {
+								"type": "number",
+								"format": "double",
+								"exclusiveMinimum": 0
+							},
+							"emittance_m_rad": {
+								"type": "number",
+								"format": "double",
+								"minimum": 0
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"alpha",
+							"beta_m",
+							"emittance_m_rad"
+						]
+					},
+					"EnergyDistribution": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "fixed"
+									},
+									"value_ev": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"value_ev"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "uniform"
+									},
+									"min_ev": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"max_ev": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"min_ev",
+									"max_ev"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "gaussian"
+									},
+									"centre_ev": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"fwhm_ev": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"centre_ev",
+									"fwhm_ev"
+								]
+							}
+						]
+					},
+					"TimeDistribution": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "fixed"
+									},
+									"t_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": -1000.0,
+										"maximum": 1000.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"t_s"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "uniform"
+									},
+									"start_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": -1000.0,
+										"maximum": 1000.0
+									},
+									"end_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": -1000.0,
+										"maximum": 1000.0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"start_s",
+									"end_s"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "gaussian"
+									},
+									"centre_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": -1000.0,
+										"maximum": 1000.0
+									},
+									"fwhm_s": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"centre_s",
+									"fwhm_s"
+								]
+							}
+						]
+					},
+					"ParticleAsset": {
+						"type": "object",
+						"properties": {
+							"sha256": {
+								"type": "string",
+								"minLength": 64,
+								"maxLength": 64,
+								"pattern": "^[0-9a-f]+$"
+							},
+							"n_particles": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 1000000
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"sha256",
+							"n_particles"
 						]
 					},
 					"IntegratorParams": {
@@ -4723,18 +6535,61 @@
 							"store_trajectories": {
 								"type": "boolean",
 								"default": false
+							},
+							"reference_ray": {
+								"$ref": "#/$defs/ReferenceRay"
 							}
 						},
 						"additionalProperties": false
 					},
+					"ReferenceRay": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"mode": {
+										"type": "string",
+										"const": "follow_group"
+									},
+									"group_id": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 64,
+										"pattern": "^[A-Za-z0-9_-]+$"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"mode",
+									"group_id"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"mode": {
+										"type": "string",
+										"const": "fixed"
+									},
+									"origin": {
+										"$ref": "#/$defs/BeamVector"
+									},
+									"direction": {
+										"$ref": "#/$defs/BeamVector"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"mode",
+									"origin",
+									"direction"
+								]
+							}
+						]
+					},
 					"SpaceChargeParams": {
 						"type": "object",
 						"properties": {
-							"beam_current_a": {
-								"type": "number",
-								"format": "double",
-								"exclusiveMinimum": 0
-							},
 							"r_max": {
 								"type": "number",
 								"format": "double",
@@ -4776,7 +6631,6 @@
 						},
 						"additionalProperties": false,
 						"required": [
-							"beam_current_a",
 							"r_max",
 							"z_min",
 							"z_max",
@@ -5029,7 +6883,7 @@
 					"RfDriveParams": {
 						"type": "object",
 						"properties": {
-							"electrode": {
+							"group_id": {
 								"type": "string",
 								"minLength": 1
 							},
@@ -5054,7 +6908,7 @@
 						},
 						"additionalProperties": false,
 						"required": [
-							"electrode",
+							"group_id",
 							"dc_offset_v",
 							"amplitude_v",
 							"freq_hz"
@@ -5134,6 +6988,297 @@
 							"plane",
 							"slit"
 						]
+					},
+					"MeshReplacement": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"revision": {
+								"type": "string"
+							},
+							"data": {
+								"$ref": "#/$defs/SerializedGeometry"
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"id",
+							"revision",
+							"data"
+						]
+					},
+					"SerializedGeometry": {
+						"type": "object",
+						"properties": {
+							"version": {
+								"const": 1
+							},
+							"units": {
+								"$ref": "#/$defs/Units"
+							},
+							"symmetry": {
+								"$ref": "#/$defs/Symmetry",
+								"default": "none"
+							},
+							"vertices": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Vertex"
+								}
+							},
+							"edges": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Edge"
+								}
+							},
+							"faces": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Face"
+								}
+							},
+							"boundingBox": {
+								"$ref": "#/$defs/BoundingBox"
+							},
+							"groups": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Group"
+								}
+							},
+							"groupOrder": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"importSource": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/GeometryImportSource"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"version",
+							"units",
+							"vertices",
+							"edges",
+							"faces",
+							"boundingBox",
+							"groups",
+							"groupOrder"
+						]
+					},
+					"Units": {
+						"type": "string",
+						"enum": [
+							"m"
+						]
+					},
+					"Symmetry": {
+						"type": "string",
+						"enum": [
+							"none",
+							"axisymmetric",
+							"planar"
+						]
+					},
+					"Vertex": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"position": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"id",
+							"position"
+						]
+					},
+					"Edge": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"v0": {
+								"type": "string"
+							},
+							"v1": {
+								"type": "string"
+							},
+							"faceIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"id",
+							"v0",
+							"v1"
+						]
+					},
+					"Face": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"vertexIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"edgeIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"id",
+							"vertexIds",
+							"edgeIds"
+						]
+					},
+					"BoundingBox": {
+						"type": "object",
+						"properties": {
+							"size": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							},
+							"voltage": {
+								"type": "number",
+								"format": "double"
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"size",
+							"voltage"
+						]
+					},
+					"Group": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"color": {
+								"type": "string"
+							},
+							"voltage": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"faceIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							},
+							"edgeIds": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"default": []
+							},
+							"transparent": {
+								"type": "boolean"
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"id",
+							"name",
+							"color",
+							"voltage"
+						]
+					},
+					"GeometryImportSource": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "stl"
+									},
+									"mode": {
+										"$ref": "#/$defs/StlMode"
+									},
+									"filename": {
+										"type": "string",
+										"minLength": 1
+									},
+									"unitScaleMeters": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"componentCount": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"mode",
+									"filename",
+									"unitScaleMeters",
+									"componentCount"
+								]
+							}
+						]
+					},
+					"StlMode": {
+						"type": "string",
+						"enum": [
+							"run_only"
+						]
 					}
 				},
 				"title": "Input",
@@ -5162,6 +7307,9 @@
 					},
 					"params": {
 						"$ref": "#/$defs/IonOpticsParams"
+					},
+					"geometry": {
+						"$ref": "#/$defs/MeshReplacement"
 					}
 				},
 				"additionalProperties": false,
@@ -5176,7 +7324,7 @@
 						"format": "date-time"
 					}
 				},
-				"title": "Model",
+				"title": "Output",
 				"type": "object",
 				"properties": {
 					"id": {
@@ -5221,6 +7369,9 @@
 					},
 					"updatedAt": {
 						"$ref": "#/$defs/Timestamp"
+					},
+					"geometryRevision": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -5234,6 +7385,144 @@
 					"isTemplate",
 					"createdAt",
 					"updatedAt"
+				]
+			}
+		},
+		"particleLists.get": {
+			"input": {
+				"required": [
+					"id"
+				],
+				"title": "Input",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				},
+				"additionalProperties": false
+			},
+			"output": {
+				"$defs": {
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"title": "ParticleList",
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"sha256": {
+						"type": "string",
+						"minLength": 64,
+						"maxLength": 64,
+						"pattern": "^[0-9a-f]+$"
+					},
+					"nParticles": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 1,
+						"maximum": 1000000
+					},
+					"byteSize": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 1,
+						"maximum": 9007199254740991
+					},
+					"createdAt": {
+						"$ref": "#/$defs/Timestamp"
+					},
+					"origin": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"sha256",
+					"nParticles",
+					"byteSize",
+					"createdAt",
+					"origin"
+				]
+			}
+		},
+		"particleLists.list": {
+			"input": {
+				"additionalProperties": false,
+				"title": "Input",
+				"type": "object"
+			},
+			"output": {
+				"$defs": {
+					"ParticleList": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"sha256": {
+								"type": "string",
+								"minLength": 64,
+								"maxLength": 64,
+								"pattern": "^[0-9a-f]+$"
+							},
+							"nParticles": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 1000000
+							},
+							"byteSize": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"createdAt": {
+								"$ref": "#/$defs/Timestamp"
+							},
+							"origin": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"sha256",
+							"nParticles",
+							"byteSize",
+							"createdAt",
+							"origin"
+						]
+					},
+					"Timestamp": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/ParticleList"
+						}
+					}
+				},
+				"required": [
+					"items"
 				]
 			}
 		},
@@ -5582,7 +7871,16 @@
 							"runId": {
 								"type": "string"
 							},
-							"summary": true,
+							"summary": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/ResultSummary"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
 							"distributions": {
 								"anyOf": [
 									{
@@ -5644,6 +7942,456 @@
 							"createdAt"
 						]
 					},
+					"ResultSummary": {
+						"type": "object",
+						"properties": {
+							"n_launched": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0,
+								"maximum": 9007199254740991
+							},
+							"n_transmitted": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0,
+								"maximum": 9007199254740991
+							},
+							"transmission": {
+								"format": "double",
+								"type": "number"
+							},
+							"launched_current_a": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"transmitted_current_a": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"net_transmitted_current_a": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"exit_energy_mean_ev": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"exit_energy_std_ev": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"exit_energy_fwhm_ev": {
+								"format": "double",
+								"type": [
+									"number",
+									"null"
+								]
+							},
+							"spot_mean_m": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"spot_std_m": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"spot_fwhm_m": {
+								"format": "double",
+								"type": [
+									"number",
+									"null"
+								]
+							},
+							"spot_std_xyz_m": {
+								"type": [
+									"array",
+									"null"
+								],
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							},
+							"spot_radius_rms_m": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"spot_radius_std_m": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"elapsed_mean_s": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"elapsed_std_s": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"arrival_mean_s": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"arrival_std_s": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"termination_by_reason": {
+								"additionalProperties": {
+									"type": "integer",
+									"format": "int64"
+								},
+								"type": [
+									"object",
+									"null"
+								]
+							},
+							"domain": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/ResultDomain"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"transmission_curve": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/TransmissionCurve"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"spot_axes": {
+								"type": [
+									"array",
+									"null"
+								],
+								"items": {
+									"$ref": "#/$defs/SpotAxis"
+								}
+							},
+							"groups": {
+								"items": {
+									"$ref": "#/$defs/GroupSummary"
+								},
+								"type": "array"
+							}
+						},
+						"required": [
+							"n_launched",
+							"n_transmitted",
+							"transmission",
+							"launched_current_a",
+							"transmitted_current_a",
+							"net_transmitted_current_a",
+							"exit_energy_mean_ev",
+							"exit_energy_std_ev",
+							"exit_energy_fwhm_ev",
+							"spot_mean_m",
+							"spot_std_m",
+							"spot_fwhm_m",
+							"spot_std_xyz_m",
+							"spot_radius_rms_m",
+							"spot_radius_std_m",
+							"elapsed_mean_s",
+							"elapsed_std_s",
+							"arrival_mean_s",
+							"arrival_std_s",
+							"termination_by_reason",
+							"domain",
+							"transmission_curve",
+							"spot_axes",
+							"groups"
+						]
+					},
+					"ResultDomain": {
+						"type": "string",
+						"enum": [
+							"axisym",
+							"cartesian_2d",
+							"cartesian_3d"
+						]
+					},
+					"TransmissionCurve": {
+						"type": "object",
+						"properties": {
+							"energies_ev": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								}
+							},
+							"transmission": {
+								"items": {
+									"type": [
+										"number",
+										"null"
+									],
+									"format": "double"
+								},
+								"type": "array"
+							}
+						},
+						"required": [
+							"energies_ev",
+							"transmission"
+						]
+					},
+					"SpotAxis": {
+						"type": "object",
+						"properties": {
+							"axis": {
+								"type": "array",
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							},
+							"mean_m": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"std_m": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							}
+						},
+						"required": [
+							"axis",
+							"mean_m",
+							"std_m"
+						]
+					},
+					"GroupSummary": {
+						"type": "object",
+						"properties": {
+							"name": {
+								"type": "string"
+							},
+							"n_launched": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0,
+								"maximum": 9007199254740991
+							},
+							"n_transmitted": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0,
+								"maximum": 9007199254740991
+							},
+							"transmission": {
+								"format": "double",
+								"type": "number"
+							},
+							"launched_current_a": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"transmitted_current_a": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"net_transmitted_current_a": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"exit_energy_mean_ev": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"exit_energy_std_ev": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"exit_energy_fwhm_ev": {
+								"format": "double",
+								"type": [
+									"number",
+									"null"
+								]
+							},
+							"spot_mean_m": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"spot_std_m": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"spot_fwhm_m": {
+								"format": "double",
+								"type": [
+									"number",
+									"null"
+								]
+							},
+							"spot_std_xyz_m": {
+								"type": [
+									"array",
+									"null"
+								],
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 3,
+								"maxItems": 3
+							},
+							"spot_radius_rms_m": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"spot_radius_std_m": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"elapsed_mean_s": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"elapsed_std_s": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"arrival_mean_s": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"arrival_std_s": {
+								"type": [
+									"number",
+									"null"
+								],
+								"format": "double"
+							},
+							"termination_by_reason": {
+								"additionalProperties": {
+									"type": "integer",
+									"format": "int64"
+								},
+								"type": [
+									"object",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"name",
+							"n_launched",
+							"n_transmitted",
+							"transmission",
+							"launched_current_a",
+							"transmitted_current_a",
+							"net_transmitted_current_a",
+							"exit_energy_mean_ev",
+							"exit_energy_std_ev",
+							"exit_energy_fwhm_ev",
+							"spot_mean_m",
+							"spot_std_m",
+							"spot_fwhm_m",
+							"spot_std_xyz_m",
+							"spot_radius_rms_m",
+							"spot_radius_std_m",
+							"elapsed_mean_s",
+							"elapsed_std_s",
+							"arrival_mean_s",
+							"arrival_std_s",
+							"termination_by_reason"
+						]
+					},
 					"ResultDistributions": {
 						"type": "object",
 						"properties": {
@@ -5676,12 +8424,52 @@
 										"type": "null"
 									}
 								]
+							},
+							"exit_elapsed_s": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Histogram"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"exit_radii_m": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Histogram"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"exit_times_s": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Histogram"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"groups": {
+								"items": {
+									"$ref": "#/$defs/GroupDistributions"
+								},
+								"type": "array"
 							}
 						},
 						"required": [
 							"input_energies_ev",
 							"exit_energies_ev",
-							"exit_positions_m"
+							"exit_positions_m",
+							"exit_elapsed_s",
+							"exit_radii_m",
+							"exit_times_s",
+							"groups"
 						]
 					},
 					"Histogram": {
@@ -5719,6 +8507,83 @@
 							"max",
 							"mean",
 							"bins"
+						]
+					},
+					"GroupDistributions": {
+						"type": "object",
+						"properties": {
+							"name": {
+								"type": "string"
+							},
+							"input_energies_ev": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Histogram"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"exit_energies_ev": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Histogram"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"exit_positions_m": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Histogram"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"exit_elapsed_s": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Histogram"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"exit_radii_m": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Histogram"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"exit_times_s": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Histogram"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"required": [
+							"name",
+							"input_energies_ev",
+							"exit_energies_ev",
+							"exit_positions_m",
+							"exit_elapsed_s",
+							"exit_radii_m",
+							"exit_times_s"
 						]
 					},
 					"TerminationStats": {
@@ -6370,7 +9235,8 @@
 						"type": "string",
 						"enum": [
 							"result",
-							"field"
+							"field",
+							"state"
 						]
 					}
 				},
@@ -6405,7 +9271,8 @@
 						"type": "string",
 						"enum": [
 							"result",
-							"field"
+							"field",
+							"state"
 						]
 					}
 				},
@@ -7200,7 +10067,8 @@
 						"type": "string",
 						"enum": [
 							"result",
-							"field"
+							"field",
+							"state"
 						]
 					}
 				},

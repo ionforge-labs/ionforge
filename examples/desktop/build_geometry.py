@@ -4,7 +4,8 @@ The lens is three rings, each drawn as its cross-section in the (r, z)
 half-plane with ``RzRect``. An axisymmetric model needs R-Z primitives: a
 geometry of 3-D mesh primitives (``Cylinder``, ``AnnularDisk`` and so on) is
 stored, but the app refuses to run it. The beam and solver settings come from
-the app's "Einzel Lens" template.
+the app's "Einzel Lens" template: its parameters hold the whole beam (every
+group in full) and the reference ray, so they are passed on as they are.
 
 Needs the IonForge desktop app installed. Run::
 
@@ -62,8 +63,11 @@ def main() -> int:
         run = model.run().wait(timeout=600)
         run.raise_for_status()
         summary = run.result().summary
-        print(f"transmission: {summary['transmission']:.3f}")
-        print(f"spot size (FWHM): {summary['psf_fwhm_m'] * 1e6:.1f} um")
+        if summary is None:
+            raise SystemExit(f"run {run.id} has no summary")
+        print(f"transmission: {summary.transmission:.3f}")
+        if summary.spot_fwhm_m is not None:
+            print(f"spot size (FWHM): {summary.spot_fwhm_m * 1e6:.1f} um")
     return 0
 
 

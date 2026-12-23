@@ -49,9 +49,12 @@ def main() -> int:
         model = engine.models.clone(
             template_id=templates["Einzel Lens"].id, project_id=project.id, name="E"
         )
-        params = copy.deepcopy(model.params or {})
-        params.setdefault("beam", {})["n_particles"] = 100_000
-        run = model.run(params=params)
+        # A beam override of one run is the whole list of groups, each in full.
+        beam = copy.deepcopy(model.params["beam"])
+        for group in beam["groups"]:
+            if group["source"]["kind"] == "distribution":
+                group["source"]["n_particles"] = 100_000
+        run = model.run(params={"beam": beam})
         try:
             run.wait(timeout=1.0)
         except EngineTimeout as exc:

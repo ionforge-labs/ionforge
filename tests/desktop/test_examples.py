@@ -25,6 +25,8 @@ NAMES = [
     "voltage_scan",
     "voltage_search",
     "handle_errors",
+    "two_species",
+    "particle_list_round_trip",
 ]
 
 pytestmark = pytest.mark.skipif(
@@ -98,6 +100,13 @@ def test_example_runs_on_the_fake_engine(name: str, tmp_path: Path) -> None:
         assert (tmp_path / "work" / "voltage_scan.csv").read_text().count("\n") == 7
     if name == "quickstart":
         assert "potential: (4, 6)" in out
+    if name == "two_species":
+        lines = out.splitlines()
+        assert any(line.split()[:2] == ["Ar+", "100"] for line in lines)
+        assert "  Kr+: 82 particles passed" in lines
+    if name == "particle_list_round_trip":
+        assert "11 rays, read back unchanged" in out
+        assert "the final state of 50 particles" in out
 
 
 @pytest.mark.skipif(

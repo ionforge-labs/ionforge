@@ -6,6 +6,7 @@ canonical text each one becomes, and refused files.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import random
 import struct
@@ -101,7 +102,7 @@ def test_each_input_becomes_its_canonical_text_and_hash(
     expected = (DATA / f"{canonical}.canonical.ifp.csv").read_bytes()
     pl = ParticleList.read(DATA / f"{name}.ifp.csv", species=species)
     assert pl.to_bytes() == expected
-    assert pl.sha256() == sha
+    assert hashlib.sha256(pl.to_bytes()).hexdigest() == sha
 
 
 @pytest.mark.parametrize("canonical", ["list-01", "list-02", "list-03"])
@@ -164,7 +165,7 @@ def test_negative_zero_reads_exactly_and_writes_as_zero() -> None:
     assert row.current_a == 0.0
     assert pl.to_bytes() == (HEAD + "0e0,0e0,0e0,0e0,0e0,1e0,0e0,4e1,1,0e0\n").encode()
     positive = ParticleList([_row(current_a=0.0)])
-    assert pl.sha256() == positive.sha256()
+    assert pl.to_bytes() == positive.to_bytes()
 
 
 @pytest.mark.parametrize(

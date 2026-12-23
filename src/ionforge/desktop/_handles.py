@@ -51,7 +51,8 @@ class _ModelActions:
         """Start a run of this model and return it without waiting.
 
         :param params: Parameter overrides for this run only. By default the
-            run uses the model's parameters.
+            run uses the model's parameters. A ``beam`` here replaces the
+            whole beam for this run: see :meth:`ModelRuns.create`.
         :param kind: The run kind; the engine's default is a full simulation.
         :param parent_run_id: A completed run of this model. With
             ``kind="trace_only"``, the run re-traces particles on that run's
@@ -118,8 +119,11 @@ class _ModelActions:
         )
 
 
-class Model(gen.ModelsCreateOutput, _ModelActions):
-    """A model, with methods to run, change and export it."""
+class Model(gen.ModelsUpdateOutput, gen.ModelsCreateOutput, _ModelActions):
+    """A model, with methods to run, change and export it.
+
+    ``geometry_revision`` is set only on the reply of :meth:`Models.update`.
+    """
 
     _engine: Engine = PrivateAttr()
 
@@ -177,10 +181,19 @@ class _RunActions:
     def result(self) -> ResultsListItem:
         """Return the result of a completed run.
 
-        The result has the run's summary (``result.summary``, a dict of the
-        solver's metrics, such as ``transmission``: each value is a number,
-        ``None``, a list of numbers, or a dict of such lists), the warnings,
-        and histograms of the particle distributions.
+        ``result.summary`` has the statistics of all particles
+        (``transmission``, ``spot_fwhm_m``, ``exit_energy_mean_ev`` and so
+        on; a statistic with too few samples is ``None``) and
+        ``result.summary.groups``, one entry for each beam group in beam
+        order with the group's ``name`` and the same statistics.
+        ``result.distributions`` has a histogram of each observable for all
+        particles, and ``result.distributions.groups`` the same for each
+        group; a histogram with no sample is ``None``. A width named FWHM is
+        2.3548200450309493 times the standard deviation. The result also has
+        the warnings and the transmission rule of the run.
+
+        For a run that a version of the app before 0.2.0-pre.7 made,
+        ``summary.domain`` is ``None`` and both ``groups`` lists are empty.
 
         :raises RunFailed: when this snapshot's status is not ``completed``.
         :raises NotFoundError: when the run has no result.
@@ -214,6 +227,21 @@ class _RunActions:
         """
         return self._engine.runs.export_result_file(
             self.id, name, path, overwrite=overwrite, timeout=timeout
+        )
+
+    def export_particles(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        overwrite: bool = False,
+        timeout: TimeoutArg = DEFAULT,
+    ) -> RunsExportResultFileOutput:
+        """Write the final state of every launched particle to *path*.
+
+        See :meth:`Runs.export_particles` for the file and the parameters.
+        """
+        return self._engine.runs.export_particles(
+            self.id, path, overwrite=overwrite, timeout=timeout
         )
 
 

@@ -103,7 +103,7 @@ def test_a_byte_order_mark_on_the_first_line_is_ignored(
 ) -> None:
     started = time.monotonic()
     engine = start_fake("bom", start_timeout=5)
-    assert engine.info.protocol == 0
+    assert engine.info.protocol == 1
     assert time.monotonic() - started < 4
     assert engine.call("fake.echo", {"a": 1}) == {"a": 1}
 
@@ -136,8 +136,8 @@ def test_bad_input_raises_value_error_before_the_call(start_fake: StartFake) -> 
         template_id="template-einzel", project_id=project.id, name="M"
     )
     before = engine.call("fake.stats").get("models.runs.create", 0)
-    with pytest.raises(ValueError, match="n_particles"):
-        model.run(params={"beam": {"n_particles": 0}})
+    with pytest.raises(ValueError, match="groups"):
+        model.run(params={"beam": {"n_particles": 7}})
     with pytest.raises(ValueError):
         engine.runs.export_result_file("r", "bogus", "/tmp/x")  # type: ignore[arg-type]  # wrong on purpose
     assert engine.call("fake.stats").get("models.runs.create", 0) == before

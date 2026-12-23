@@ -7,6 +7,7 @@ import threading
 import weakref
 from collections.abc import Mapping
 from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -23,7 +24,13 @@ from ._exceptions import (
     ProtocolMismatch,
     short_reason,
 )
-from ._generated import EXIT_CODES, PROCEDURES, PROTOCOL, EngineHelloOutput
+from ._generated import (
+    EXIT_CODES,
+    PROCEDURES,
+    PROTOCOL,
+    PROTOCOL_SHA256,
+    EngineHelloOutput,
+)
 from ._timeouts import DEFAULT, TimeoutArg, _Default
 
 if TYPE_CHECKING:
@@ -39,10 +46,19 @@ class EngineInfo:
 
     protocol: int
     """The protocol number the engine speaks."""
+    protocol_sha256: str
+    """The SHA-256 of the engine's protocol file, as 64 hex characters."""
     app_version: str
     """The version of the desktop app."""
     solver: str
     """An opaque build string of the engine's solver."""
+
+
+def _sdk_version() -> str | None:
+    try:
+        return version("ionforge")
+    except PackageNotFoundError:
+        return None
 
 
 def _undeclared(value: Any, at: str = "") -> list[str]:
@@ -98,7 +114,9 @@ class Engine:
     :raises EngineNotFound: when no executable is found.
     :raises LibraryBusy: when another IonForge process has the library open.
     :raises EngineExited: when the engine refuses to start or exits early.
-    :raises ProtocolMismatch: when the engine speaks an unsupported protocol.
+    :raises ProtocolMismatch: when the app speaks a protocol number this SDK
+        does not support, or was built from another protocol file than this
+        SDK (the SHA-256 in ``engine.hello`` differs or is missing).
     """
 
     def __init__(
@@ -142,7 +160,7 @@ class Engine:
             self._finalizer()
             raise
 
-        from ._resources import Geometries, Models, Projects, Runs
+        from ._resources import Geometries, Models, ParticleLists, Projects, Runs
 
         self.projects = Projects(self)
         """Projects in the library."""
@@ -152,6 +170,8 @@ class Engine:
         """Models in the library."""
         self.runs = Runs(self)
         """Runs in the library."""
+        self.particle_lists = ParticleLists(self)
+        """Particle lists in the library."""
 
     def _hello(self, timeout: float) -> EngineInfo:
         try:
@@ -167,15 +187,29 @@ class Engine:
                     stderr_tail=exc.stderr_tail,
                 ) from None
             raise
-        protocol = value.get("protocol") if isinstance(value, dict) else None
-        if isinstance(protocol, int) and protocol not in SUPPORTED_PROTOCOLS:
-            raise ProtocolMismatch(protocol, SUPPORTED_PROTOCOLS)
+        reply = value if isinstance(value, dict) else {}
+        protocol = reply.get("protocol")
+        digest = reply.get("protocolSha256")
+        if isinstance(protocol, int) and not isinstance(protocol, bool):
+            app_version = reply.get("appVersion")
+            if protocol not in SUPPORTED_PROTOCOLS or digest != PROTOCOL_SHA256:
+                raise ProtocolMismatch(
+                    protocol,
+                    SUPPORTED_PROTOCOLS,
+                    app_version=app_version if isinstance(app_version, str) else None,
+                    sdk_version=_sdk_version(),
+                    engine_sha256=digest if isinstance(digest, str) else None,
+                    sdk_sha256=PROTOCOL_SHA256,
+                )
         try:
             hello = EngineHelloOutput.model_validate(value)
         except ValidationError as exc:
             raise ProtocolError("engine.hello", short_reason(exc)) from exc
         return EngineInfo(
-            protocol=hello.protocol, app_version=hello.app_version, solver=hello.solver
+            protocol=hello.protocol,
+            protocol_sha256=hello.protocol_sha256,
+            app_version=hello.app_version,
+            solver=hello.solver,
         )
 
     # -- Calls ---------------------------------------------------------------
