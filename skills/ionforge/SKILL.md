@@ -32,7 +32,7 @@ Run `ionforge-cli agent-guide` and `ionforge-cli help` (or `help --json`). Use `
 ## Output
 - When stdout is not a terminal, each command prints one JSON line: `{"schema":"ionforge.cli/1","ok":true,"command":...,"value":...}`. Read ids and numbers at `.value`. On failure, read `.error.message`.
 - Exit codes: 0 ok, 1 internal, 2 refused, 3 not found, 4 conflict, 5 forbidden, 6 busy, 7 run failed, 8 timeout (the run goes on: `run wait RUN`), 9 cancelled, 10 version.
-- `--select PATH` prints one part of the value, such as `--select id` or `--select 'items[0].id'`. Quote paths with `[`.
+- `--select PATH` narrows `value` to one part, such as `--select id` or `--select 'items[0].id'`. Quote paths with `[`. When piped, the output is still the envelope: read the part with `jq -r .value`.
 - `sweep voltage` prints one JSON line per point, then the envelope.
 
 ## Physics tips
@@ -42,6 +42,8 @@ Run `ionforge-cli agent-guide` and `ionforge-cli help` (or `help --json`). Use `
 - Transmission 0 with the warning `unfinished_particles`: particles ran out of flight time. Raise `integrator.t_max`.
 - If the best point of a sweep is at the end of the range, the optimum can be past it. Widen the range and sweep again.
 - Space charge is not available in this version. A run with it is refused.
+- The field grid has a fixed default size (`solver.resolution.nr` and `.nz`; 101 x 201 for axisymmetric models). It does not adapt to the geometry. If a plate, gap or hole is smaller than a few cells, raise the resolution and check that the exit energy agrees with the electrode voltages. In 0.2.0-pre.8, set `solver.solver_type` in the same command as a `solver.resolution` value, or set the whole `solver` object.
+- An ideal grid (a mesh that sets the potential and lets particles through) is a geometry group with a voltage and `"transparent": true`. It must be a zero-width line along R or Z, and the solver must be `fd_axisym` or `fd_2d`.
 - `--group` takes the display name of the electrode group (such as "Focus Electrode"), not its id. It must match exactly, case included. `geometry get GEOMETRY_ID` lists the names.
 - A voltage change writes the geometry, so every model that shares that geometry sees it.
 - Run `host stop` when you are done.
