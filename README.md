@@ -452,6 +452,10 @@ Limits:
 - On macOS and Linux, if the engine crashes, is killed or has to be terminated, the processes it started are stopped too. On Windows, terminating the engine ends it at once, and the app ends its own solver processes when the engine process ends.
 - Each engine reply is one line in memory; a very large reply needs as much memory as its size.
 
+## Agent skill
+
+`skills/ionforge/SKILL.md` is a skill for AI coding agents. It tells an agent how to find the app's command line tool, build geometry with this SDK, and run, sweep and compare simulations. Copy the `skills/ionforge` folder into the skills folder of your agent (for Claude Code: `~/.claude/skills/`).
+
 ## Development
 
 ```bash
