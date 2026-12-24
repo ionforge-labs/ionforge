@@ -964,3 +964,16 @@ def test_particle_lists_are_listed_and_feed_a_group(
 
 def test_an_empty_library_has_no_particle_lists(start_fake: StartFake) -> None:
     assert start_fake().particle_lists.list() == []
+
+
+def test_a_group_colour_is_stored_and_read_back(start_fake: StartFake) -> None:
+    engine = start_fake()
+    model = _model(engine)
+    stored = Beam.from_model(model.params["beam"])
+    coloured = Beam(
+        [dataclasses.replace(stored.groups[0], colour="sky_blue"), *stored.groups[1:]]
+    )
+    updated = model.update(params={**model.params, "beam": coloured})
+    assert updated.params["beam"]["groups"][0]["colour"] == "sky_blue"
+    read = engine.models.get(model.id)
+    assert Beam.from_model(read.params["beam"]).groups[0].colour == "sky_blue"

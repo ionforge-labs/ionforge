@@ -372,6 +372,7 @@ with Engine(library) as engine:  # finds the installed app, or set IONFORGE_ENGI
 - **Resources.** `engine.projects`, `engine.geometries`, `engine.models`, `engine.runs` and `engine.particle_lists` use the same method names as the cloud client (`create`, `list`, `get`, `update`, `delete`, `clone`, `list_templates`). `engine.call(path, input)` calls any engine procedure directly; it sends the input unchecked.
 - **Files.** `run.result_files()` lists a run's files: `result` (JSON), `field` (the solved field as a NumPy `.npz`) and `state` (the final state of every launched particle, as a text table). `run.export_result_file(name, path)` writes one to a path outside the library; `run.export_particles(path, kind)` writes the particles of a run: `"final"` (the `state` table), `"transmitted"` (the same table with the transmitted particles only) or `"continuation"` (the transmitted particles as a particle list file, to launch in a next run). A relative path is made absolute from the current folder before the call; an existing file raises `ConflictError` unless `overwrite=True`. `model.export(path)` writes a `.ionforge` file that the app opens with **File**, **Import Model**; `engine.import_model(path, project_id=...)` reads one.
 - **Voltages.** `model.set_voltage(group, volts)` changes the geometry, which every model that uses that geometry shares. A model made with `models.clone` gets its own copy of the geometry.
+- **Two writers.** Another writer can change a model or geometry between your read and your write, for example another thread of the same script. Each model and geometry has a `revision`. `model.update(...)` sends the revision of the snapshot it is called on, and `model.set_voltage` sends the revision of the geometry it read, so the engine refuses a write when another writer changed the item in between: `RevisionConflict` (a `ConflictError`), and nothing was saved. Read the item again, then make the change. `force=True` skips the check, so the last write wins. `engine.models.update(id, ...)` and `engine.geometries.update(id, ...)` check only when you pass `expected_revision=`. The model `revision` changes with its name, description, params or geometry id; a change of the geometry's data, such as a voltage, changes the geometry `revision`.
 - **Waiting.** `run.wait(timeout=...)` wakes on the engine's run events, with a slow polling fallback. A failed run gives its reason in `run.error_message`.
 - **Results.** `run.result().summary` has the statistics of all particles (`transmission`, `spot_fwhm_m`, `exit_energy_mean_ev`, ...) and `summary.groups`, the same statistics for each beam group. `run.result().distributions` has the histograms, also for each group. A statistic with too few samples is `None`. A width named FWHM is 2.3548200450309493 times the standard deviation.
 - **Types.** Replies are Pydantic models generated from the engine's protocol file; fields the SDK does not know yet are kept in `model_extra`. All generated models are in `ionforge.desktop.types`.
@@ -404,12 +405,13 @@ def ions(group_id: str, name: str, mass_amu: float) -> Group:
     )
 
 beam = Beam([ions("ar", "Ar+", 39.948), ions("kr", "Kr+", 83.798)])
-model = engine.models.update(model.id, params={**model.params, "beam": beam})
+model = model.update(params={**model.params, "beam": beam})
 ```
 
 - **Units.** SI: lengths in m, times in s, currents in A. Energies are in eV and masses in atomic mass units.
 - **Frames.** An axisymmetric or planar model takes two numbers per vector, `(r, z)` or `(x, y)`. A 3D model takes three numbers and a reference direction `u`.
 - **Kinds.** Position: `Point`, `Line`, `Disk`, `Rectangle`, `GaussianPosition`. Direction: `Parallel`, `GaussianDirection`, `UniformCone`. Or `Twiss` in place of both, with the emittance given by name (`emittance_rms`, `TwissPlane.from_edge`, `TwissPlane.from_normalised`). Energy: `FixedEnergy`, `UniformEnergy`, `GaussianEnergy`. Birth time: `FixedTime`, `UniformTime`, `GaussianTime`.
+- **Colours.** `Group(..., colour="sky_blue")` sets the colour of the group's rays and results in the app: `orange`, `sky_blue`, `green`, `yellow`, `blue`, `vermilion` or `pink`. Without it the colour is automatic, from the group's place in the beam. The model stores it; a run does not use it.
 - **Seeds.** A group made without a seed gets one that no other group of its beam uses, the same one each time the script runs.
 - **A beam is sent whole.** `models.update` and a run override (`model.run(params={"beam": ...})`) replace every group. The engine refuses a partial beam such as `{"beam": {"n_particles": 100}}`. To change one group, read `model.params["beam"]["groups"]`, change it and send the list, or use `replace_group`.
 - **Reference ray.** `params["ensemble"]["reference_ray"]` places the exit plane. `{"mode": "follow_group", "group_id": "ar"}` follows a group; a beam that removes the followed group needs a new reference ray in the same call. A particle list has no axis to follow: for a list group, pin the ray with `{"mode": "fixed", "origin": [...], "direction": [...]}`.
@@ -438,10 +440,11 @@ Errors from the engine or the process are subclasses of `EngineError`. Input tha
 | `EngineTimeout` | A call or a wait passed its timeout (also a `TimeoutError`). |
 | `RunFailed` | `raise_for_status()` or `result()` on a run that did not complete. |
 | `EngineCallError` | The engine answered with an error; has `code`, `status`, `message`, `data`. Subclasses: `BadRequestError`, `ForbiddenError`, `NotFoundError`, `ConflictError`, `InternalServerError`. |
+| `RevisionConflict` | A `ConflictError`: another writer changed the model or geometry since it was read, so the write saved nothing. Read it again, then make the change. |
 
 Limits:
 
-- This version of `ionforge.desktop` needs the IonForge desktop app 0.2.0-pre.7. An SDK release matches one engine protocol file: at start, the SDK compares the protocol number (1) and the SHA-256 of the app's protocol file with its own, and raises `ProtocolMismatch` on a difference.
+- This version of `ionforge.desktop` needs the IonForge desktop app 0.2.0-pre.8; earlier builds of the app are refused. An SDK release matches one engine protocol file: at start, the SDK compares the protocol number (1) and the SHA-256 of the app's protocol file with its own, and raises `ProtocolMismatch` on a difference.
 - The engine protocol is not stable yet: when you update the app, update the SDK too.
 - The desktop app must be installed; the SDK does not download or install it.
 - Built-in templates are read-only: clone one with `models.clone` before you change or run it.

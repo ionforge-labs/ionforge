@@ -48,7 +48,7 @@ def test_an_app_built_from_the_same_protocol_file_connects(
     engine = start_fake(f"hello-file={HELLO / 'app-matching.json'}")
     assert engine.info.protocol == 1
     assert engine.info.protocol_sha256 == gen.PROTOCOL_SHA256
-    assert engine.info.app_version == "0.2.0-pre.7"
+    assert engine.info.app_version == "0.2.0-pre.8"
 
 
 def test_an_older_app_is_refused_by_number_and_told_to_update_the_app(
@@ -94,10 +94,10 @@ def test_another_protocol_file_is_refused_and_both_builds_are_named(
     assert "Install the SDK release that matches this version" in text
 
 
-def test_an_app_built_before_the_script_calls_for_lists_is_refused(
+def test_the_app_before_revisions_and_group_colours_is_refused(
     start_fake: StartFake,
 ) -> None:
-    """The protocol file before ``particleLists.importFile``: same number."""
+    """The protocol file of the app 0.2.0-pre.7: same number, older file."""
     error = _refusal(start_fake, "app-earlier-build")
     assert error.engine_protocol == 1
     assert error.engine_sha256 == _hello("app-earlier-build")["protocolSha256"]

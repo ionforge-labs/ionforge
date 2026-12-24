@@ -1829,6 +1829,9 @@
 					},
 					"updatedAt": {
 						"$ref": "#/$defs/Timestamp"
+					},
+					"revision": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -1841,7 +1844,8 @@
 					"params",
 					"isTemplate",
 					"createdAt",
-					"updatedAt"
+					"updatedAt",
+					"revision"
 				]
 			}
 		},
@@ -2023,6 +2027,9 @@
 								"type": "boolean",
 								"default": true
 							},
+							"colour": {
+								"$ref": "#/$defs/GroupColour"
+							},
 							"source": {
 								"$ref": "#/$defs/GroupSource"
 							}
@@ -2032,6 +2039,18 @@
 							"id",
 							"name",
 							"source"
+						]
+					},
+					"GroupColour": {
+						"type": "string",
+						"enum": [
+							"orange",
+							"sky_blue",
+							"green",
+							"yellow",
+							"blue",
+							"vermilion",
+							"pink"
 						]
 					},
 					"GroupSource": {
@@ -3250,6 +3269,9 @@
 					},
 					"updatedAt": {
 						"$ref": "#/$defs/Timestamp"
+					},
+					"revision": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -3262,7 +3284,8 @@
 					"params",
 					"isTemplate",
 					"createdAt",
-					"updatedAt"
+					"updatedAt",
+					"revision"
 				]
 			}
 		},
@@ -3437,6 +3460,9 @@
 					"updatedAt": {
 						"$ref": "#/$defs/Timestamp"
 					},
+					"revision": {
+						"type": "string"
+					},
 					"runCount": {
 						"type": "integer",
 						"format": "int64",
@@ -3471,6 +3497,7 @@
 					"isTemplate",
 					"createdAt",
 					"updatedAt",
+					"revision",
 					"runCount",
 					"latestRunStatus",
 					"latestRunWarningSummary"
@@ -3622,6 +3649,9 @@
 							},
 							"updatedAt": {
 								"$ref": "#/$defs/Timestamp"
+							},
+							"revision": {
+								"type": "string"
 							}
 						},
 						"required": [
@@ -3634,7 +3664,8 @@
 							"params",
 							"isTemplate",
 							"createdAt",
-							"updatedAt"
+							"updatedAt",
+							"revision"
 						]
 					},
 					"Timestamp": {
@@ -3734,6 +3765,9 @@
 							},
 							"updatedAt": {
 								"$ref": "#/$defs/Timestamp"
+							},
+							"revision": {
+								"type": "string"
 							}
 						},
 						"required": [
@@ -3746,7 +3780,8 @@
 							"params",
 							"isTemplate",
 							"createdAt",
-							"updatedAt"
+							"updatedAt",
+							"revision"
 						]
 					},
 					"Timestamp": {
@@ -3941,6 +3976,9 @@
 								"type": "boolean",
 								"default": true
 							},
+							"colour": {
+								"$ref": "#/$defs/GroupColour"
+							},
 							"source": {
 								"$ref": "#/$defs/GroupSource"
 							}
@@ -3950,6 +3988,18 @@
 							"id",
 							"name",
 							"source"
+						]
+					},
+					"GroupColour": {
+						"type": "string",
+						"enum": [
+							"orange",
+							"sky_blue",
+							"green",
+							"yellow",
+							"blue",
+							"vermilion",
+							"pink"
 						]
 					},
 					"GroupSource": {
@@ -5850,6 +5900,9 @@
 								"type": "boolean",
 								"default": true
 							},
+							"colour": {
+								"$ref": "#/$defs/GroupColour"
+							},
 							"source": {
 								"$ref": "#/$defs/GroupSource"
 							}
@@ -5859,6 +5912,18 @@
 							"id",
 							"name",
 							"source"
+						]
+					},
+					"GroupColour": {
+						"type": "string",
+						"enum": [
+							"orange",
+							"sky_blue",
+							"green",
+							"yellow",
+							"blue",
+							"vermilion",
+							"pink"
 						]
 					},
 					"GroupSource": {
@@ -7310,6 +7375,9 @@
 					},
 					"geometry": {
 						"$ref": "#/$defs/MeshReplacement"
+					},
+					"expectedRevision": {
+						"type": "string"
 					}
 				},
 				"additionalProperties": false,
@@ -7370,6 +7438,9 @@
 					"updatedAt": {
 						"$ref": "#/$defs/Timestamp"
 					},
+					"revision": {
+						"type": "string"
+					},
 					"geometryRevision": {
 						"type": "string"
 					}
@@ -7384,7 +7455,8 @@
 					"params",
 					"isTemplate",
 					"createdAt",
-					"updatedAt"
+					"updatedAt",
+					"revision"
 				]
 			}
 		},

@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from ionforge.desktop import BadRequestError, Engine, NotFoundError
+from ionforge.desktop import BadRequestError, Engine, NotFoundError, RevisionConflict
 from ionforge.geometry import AnnularDisk, Cylinder, Geometry, RzRect
 
 from .schema_check import errors, load_protocol
@@ -68,6 +68,11 @@ def test_readme_flow_against_the_real_engine(tmp_path: Path) -> None:
         model = engine.models.clone(
             template_id=einzel[0].id, project_id=project.id, name="Einzel"
         )
+        stale = engine.models.get(model.id)
+        model = model.update(description="SDK contract")
+        with pytest.raises(RevisionConflict):
+            stale.update(name="stale")
+        assert engine.models.get(model.id).name == "Einzel"
         geometry = engine.geometries.get(model.geometry_id or "")
         assert geometry.geometry_data is not None
         group = next(
@@ -95,12 +100,15 @@ def test_readme_flow_against_the_real_engine(tmp_path: Path) -> None:
 
         params = dict(model.params or {})
         params["integrator"] = dict(params.get("integrator") or {}, t_max=2e-6)
+        groups = params["beam"]["groups"]
+        params["beam"] = {"groups": [{**groups[0], "colour": "green"}, *groups[1:]]}
         built = engine.geometries.create(
             project_id=project.id, name="R-Z lens", geometry_data=_rz_lens()
         )
         rz_model = engine.models.create(
             project_id=project.id, name="R-Z", geometry_id=built.id, params=params
         )
+        assert rz_model.params["beam"]["groups"][0]["colour"] == "green"
         rz_model.set_voltage("mid", -1500.0)
         rz_run = rz_model.run().wait(timeout=600)
         rz_run.raise_for_status()

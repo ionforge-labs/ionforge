@@ -64,7 +64,7 @@ import numbers
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from ionforge.particles import MAX_ABS_TIME_S, SPEED_OF_LIGHT_M_S, ParticleList
 
@@ -85,6 +85,7 @@ __all__ = [
     "GaussianPosition",
     "GaussianTime",
     "Group",
+    "GroupColour",
     "Line",
     "Parallel",
     "ParticleListSource",
@@ -125,6 +126,13 @@ _INT32_MAX = 2**31 - 1
 _COLLINEAR = 1e-6
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _GROUP_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+GroupColour = Literal[
+    "orange", "sky_blue", "green", "yellow", "blue", "vermilion", "pink"
+]
+"""The colours a beam group can have in the app (``Group.colour``)."""
+
+_COLOURS: tuple[str, ...] = get_args(GroupColour)
 
 
 class BeamError(ValueError):
@@ -1167,12 +1175,18 @@ class Group:
             ``A-Z a-z 0-9 _ -``. Needed only for :meth:`to_model`.
         enabled: Whether a stored model runs the group. ``None`` keeps the
             stored value in :func:`replace_group`, and is ``True`` otherwise.
+        colour: The colour of the group's rays and results in the app, one
+            of :data:`GroupColour`. ``None`` keeps the stored value in
+            :func:`replace_group`, and is automatic otherwise: the colour of
+            the group's place in the beam. A stored model holds it; a run
+            does not use it.
     """
 
     name: str
     source: Source
     id: str | None = None
     enabled: bool | None = None
+    colour: GroupColour | None = None
 
     def __post_init__(self) -> None:
         _check_name(self.name)
@@ -1185,6 +1199,12 @@ class Group:
             )
         if self.enabled is not None and not isinstance(self.enabled, bool):
             raise BeamError("enabled", f"must be true or false, got {self.enabled!r}")
+        if self.colour is not None and self.colour not in _COLOURS:
+            choices = ", ".join(repr(c) for c in _COLOURS)
+            raise BeamError(
+                "colour",
+                f"must be one of {choices}, or None for automatic; got {self.colour!r}",
+            )
 
     def to_wire(self) -> dict[str, Any]:
         """The group as it goes to a run: ``{"name", "source"}``."""
@@ -1197,7 +1217,8 @@ class Group:
     def to_model(self) -> dict[str, Any]:
         """The group as a stored model holds it.
 
-        ``{"id", "name", "enabled", "source"}``. A model frame may have two
+        ``{"id", "name", "enabled", "source"}``, and ``colour`` when it is
+        set. A model frame may have two
         numbers per vector (see :class:`Frame`); a list source has no
         ``max_rows`` in a model, because the engine chooses it for each run.
         """
@@ -1214,12 +1235,15 @@ class Group:
                 source = self.source._dump(model=True)
             except BeamError as err:
                 raise err.under("source") from None
-        return {
+        out: dict[str, Any] = {
             "id": self.id,
             "name": self.name,
             "enabled": True if self.enabled is None else self.enabled,
             "source": source,
         }
+        if self.colour is not None:
+            out["colour"] = self.colour
+        return out
 
 
 def _next_seed(used: set[int]) -> int:
@@ -1336,8 +1360,8 @@ class Beam:
         """Build a beam from the ``beam`` object of a model.
 
         ``data`` is ``model.params["beam"]``: groups with ``id``, ``name``,
-        ``enabled`` and ``source``, where a frame of an axisymmetric or
-        planar model has two numbers per vector. Refuses what the engine
+        ``enabled``, ``colour`` and ``source``, where a frame of an
+        axisymmetric or planar model has two numbers per vector. Refuses what the engine
         refuses for any model; the engine also checks the vector sizes
         against the symmetry of the model, which this method does not know.
         """
@@ -1358,7 +1382,9 @@ def replace_group(
     result is a new list; ``groups`` is not changed.
 
     The replacement keeps the replaced group's ``id``. When ``group.enabled``
-    is ``None`` it keeps the replaced group's ``enabled``. When its source is
+    is ``None`` it keeps the replaced group's ``enabled``, and when
+    ``group.colour`` is ``None`` its ``colour`` (to make the group automatic
+    again, delete ``"colour"`` from the returned group). When its source is
     a distribution with ``seed=None`` it keeps the replaced group's seed, so
     the same particles are drawn; if the replaced group had no seed it gets
     ``1 +`` the largest seed of the list.
@@ -1381,6 +1407,7 @@ def replace_group(
     enabled = group.enabled
     if enabled is None:
         enabled = old.get("enabled", True)
+    colour = group.colour if group.colour is not None else old.get("colour")
     source = group.source
     if isinstance(source, Distribution) and source.seed is None:
         old_source = old.get("source") or {}
@@ -1398,7 +1425,7 @@ def replace_group(
             seed = _next_seed(used)
         source = dataclasses.replace(source, seed=seed)
     out[index] = dataclasses.replace(
-        group, id=group_id, enabled=enabled, source=source
+        group, id=group_id, enabled=enabled, colour=colour, source=source
     ).to_model()
     return out
 
@@ -1739,7 +1766,7 @@ def _read_beam(value: Any, *, model: bool) -> Beam:
     for i, g in enumerate(groups):
         path = f"beam.groups[{i}]"
         if model:
-            group = _obj(path, g, ("id", "name", "source"), ("enabled",))
+            group = _obj(path, g, ("id", "name", "source"), ("enabled", "colour"))
         else:
             group = _obj(path, g, ("name", "source"))
         source = _read_source(f"{path}.source", group["source"], model=model)
@@ -1751,6 +1778,7 @@ def _read_beam(value: Any, *, model: bool) -> Beam:
                 source=source,
                 id=group.get("id"),
                 enabled=group.get("enabled"),
+                colour=group.get("colour"),
             )
         )
     beam = _build("beam", Beam, groups=built)

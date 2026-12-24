@@ -88,7 +88,7 @@ the subpackages:
 - `ionforge.desktop`: `Engine(library, executable=None)` runs the installed
   desktop app as a windowless engine on a library folder (one process per
   folder) and exposes `projects`, `geometries`, `models`, `runs`; models and
-  runs carry methods (`set_voltage`, `run`, `export`, `wait`, `cancel`,
+  runs carry methods (`update`, `set_voltage`, `run`, `export`, `wait`, `cancel`,
   `result`, `raise_for_status`, `export_result_file`). Standard library,
   pydantic and numpy only. Its models in `ionforge/desktop/_generated.py` are
   generated from the vendored `_protocol/engine-protocol.json`: run

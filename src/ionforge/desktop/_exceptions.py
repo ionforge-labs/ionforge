@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 BUSY_MESSAGE = "This library is open in another IonForge process"
+STALE_MESSAGE = "changed by another writer"
 
 
 class EngineError(Exception):
@@ -193,6 +194,34 @@ class ConflictError(EngineCallError):
     """``CONFLICT``: the item is in a state that does not allow the call."""
 
 
+class RevisionConflict(ConflictError):
+    """``CONFLICT``: another writer changed the item since it was read.
+
+    Raised by ``models.update`` and ``geometries.update`` when the
+    ``expected_revision`` they sent is not the item's revision. The engine
+    saved nothing. Read the item again, then make the change.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        path: str,
+        code: str,
+        status: int,
+        data: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, path=path, code=code, status=status, data=data)
+        item = {"models": "model", "geometries": "geometry"}.get(
+            path.split(".")[0], "item"
+        )
+        self.args = (
+            f"{path}: {code}: another writer changed the {item} since it was "
+            f"read, so nothing was saved. Read the {item} again, then make "
+            "the change.",
+        )
+
+
 class InternalServerError(EngineCallError):
     """``INTERNAL_SERVER_ERROR``: the engine failed while it handled the call."""
 
@@ -228,8 +257,11 @@ def error_from_reply(path: str, error: Any) -> EngineCallError:
     status = error.get("status")
     data = error.get("data")
     cls = ERROR_CLASSES.get(code, EngineCallError)
+    message = str(error.get("message", ""))
+    if cls is ConflictError and STALE_MESSAGE in message:
+        cls = RevisionConflict
     return cls(
-        str(error.get("message", "")),
+        message,
         path=path,
         code=code,
         status=status if isinstance(status, int) else 0,

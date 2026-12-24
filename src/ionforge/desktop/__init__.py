@@ -33,6 +33,7 @@ from ._exceptions import (
     NotFoundError,
     ProtocolError,
     ProtocolMismatch,
+    RevisionConflict,
     RunFailed,
 )
 from ._handles import (
@@ -95,5 +96,6 @@ __all__ = [
     "ForbiddenError",
     "NotFoundError",
     "ConflictError",
+    "RevisionConflict",
     "InternalServerError",
 ]

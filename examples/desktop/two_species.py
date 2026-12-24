@@ -87,7 +87,7 @@ def main() -> int:
         }
         # At the same energy Kr+ is slower than Ar+: give it time to reach the exit.
         params["integrator"] = {**params["integrator"], "t_max": 2e-6}  # s
-        model = engine.models.update(model.id, params=params)
+        model = model.update(params=params)
 
         run = model.run().wait(timeout=600)
         run.raise_for_status()
