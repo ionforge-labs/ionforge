@@ -162,6 +162,19 @@ class GeometriesDeleteOutput(EngineModel):
     deleted: Literal[True]
 
 
+class GeometriesExportSceneInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: str | None = None
+    model_id: Annotated[str | None, Field(alias="modelId")] = None
+    path: Annotated[str, Field(min_length=1)]
+    overwrite: bool | None = False
+    segments: Annotated[int | None, Field(ge=16, le=1024)] = None
+    sweep_deg: Annotated[float | None, Field(alias="sweepDeg", gt=0.0, le=360.0)] = None
+    depth_m: Annotated[float | None, Field(alias="depthM", gt=0.0)] = None
+
+
 class GeometriesGetInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -562,6 +575,28 @@ class RunsExportResultFileInput(EngineModel):
     overwrite: bool | None = False
 
 
+class RunsExportSceneInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: str
+    path: Annotated[str, Field(min_length=1)]
+    overwrite: bool | None = False
+    segments: Annotated[int | None, Field(ge=16, le=1024)] = None
+    sweep_deg: Annotated[float | None, Field(alias="sweepDeg", gt=0.0, le=360.0)] = None
+    depth_m: Annotated[float | None, Field(alias="depthM", gt=0.0)] = None
+    max_rays: Annotated[int | None, Field(alias="maxRays", ge=1, le=1000000)] = None
+    no_rays: Annotated[bool | None, Field(alias="noRays")] = False
+    field: bool | None = False
+    field_slice: Annotated[
+        str | None,
+        Field(
+            alias="fieldSlice",
+            pattern="^[xyz]=[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?$",
+        ),
+    ] = None
+
+
 class RunsGetInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -605,6 +640,31 @@ class RunsSetNoteInput(EngineModel):
     )
     id: str
     note: str | None
+
+
+class SceneBounds(EngineModel):
+    min: Annotated[list[float], Field(max_length=3, min_length=3)]
+    max: Annotated[list[float], Field(max_length=3, min_length=3)]
+
+
+class SceneElectrode(EngineModel):
+    name: str
+    voltage: float
+    triangles: Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
+class SceneField(EngineModel):
+    kind: str
+    plane: str
+    nodes: Annotated[int, Field(ge=0, le=9007199254740991)]
+    min_v: Annotated[float, Field(alias="minV")]
+    max_v: Annotated[float, Field(alias="maxV")]
+
+
+class SceneRays(EngineModel):
+    stored: Annotated[int, Field(ge=0, le=9007199254740991)]
+    written: Annotated[int, Field(ge=0, le=9007199254740991)]
+    points: Annotated[int, Field(ge=0, le=9007199254740991)]
 
 
 class ShapedSlitAnnulus(EngineModel):
@@ -818,6 +878,15 @@ class ExportedResultFile(EngineModel):
     media_type: Annotated[str, Field(alias="mediaType")]
     size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
     sha256: str
+
+
+class GeometriesExportSceneOutput(EngineModel):
+    path: str
+    size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
+    sha256: str
+    electrodes: list[SceneElectrode]
+    bounds_m: Annotated[SceneBounds | None, Field(alias="boundsM")]
+    notes: list[str]
 
 
 class Geometry(EngineModel):
@@ -1264,6 +1333,17 @@ class RunListItem(EngineModel):
     ]
     transmission: RunTransmission | None
     changes: RunChanges | None
+
+
+class RunsExportSceneOutput(EngineModel):
+    path: str
+    size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
+    sha256: str
+    electrodes: list[SceneElectrode]
+    rays: SceneRays
+    field: SceneField | None
+    bounds_m: Annotated[SceneBounds | None, Field(alias="boundsM")]
+    notes: list[str]
 
 
 class RunsListOutput(EngineModel):
@@ -1774,7 +1854,7 @@ RunsResultFilesItem = ResultFile
 RunsSetNoteOutput = Run
 
 PROTOCOL = 1
-PROTOCOL_SHA256 = "fa8c27015ed29ac3f25621ae8a2f84debc16b32b7ea6edddbae61de913af1958"
+PROTOCOL_SHA256 = "5dc1ab9e0596a1d7fb75687e6a45840a03651b38acd3c5aefbbe4daf3efeec31"
 ERROR_CODES: dict[str, int] = {
     "NOT_FOUND": 404,
     "CONFLICT": 409,
@@ -1788,6 +1868,7 @@ EXIT_CODES: dict[str, int] = {"clean": 0, "refused": 2, "unclean": 3}
 PROCEDURES: dict[str, tuple[type[BaseModel], type[BaseModel]]] = {
     "geometries.create": (GeometriesCreateInput, Geometry),
     "geometries.delete": (GeometriesDeleteInput, GeometriesDeleteOutput),
+    "geometries.exportScene": (GeometriesExportSceneInput, GeometriesExportSceneOutput),
     "geometries.get": (GeometriesGetInput, GeometryWithData),
     "geometries.list": (GeometriesListInput, GeometriesListOutput),
     "geometries.update": (GeometriesUpdateInput, Geometry),
@@ -1823,6 +1904,7 @@ PROCEDURES: dict[str, tuple[type[BaseModel], type[BaseModel]]] = {
     "runs.deleteFiles": (RunsDeleteFilesInput, Run),
     "runs.exportParticles": (RunsExportParticlesInput, RunsExportParticlesOutput),
     "runs.exportResultFile": (RunsExportResultFileInput, ExportedResultFile),
+    "runs.exportScene": (RunsExportSceneInput, RunsExportSceneOutput),
     "runs.get": (RunsGetInput, RunDetail),
     "runs.list": (RunsListInput, RunsListOutput),
     "runs.resultFiles": (RunsResultFilesInput, RunsResultFilesOutput),
@@ -1873,6 +1955,8 @@ __all__ = [
     "GeometriesCreateOutput",
     "GeometriesDeleteInput",
     "GeometriesDeleteOutput",
+    "GeometriesExportSceneInput",
+    "GeometriesExportSceneOutput",
     "GeometriesGetInput",
     "GeometriesGetOutput",
     "GeometriesListInput",
@@ -2017,6 +2101,8 @@ __all__ = [
     "RunsExportResultFileInput",
     "RunsExportResultFileName",
     "RunsExportResultFileOutput",
+    "RunsExportSceneInput",
+    "RunsExportSceneOutput",
     "RunsGetInput",
     "RunsGetOutput",
     "RunsListInput",
@@ -2028,6 +2114,10 @@ __all__ = [
     "RunsResultFilesOutput",
     "RunsSetNoteInput",
     "RunsSetNoteOutput",
+    "SceneBounds",
+    "SceneElectrode",
+    "SceneField",
+    "SceneRays",
     "SerializedGeometry",
     "SerializedGeometryInput",
     "ShapedSlit",
