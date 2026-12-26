@@ -94,10 +94,10 @@ def test_another_protocol_file_is_refused_and_both_builds_are_named(
     assert "Install the SDK release that matches this version" in text
 
 
-def test_the_app_before_revisions_and_group_colours_is_refused(
+def test_the_app_before_scene_export_is_refused(
     start_fake: StartFake,
 ) -> None:
-    """The protocol file of the app 0.2.0-pre.7: same number, older file."""
+    """The protocol file before ``runs.exportScene``: same number, older file."""
     error = _refusal(start_fake, "app-earlier-build")
     assert error.engine_protocol == 1
     assert error.engine_sha256 == _hello("app-earlier-build")["protocolSha256"]
