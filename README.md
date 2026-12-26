@@ -444,7 +444,7 @@ Errors from the engine or the process are subclasses of `EngineError`. Input tha
 
 Limits:
 
-- This version of `ionforge.desktop` needs the IonForge desktop app 0.2.0-pre.8; earlier builds of the app are refused. An SDK release matches one engine protocol file: at start, the SDK compares the protocol number (1) and the SHA-256 of the app's protocol file with its own, and raises `ProtocolMismatch` on a difference.
+- This version of `ionforge.desktop` needs the IonForge desktop app 0.2.0-pre.9; earlier builds of the app are refused. An SDK release matches one engine protocol file: at start, the SDK compares the protocol number (1) and the SHA-256 of the app's protocol file with its own, and raises `ProtocolMismatch` on a difference.
 - The engine protocol is not stable yet: when you update the app, update the SDK too.
 - The desktop app must be installed; the SDK does not download or install it.
 - Built-in templates are read-only: clone one with `models.clone` before you change or run it.
