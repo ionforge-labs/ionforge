@@ -47,11 +47,11 @@ names the exact kind to use.
 
 Output follows one rule. A key that has a default (``revolve`` false,
 ``Disk.inner_radius`` 0, ``GaussianPosition.sigma_w`` 0) is always written. A
-key that can be unset (``current_a``, ``max_rows``) is written only when it is
-set, and is never written as ``null``. ``None`` means unset; a ``None`` for a
-key that cannot be unset is refused. ``seed`` has no fixed default: a group
-made without one gets a seed that no other group of its beam uses (see
-:class:`Beam`).
+key that can be unset (``current_a``, ``current_a_per_m``, ``max_rows``) is
+written only when it is set, and is never written as ``null``. ``None`` means
+unset; a ``None`` for a key that cannot be unset is refused. ``seed`` has no
+fixed default: a group made without one gets a seed that no other group of its
+beam uses (see :class:`Beam`).
 """
 
 from __future__ import annotations
@@ -1000,6 +1000,9 @@ class Distribution:
             the group a tracer. ``None`` states no current.
         revolve: Turn each particle by a random angle about the world z axis.
             Valid only in an axisymmetric run.
+        current_a_per_m: Steady current of the whole group per metre of
+            depth, A/m, for a planar model. ``>= 0``. ``None`` states no
+            current.
     """
 
     species: Species
@@ -1011,6 +1014,7 @@ class Distribution:
     seed: int | None = None
     current_a: float | None = None
     revolve: bool = False
+    current_a_per_m: float | None = None
 
     def __post_init__(self) -> None:
         _expect("species", self.species, (Species,))
@@ -1031,9 +1035,20 @@ class Distribution:
             current = _real("current_a", current)
             if not current >= 0:
                 raise BeamError("current_a", f"must be >= 0, got {current!r}")
+        per_m = self.current_a_per_m
+        if per_m is not None:
+            per_m = _real("current_a_per_m", per_m)
+            if not per_m >= 0:
+                raise BeamError("current_a_per_m", f"must be >= 0, got {per_m!r}")
         if not isinstance(self.revolve, bool):
             raise BeamError("revolve", f"must be true or false, got {self.revolve!r}")
-        _set(self, n_particles=n, seed=seed, current_a=current)
+        _set(
+            self,
+            n_particles=n,
+            seed=seed,
+            current_a=current,
+            current_a_per_m=per_m,
+        )
 
     @property
     def launched(self) -> int:
@@ -1057,6 +1072,8 @@ class Distribution:
         }
         if self.current_a is not None:
             out["current_a"] = self.current_a
+        if self.current_a_per_m is not None:
+            out["current_a_per_m"] = self.current_a_per_m
         try:
             out["frame"] = self.frame._to_model() if model else self.frame.to_wire()
         except BeamError as err:
@@ -1713,7 +1730,7 @@ def _read_source(path: str, value: Any, *, model: bool) -> Source:
                     "energy",
                     "time",
                 ),
-                ("current_a", "revolve"),
+                ("current_a", "current_a_per_m", "revolve"),
             ),
             "particle_list": (("asset",), () if model else ("max_rows",)),
         },
@@ -1743,6 +1760,7 @@ def _read_source(path: str, value: Any, *, model: bool) -> Source:
         n_particles=data["n_particles"],
         seed=data["seed"],
         current_a=data.get("current_a"),
+        current_a_per_m=data.get("current_a_per_m"),
         frame=frame,
         revolve=data.get("revolve", False),
         transverse=_read_transverse(f"{path}.transverse", data["transverse"], model),

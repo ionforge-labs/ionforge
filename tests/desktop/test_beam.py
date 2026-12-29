@@ -620,6 +620,7 @@ REFUSALS: list[tuple[str, Callable[[], Any], str]] = [
     ("seed 2^53", lambda: dist(seed=2**53), "seed"),
     ("current negative", lambda: dist(current_a=-1e-9), "current_a"),
     ("current nan", lambda: dist(current_a=math.nan), "current_a"),
+    ("current per m negative", lambda: dist(current_a_per_m=-1.0), "current_a_per_m"),
     ("axis zero", lambda: Frame(origin=[0, 0, 0], axis=[0, 0, 0], u=[1, 0, 0]), "axis"),
     ("u zero", lambda: Frame(origin=[0, 0, 0], axis=[0, 0, 1], u=[0, 0, 0]), "u"),
     (

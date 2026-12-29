@@ -218,7 +218,10 @@ class _RunActions:
         """Return this run if its status is ``completed``, else raise.
 
         This checks the status in this snapshot. Call :meth:`wait` first to
-        get the final state.
+        get the final state. A run that ended ``not_within_tolerance`` raises
+        too: its space-charge field did not reach the requested tolerance.
+        Its result is kept, marked in ``space_charge``, and
+        ``engine.runs.results(run.id).list()`` still reads it.
 
         :raises RunFailed: with the status and the engine's ``errorMessage``.
         """
@@ -243,7 +246,8 @@ class _RunActions:
         For a run that a version of the app before 0.2.0-pre.7 made,
         ``summary.domain`` is ``None`` and both ``groups`` lists are empty.
 
-        :raises RunFailed: when this snapshot's status is not ``completed``.
+        :raises RunFailed: when this snapshot's status is not ``completed``,
+            ``not_within_tolerance`` included (see :meth:`raise_for_status`).
         :raises NotFoundError: when the run has no result.
         """
         self.raise_for_status()
@@ -258,7 +262,7 @@ class _RunActions:
         return page.items[0]
 
     def result_files(self) -> list[RunsResultFilesItem]:
-        """List the files of a completed run (see :meth:`Runs.result_files`)."""
+        """List the files of this run (see :meth:`Runs.result_files`)."""
         return self._engine.runs.result_files(self.id)
 
     def export_result_file(

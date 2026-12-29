@@ -41,7 +41,7 @@ Run `ionforge-cli agent-guide` and `ionforge-cli help` (or `help --json`). Use `
 - Check `transmission` and the result `warnings` before you trust a spot size. A spot size describes only the particles that reached the exit. A key is `null` when too few reach it.
 - Transmission 0 with the warning `unfinished_particles`: particles ran out of flight time. Raise `integrator.t_max`.
 - If the best point of a sweep is at the end of the range, the optimum can be past it. Widen the range and sweep again.
-- Space charge is not available in this version. A run with it is refused.
+- A run with space charge can end `not_within_tolerance`: its space-charge field did not reach the requested tolerance. The tool exits 7 and the SDK raises `RunFailed`. The result is kept, with `spaceCharge` `{"status": "not_within_tolerance", "reason": ...}` in `result get`; its numbers are not those of a converged field. Check `spaceCharge` before you use a result.
 - The field grid has a fixed default size (`solver.resolution.nr` and `.nz`; 101 x 201 for axisymmetric models). It does not adapt to the geometry. If a plate, gap or hole is smaller than a few cells, raise the resolution and check that the exit energy agrees with the electrode voltages. In 0.2.0-pre.8, set `solver.solver_type` in the same command as a `solver.resolution` value, or set the whole `solver` object.
 - An ideal grid (a mesh that sets the potential and lets particles through) is a geometry group with a voltage and `"transparent": true`. It must be a zero-width line along R or Z, and the solver must be `fd_axisym` or `fd_2d`.
 - `--group` takes the display name of the electrode group (such as "Focus Electrode"), not its id. It must match exactly, case included. `geometry get GEOMETRY_ID` lists the names.

@@ -609,7 +609,13 @@ class RunResults(_Resource):
         self._run_id = run_id
 
     def list(self, *, limit: int = 25, offset: int = 0) -> Page[ResultsListItem]:
-        """List the run's results (a completed run has one)."""
+        """List the run's results.
+
+        A ``completed`` or ``not_within_tolerance`` run has one. Read its
+        ``space_charge`` before you use its numbers: ``None`` when the run had
+        no space charge, else a ``status`` (``within_tolerance`` or
+        ``not_within_tolerance``) and a ``reason``.
+        """
         value = self._engine._invoke(
             "results.list", _given(run_id=self._run_id, limit=limit, offset=offset)
         )
@@ -704,7 +710,7 @@ class Runs(_Resource):
         return RunResults(self._engine, run_id)
 
     def result_files(self, id: str) -> builtins.list[RunsResultFilesItem]:
-        """List the files a completed run has.
+        """List the files a ``completed`` or ``not_within_tolerance`` run has.
 
         ``result`` is the run's full result as JSON; ``field`` is the solved
         field as a NumPy ``.npz`` archive; ``state`` is the final state of
@@ -724,7 +730,10 @@ class Runs(_Resource):
         overwrite: bool = False,
         timeout: TimeoutArg = DEFAULT,
     ) -> RunsExportResultFileOutput:
-        """Write one result file of a completed run to *path*.
+        """Write one result file of a run to *path*.
+
+        The run must be ``completed`` or ``not_within_tolerance``; any other
+        status raises :class:`ConflictError`.
 
         :param name: ``"result"`` (JSON), ``"field"`` (NumPy ``.npz``) or
             ``"state"`` (the final state table, as text).
@@ -732,7 +741,9 @@ class Runs(_Resource):
             outside the library folder.
         :param overwrite: Replace an existing file. Otherwise an existing file
             raises :class:`ConflictError`.
-        :returns: The written file's absolute path, size and sha256.
+        :returns: The written file's absolute path, size and sha256, and
+            ``notes``: for a ``not_within_tolerance`` run, a line that says
+            so; else empty.
         """
         value = self._engine._invoke(
             "runs.exportResultFile",
@@ -750,7 +761,7 @@ class Runs(_Resource):
         overwrite: bool = False,
         timeout: TimeoutArg = DEFAULT,
     ) -> RunsExportParticlesOutput:
-        """Write the particles of a completed run to *path*.
+        """Write the particles of a run to *path*.
 
         This calls the engine procedure ``runs.exportParticles``.
         ``"final"`` writes the same table that
@@ -778,7 +789,7 @@ class Runs(_Resource):
         state table (a run made by an older version of the app),
         :class:`BadRequestError` for ``"transmitted"`` or ``"continuation"``
         when the run transmitted no particle, and :class:`ConflictError` for
-        a run that is not completed.
+        a run that is neither ``completed`` nor ``not_within_tolerance``.
 
         :param kind: ``"final"`` (every launched particle), ``"transmitted"``
             (the transmitted particles only) or ``"continuation"``.
@@ -788,7 +799,8 @@ class Runs(_Resource):
         :param overwrite: Replace an existing file. Otherwise an existing file
             raises :class:`ConflictError`.
         :returns: The kind, the written file's absolute path, its number of
-            particles, its size and its sha256.
+            particles, its size, its sha256, and ``notes``: for a
+            ``not_within_tolerance`` run, a line that says so; else empty.
         """
         value = self._engine._invoke(
             "runs.exportParticles",

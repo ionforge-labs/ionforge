@@ -133,6 +133,20 @@ def _distribution(**changes: Any) -> Distribution:
     return Distribution(**(values | changes))
 
 
+def test_a_current_per_metre_round_trips_through_the_model_form() -> None:
+    group = Group(
+        id="g", name="sheet", source=_distribution(seed=1, current_a_per_m=2e-3)
+    )
+    model = {"groups": [group.to_model()]}
+    assert model["groups"][0]["source"]["current_a_per_m"] == 2e-3
+    assert _protocol_errors(model) == []
+    back = Beam.from_model(model).groups[0].source
+    assert isinstance(back, Distribution)
+    assert back.current_a_per_m == 2e-3
+    unset = Group(id="g", name="g", source=_distribution(seed=1)).to_model()
+    assert "current_a_per_m" not in unset["source"]
+
+
 def test_every_kind_in_model_form_fits_the_protocol() -> None:
     plane = TwissPlane(alpha=0.5, beta_m=1.0, emittance_rms=1e-6)
     positions = [
