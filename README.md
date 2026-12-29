@@ -10,6 +10,14 @@ The SDK provides parametric geometry primitives for building simulation meshes, 
 uv add ionforge
 ```
 
+To drive the desktop app, install the SDK version made for your app version. For the desktop app 0.2.0-pre.11:
+
+```bash
+pip install "ionforge==0.9.0"
+```
+
+Then go to [Drive the desktop app from Python](#drive-the-desktop-app-from-python).
+
 ## Quick Start
 
 ```python
@@ -330,7 +338,7 @@ with IonForge() as client:
 
 `client.load_results(run.id, output_dir="results/")` downloads and parses in one call, returning a `RunResultData` per file.
 
-Simulation runs are configured with `ModelParams` (beam, solver, integrator, and more). Every field, with its units, defaults, and conventions, is documented in [`docs/parameters.md`](docs/parameters.md).
+Cloud simulation runs are configured with `ModelParams` (beam, solver, integrator, and more). Every field, with its units, defaults, and conventions, is documented in [`docs/parameters.md`](docs/parameters.md). Those names are for the cloud API only. The desktop app uses other run settings, and refuses the cloud names: see [Run settings](#run-settings).
 
 See [`examples/run_simulation.py`](examples/run_simulation.py) for a complete, runnable end-to-end workflow that builds an einzel lens, uploads it, runs a simulation, and downloads the results.
 
@@ -373,9 +381,35 @@ with Engine(library) as engine:  # finds the installed app, or set IONFORGE_ENGI
 - **Files.** `run.result_files()` lists a run's files: `result` (JSON), `field` (the solved field as a NumPy `.npz`) and `state` (the final state of every launched particle, as a text table). `run.export_result_file(name, path)` writes one to a path outside the library; `run.export_particles(path, kind)` writes the particles of a run: `"final"` (the `state` table), `"transmitted"` (the same table with the transmitted particles only) or `"continuation"` (the transmitted particles as a particle list file, to launch in a next run). A relative path is made absolute from the current folder before the call; an existing file raises `ConflictError` unless `overwrite=True`. `model.export(path)` writes a `.ionforge` file that the app opens with **File**, **Import Model**; `engine.import_model(path, project_id=...)` reads one.
 - **Voltages.** `model.set_voltage(group, volts)` changes the geometry, which every model that uses that geometry shares. A model made with `models.clone` gets its own copy of the geometry.
 - **Two writers.** Another writer can change a model or geometry between your read and your write, for example another thread of the same script. Each model and geometry has a `revision`. `model.update(...)` sends the revision of the snapshot it is called on, and `model.set_voltage` sends the revision of the geometry it read, so the engine refuses a write when another writer changed the item in between: `RevisionConflict` (a `ConflictError`), and nothing was saved. Read the item again, then make the change. `force=True` skips the check, so the last write wins. `engine.models.update(id, ...)` and `engine.geometries.update(id, ...)` check only when you pass `expected_revision=`. The model `revision` changes with its name, description, params or geometry id; a change of the geometry's data, such as a voltage, changes the geometry `revision`.
+- **Changing params.** `model.update(params=...)` replaces the model's whole `params`: a section you leave out is removed, and a field you leave out gets its default. Send `{**model.params, "<section>": ...}`. `model.run(params=...)` changes one run only: each value you send replaces the model's value, and the rest stays.
 - **Waiting.** `run.wait(timeout=...)` wakes on the engine's run events, with a slow polling fallback. A failed run gives its reason in `run.error_message`.
-- **Results.** `run.result().summary` has the statistics of all particles (`transmission`, `spot_fwhm_m`, `exit_energy_mean_ev`, ...) and `summary.groups`, the same statistics for each beam group. `run.result().distributions` has the histograms, also for each group. A statistic with too few samples is `None`. A width named FWHM is 2.3548200450309493 times the standard deviation.
+- **Results.** `run.result().summary` has the statistics of all particles (`transmission`, `spot_fwhm_m`, `exit_energy_mean_ev`, ...) and `summary.groups`, the same statistics for each beam group. `summary` is an object: read `summary.transmission`, not `summary["transmission"]`. `transmission` is the fraction of launched particles that were transmitted, 0 to 1. Lengths are in m and energies in eV. `run.result().distributions` has the histograms, also for each group. A statistic with too few samples is `None`. A width named FWHM is 2.3548200450309493 times the standard deviation.
 - **Types.** Replies are Pydantic models generated from the engine's protocol file; fields the SDK does not know yet are kept in `model_extra`. All generated models are in `ionforge.desktop.types`.
+
+### Run settings
+
+A model's `params` holds its run settings: `beam`, `solver`, `integrator`, `ensemble`, `spaceCharge`, `magneticField`, `callbacks` and others. Three names are camelCase (`spaceCharge`, `magneticField`, `symmetry.mirrorMode`); every other key is snake_case. A key that ends in a unit is in that unit (`value_ev`, `current_a`, `t_s`); other lengths are in m and times in s. The engine refuses a key it does not know and names it, such as `Unknown key: params.integrator.tmax`. The desktop app's scripting guide (`scripting.md`, beside each app release) lists every key, the space-charge and outer-boundary settings, and the engine's error messages.
+
+Space charge is off unless `params` has a `spaceCharge` section. To turn it on, give each beam group a current (`current_a` in an axisymmetric model, `current_a_per_m` in a planar model) and run with `{"spaceCharge": {"model": {"kind": "mean_field"}}}`. In an axisymmetric model the current-bearing source must be round about the z axis (on the axis along z, or `revolve=True`), at least 5 radial grid cells wide, and have `FixedTime`. The outcome is in the run's result: `engine.runs.results(run.id).list().items[0].space_charge` is `None`, or has `status` `within_tolerance` or `not_within_tolerance` and a `reason`. A `not_within_tolerance` result is a diagnostic: `run.result()` raises `RunFailed` for it.
+
+### The state table
+
+The `state` file, and the `"final"` and `"transmitted"` exports of `run.export_particles`, are a comma-separated table with four `#` header lines. The third line gives the units and the fourth the column names, so a reader can check both:
+
+```text
+# ionforge-particles 1
+# record: state
+# units: -, -, -, -, m, m, m, m/s, m/s, m/s, s, s, s, amu, e, A
+# columns: particle_id,group,termination,transmitted,x,y,z,vx,vy,vz,t,t_birth,elapsed,mass_amu,charge_number,current_a
+```
+
+- `particle_id`: the particle's number, from 0. `group`: the index of its beam group in `summary.groups`.
+- `termination`: why it stopped, as text (such as `passed_detector`). `transmitted`: 1 or 0.
+- `x`, `y`, `z` (m) and `vx`, `vy`, `vz` (m/s): its last position and velocity, in the 3D world frame of the result. In an axisymmetric model z is the axis, and a model point `(r, z)` is `(r, 0, z)`.
+- `t`, `t_birth`, `elapsed` (s): the time of its last state, its birth time and its flight time.
+- `mass_amu`, `charge_number` (elementary charges) and `current_a` (A; empty when its group states no current).
+
+`termination` is text, so load the table with `numpy.genfromtxt(path, delimiter=",", comments="#", dtype=str)`, not with `numpy.loadtxt`. `ParticleList` reads particle lists, not this table: it refuses a `state` file.
 
 ### Beams
 

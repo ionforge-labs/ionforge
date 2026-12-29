@@ -76,8 +76,12 @@ class _ModelActions:
         """Change this model and return its new state.
 
         Sends the ``revision`` of this snapshot, so the engine refuses the
-        change when another writer changed the model since it was read. Only
-        the parameters you pass are sent; see :meth:`Models.update`.
+        change when another writer changed the model since it was read. An
+        argument left as ``None`` is not sent.
+
+        Warning: *params* replaces the model's whole ``params``, so a
+        section you leave out is removed. To change one value, send
+        ``{**self.params, "<section>": ...}``; see :meth:`Models.update`.
 
         :param force: Save without the revision check: the last write wins.
         :raises RevisionConflict: when the model changed since this snapshot

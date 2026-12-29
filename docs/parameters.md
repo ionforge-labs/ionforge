@@ -1,5 +1,10 @@
 # Simulation parameter reference
 
+> This reference is for the IonForge cloud API client (`ionforge.client`). The
+> desktop app (`ionforge.desktop`) uses other names and refuses these, for
+> example `E_nominal`. For the desktop app, see the README section
+> [Run settings](../README.md#run-settings) and the app's scripting guide.
+
 This document describes every field of the simulation parameter models you can
 set through `ModelParams` when creating or running a model on the IonForge
 cloud API. It is written for someone translating a setup from a paper into a
