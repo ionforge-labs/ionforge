@@ -390,6 +390,39 @@ def test_failed_run_reports_its_error_message(start_fake: StartFake) -> None:
     assert info.value.status == "failed"
 
 
+def test_a_run_not_within_tolerance_is_not_a_success(
+    start_fake: StartFake, tmp_path: Path
+) -> None:
+    engine = start_fake("run-not-within-tolerance")
+    final = _model(engine).run().wait(timeout=30)
+    assert final.status == "not_within_tolerance"
+    with pytest.raises(RunFailed) as info:
+        final.raise_for_status()
+    assert info.value.status == "not_within_tolerance"
+    with pytest.raises(RunFailed):
+        final.result()
+
+    kept = engine.runs.results(final.id).list().items[0]
+    assert kept.space_charge is not None
+    assert kept.space_charge.status == "not_within_tolerance"
+    assert kept.space_charge.reason
+
+    particles = final.export_particles(tmp_path / "final.csv", "final")
+    result = final.export_result_file("result", tmp_path / "result.json")
+    for written in (particles, result):
+        assert len(written.notes) == 1
+        assert "is not within tolerance" in written.notes[0]
+
+
+def test_a_completed_run_has_no_space_charge_mark_and_no_notes(
+    start_fake: StartFake, tmp_path: Path
+) -> None:
+    engine = start_fake()
+    run = _model(engine).run().wait(timeout=30).raise_for_status()
+    assert run.result().space_charge is None
+    assert run.export_particles(tmp_path / "final.csv", "final").notes == []
+
+
 def test_run_lists_return_runs_with_methods(start_fake: StartFake) -> None:
     engine = start_fake()
     model = _model(engine)

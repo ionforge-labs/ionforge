@@ -438,7 +438,7 @@ Errors from the engine or the process are subclasses of `EngineError`. Input tha
 | `ProtocolMismatch` | The app speaks a protocol number this SDK does not support, or was built from another protocol file. The message says which side to update. |
 | `ProtocolError` | The engine sent a reply that does not match this SDK's protocol file; has `path` and `reason`. |
 | `EngineTimeout` | A call or a wait passed its timeout (also a `TimeoutError`). |
-| `RunFailed` | `raise_for_status()` or `result()` on a run that did not complete. |
+| `RunFailed` | `raise_for_status()` or `result()` on a run that did not complete, a run that ended `not_within_tolerance` included. |
 | `EngineCallError` | The engine answered with an error; has `code`, `status`, `message`, `data`. Subclasses: `BadRequestError`, `ForbiddenError`, `NotFoundError`, `ConflictError`, `InternalServerError`. |
 | `RevisionConflict` | A `ConflictError`: another writer changed the model or geometry since it was read, so the write saved nothing. Read it again, then make the change. |
 
