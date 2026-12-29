@@ -77,7 +77,8 @@ class _ModelActions:
 
         Sends the ``revision`` of this snapshot, so the engine refuses the
         change when another writer changed the model since it was read. Only
-        the parameters you pass are sent; see :meth:`Models.update`.
+        the parameters you pass are sent, and *params* replaces the whole
+        ``params``; see :meth:`Models.update`.
 
         :param force: Save without the revision check: the last write wins.
         :raises RevisionConflict: when the model changed since this snapshot

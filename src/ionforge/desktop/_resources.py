@@ -485,7 +485,10 @@ class Models(_Resource):
     ) -> Model:
         """Change a model. Only the parameters you pass are sent.
 
-        A ``beam`` in *params* replaces the whole beam: a dict with every
+        *params* replaces the model's whole ``params``: a section you leave
+        out is removed, and a field you leave out of a section gets its
+        default. To change one value, send ``{**model.params, ...}`` with
+        the change. A ``beam`` in *params* replaces the whole beam: a dict with every
         group in full, or a :class:`~ionforge.desktop.beam.Beam` whose groups
         have ids.
 
