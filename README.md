@@ -13,7 +13,7 @@ uv add ionforge
 To drive the desktop app, install the SDK version made for your app version. For the desktop app 0.2.0-pre.11:
 
 ```bash
-pip install "ionforge==0.9.0"
+pip install "ionforge==0.9.1"
 ```
 
 Then go to [Drive the desktop app from Python](#drive-the-desktop-app-from-python).
