@@ -24,7 +24,7 @@ Run `ionforge-cli agent-guide` and `ionforge-cli help` (or `help --json`). Use `
 - Hand the result to the human: `open MODEL --runs` opens the model in the app.
 
 ## Python SDK
-- Package `ionforge`, module `ionforge.desktop`. Use the SDK release made for the app version (for app 0.2.0-pre.11: `pip install "ionforge==0.9.0"`). A mismatch raises `ProtocolMismatch`.
+- Package `ionforge`, module `ionforge.desktop`. Use the SDK release made for the app version (for app 0.2.0-pre.11: `pip install "ionforge==0.9.1"`). A mismatch raises `ProtocolMismatch`.
 - `with Engine(library) as engine:` starts the engine on the library and stops it when the block ends.
 - An axisymmetric geometry needs R-Z shapes such as `RzRect` in `Geometry(..., symmetry="axisymmetric")`. Create it with `engine.geometries.create(project_id=..., name=..., geometry_data=geo)`, then `engine.models.create(...)` with params copied from a template.
 - One process per library. Run `host stop` before the SDK opens a library that the tool used, and close the SDK engine before the tool uses it.
