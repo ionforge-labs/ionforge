@@ -270,6 +270,7 @@
 					"enum": [
 						"run://updated",
 						"solver://exited",
+						"solver://space-charge-pass",
 						"solver://started"
 					]
 				},
@@ -332,6 +333,10 @@
 							]
 						},
 						{
+							"const": "not_within_tolerance",
+							"type": "string"
+						},
+						{
 							"const": "interrupted",
 							"type": "string"
 						},
@@ -382,6 +387,34 @@
 					"format": "int64"
 				}
 			}
+		},
+		"solver://space-charge-pass": {
+			"properties": {
+				"runId": {
+					"type": "string"
+				},
+				"pass": {
+					"minimum": 1,
+					"type": "integer",
+					"format": "uint32"
+				},
+				"defectV": {
+					"format": "double",
+					"type": "number"
+				},
+				"thresholdV": {
+					"format": "double",
+					"type": "number"
+				}
+			},
+			"title": "SpaceChargePassEvent",
+			"required": [
+				"runId",
+				"pass",
+				"defectV",
+				"thresholdV"
+			],
+			"type": "object"
 		},
 		"solver://started": {
 			"properties": {
@@ -608,14 +641,16 @@
 								"maxItems": 3
 							},
 							"voltage": {
-								"type": "number",
+								"type": [
+									"number",
+									"null"
+								],
 								"format": "double"
 							}
 						},
 						"additionalProperties": false,
 						"required": [
-							"size",
-							"voltage"
+							"size"
 						]
 					},
 					"Group": {
@@ -1212,13 +1247,15 @@
 								"maxItems": 3
 							},
 							"voltage": {
-								"type": "number",
+								"type": [
+									"number",
+									"null"
+								],
 								"format": "double"
 							}
 						},
 						"required": [
-							"size",
-							"voltage"
+							"size"
 						]
 					},
 					"Group": {
@@ -1697,14 +1734,16 @@
 								"maxItems": 3
 							},
 							"voltage": {
-								"type": "number",
+								"type": [
+									"number",
+									"null"
+								],
 								"format": "double"
 							}
 						},
 						"additionalProperties": false,
 						"required": [
-							"size",
-							"voltage"
+							"size"
 						]
 					},
 					"Group": {
@@ -2082,6 +2121,9 @@
 							},
 							"resolution": {
 								"$ref": "#/$defs/SolverResolution"
+							},
+							"outer_boundary": {
+								"$ref": "#/$defs/OuterBoundary"
 							}
 						},
 						"additionalProperties": false,
@@ -2154,6 +2196,93 @@
 							}
 						},
 						"additionalProperties": false
+					},
+					"OuterBoundary": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "open"
+									}
+								},
+								"required": [
+									"kind"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "grounded_box"
+									}
+								},
+								"required": [
+									"kind"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "grounded_tube"
+									}
+								},
+								"required": [
+									"kind"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "walls"
+									},
+									"faces": {
+										"$ref": "#/$defs/AxisymWalls"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"faces"
+								]
+							}
+						]
+					},
+					"AxisymWalls": {
+						"type": "object",
+						"properties": {
+							"r_max": {
+								"$ref": "#/$defs/Wall"
+							},
+							"z_min": {
+								"$ref": "#/$defs/Wall"
+							},
+							"z_max": {
+								"$ref": "#/$defs/Wall"
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"r_max",
+							"z_min",
+							"z_max"
+						]
+					},
+					"Wall": {
+						"type": "string",
+						"enum": [
+							"grounded",
+							"mirror"
+						]
 					},
 					"BeamGroups": {
 						"type": "object",
@@ -2241,6 +2370,11 @@
 										"maximum": 9007199254740991
 									},
 									"current_a": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"current_a_per_m": {
 										"type": "number",
 										"format": "double",
 										"minimum": 0
@@ -2943,6 +3077,62 @@
 						]
 					},
 					"SpaceChargeParams": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/SpaceChargeSection"
+							},
+							{
+								"$ref": "#/$defs/RetiredSpaceChargeParams"
+							}
+						]
+					},
+					"SpaceChargeSection": {
+						"type": "object",
+						"properties": {
+							"model": {
+								"$ref": "#/$defs/SpaceChargeModel"
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"model"
+						]
+					},
+					"SpaceChargeModel": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "mean_field"
+									},
+									"max_iter": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									},
+									"tol": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"field_rays": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 100,
+										"maximum": 200000
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind"
+								]
+							}
+						]
+					},
+					"RetiredSpaceChargeParams": {
 						"type": "object",
 						"properties": {
 							"r_max": {
@@ -4031,6 +4221,9 @@
 							},
 							"resolution": {
 								"$ref": "#/$defs/SolverResolution"
+							},
+							"outer_boundary": {
+								"$ref": "#/$defs/OuterBoundary"
 							}
 						},
 						"additionalProperties": false,
@@ -4103,6 +4296,93 @@
 							}
 						},
 						"additionalProperties": false
+					},
+					"OuterBoundary": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "open"
+									}
+								},
+								"required": [
+									"kind"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "grounded_box"
+									}
+								},
+								"required": [
+									"kind"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "grounded_tube"
+									}
+								},
+								"required": [
+									"kind"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "walls"
+									},
+									"faces": {
+										"$ref": "#/$defs/AxisymWalls"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"faces"
+								]
+							}
+						]
+					},
+					"AxisymWalls": {
+						"type": "object",
+						"properties": {
+							"r_max": {
+								"$ref": "#/$defs/Wall"
+							},
+							"z_min": {
+								"$ref": "#/$defs/Wall"
+							},
+							"z_max": {
+								"$ref": "#/$defs/Wall"
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"r_max",
+							"z_min",
+							"z_max"
+						]
+					},
+					"Wall": {
+						"type": "string",
+						"enum": [
+							"grounded",
+							"mirror"
+						]
 					},
 					"BeamGroups": {
 						"type": "object",
@@ -4190,6 +4470,11 @@
 										"maximum": 9007199254740991
 									},
 									"current_a": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"current_a_per_m": {
 										"type": "number",
 										"format": "double",
 										"minimum": 0
@@ -4892,6 +5177,62 @@
 						]
 					},
 					"SpaceChargeParams": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/SpaceChargeSection"
+							},
+							{
+								"$ref": "#/$defs/RetiredSpaceChargeParams"
+							}
+						]
+					},
+					"SpaceChargeSection": {
+						"type": "object",
+						"properties": {
+							"model": {
+								"$ref": "#/$defs/SpaceChargeModel"
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"model"
+						]
+					},
+					"SpaceChargeModel": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "mean_field"
+									},
+									"max_iter": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									},
+									"tol": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"field_rays": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 100,
+										"maximum": 200000
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind"
+								]
+							}
+						]
+					},
+					"RetiredSpaceChargeParams": {
 						"type": "object",
 						"properties": {
 							"r_max": {
@@ -5334,6 +5675,7 @@
 							"queued",
 							"running",
 							"completed",
+							"not_within_tolerance",
 							"failed",
 							"cancelled",
 							"interrupted"
@@ -5508,6 +5850,7 @@
 							"queued",
 							"running",
 							"completed",
+							"not_within_tolerance",
 							"failed",
 							"cancelled",
 							"interrupted"
@@ -5728,6 +6071,7 @@
 							"queued",
 							"running",
 							"completed",
+							"not_within_tolerance",
 							"failed",
 							"cancelled",
 							"interrupted"
@@ -5801,78 +6145,386 @@
 					"RunChanges": {
 						"type": "object",
 						"properties": {
-							"voltages": {
-								"type": [
-									"array",
-									"null"
-								],
-								"items": {
-									"$ref": "#/$defs/VoltageChange"
-								}
+							"previousRunId": {
+								"type": "string"
 							},
-							"params": {
+							"diff": {
+								"$ref": "#/$defs/InputDiff"
+							},
+							"summary": {
+								"type": "string"
+							},
+							"lines": {
 								"type": "array",
 								"items": {
-									"$ref": "#/$defs/ParamChange"
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"previousRunId",
+							"diff",
+							"summary",
+							"lines"
+						]
+					},
+					"InputDiff": {
+						"type": "object",
+						"properties": {
+							"changes": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/InputChange"
 								}
 							},
-							"geometry": {
+							"coverage": {
+								"$ref": "#/$defs/Coverage"
+							},
+							"paired": {
 								"type": [
 									"boolean",
 									"null"
 								]
 							},
-							"previousRunId": {
-								"type": "string"
+							"notes": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Note"
+								}
 							}
 						},
 						"required": [
-							"voltages",
-							"params",
-							"geometry",
-							"previousRunId"
+							"changes",
+							"coverage",
+							"paired",
+							"notes"
 						]
 					},
-					"VoltageChange": {
+					"InputChange": {
 						"type": "object",
 						"properties": {
-							"name": {
-								"type": "string"
+							"input": {
+								"$ref": "#/$defs/InputRef"
 							},
-							"from": {
-								"type": [
-									"number",
-									"null"
-								],
-								"format": "double"
+							"category": {
+								"$ref": "#/$defs/Category"
 							},
-							"to": {
-								"type": [
-									"number",
-									"null"
-								],
-								"format": "double"
-							}
-						},
-						"required": [
-							"name",
-							"from",
-							"to"
-						]
-					},
-					"ParamChange": {
-						"type": "object",
-						"properties": {
 							"path": {
 								"type": "string"
 							},
-							"from": true,
-							"to": true
+							"kind": {
+								"$ref": "#/$defs/ChangeKind"
+							},
+							"before": true,
+							"after": true,
+							"quantity": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Quantity"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"numeric": {
+								"type": [
+									"array",
+									"null"
+								],
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 2,
+								"maxItems": 2
+							},
+							"breaks_pairing": {
+								"type": "boolean"
+							},
+							"sentence": {
+								"type": "string"
+							}
 						},
 						"required": [
+							"input",
+							"category",
 							"path",
-							"from",
-							"to"
+							"kind",
+							"before",
+							"after",
+							"quantity",
+							"numeric",
+							"breaks_pairing",
+							"sentence"
+						]
+					},
+					"InputRef": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "voltage"
+									},
+									"electrode": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"kind",
+									"electrode"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "electrode"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"kind",
+									"name"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "beam_group"
+									},
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									},
+									"field": {
+										"type": [
+											"string",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"kind",
+									"id",
+									"name",
+									"field"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "setting"
+									},
+									"path": {
+										"type": "string"
+									},
+									"words": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"kind",
+									"path",
+									"words"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "provenance"
+									},
+									"what": {
+										"$ref": "#/$defs/ProvenanceField"
+									}
+								},
+								"required": [
+									"kind",
+									"what"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "other"
+									},
+									"path": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"kind",
+									"path"
+								]
+							}
+						]
+					},
+					"ProvenanceField": {
+						"type": "string",
+						"enum": [
+							"solver_commit",
+							"field_solver_commit",
+							"sampler_revision",
+							"mechanics"
+						]
+					},
+					"Category": {
+						"type": "string",
+						"enum": [
+							"solver_build",
+							"geometry",
+							"voltages",
+							"beam",
+							"field_solver",
+							"integrator",
+							"target",
+							"fields",
+							"other"
+						]
+					},
+					"ChangeKind": {
+						"type": "string",
+						"enum": [
+							"changed",
+							"added",
+							"removed"
+						]
+					},
+					"Quantity": {
+						"type": "string",
+						"enum": [
+							"voltage",
+							"energy",
+							"length",
+							"time",
+							"current",
+							"frequency",
+							"mass",
+							"angle_rad",
+							"angle_deg",
+							"count"
+						]
+					},
+					"Coverage": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"state": {
+										"type": "string",
+										"const": "complete"
+									}
+								},
+								"required": [
+									"state"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"state": {
+										"type": "string",
+										"const": "partial"
+									},
+									"missing": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/MissingPart"
+										}
+									}
+								},
+								"required": [
+									"state",
+									"missing"
+								]
+							}
+						]
+					},
+					"MissingPart": {
+						"type": "object",
+						"properties": {
+							"run": {
+								"$ref": "#/$defs/Side"
+							},
+							"part": {
+								"$ref": "#/$defs/Missing"
+							}
+						},
+						"required": [
+							"run",
+							"part"
+						]
+					},
+					"Side": {
+						"type": "string",
+						"enum": [
+							"baseline",
+							"other"
+						]
+					},
+					"Missing": {
+						"type": "string",
+						"enum": [
+							"inputs_not_recorded",
+							"geometry_not_recorded",
+							"parent_not_found",
+							"mesh_file_missing",
+							"solver_build_not_recorded"
+						]
+					},
+					"Note": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "traced_in_field_of"
+									},
+									"run": {
+										"$ref": "#/$defs/Side"
+									},
+									"parent_run_id": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"kind",
+									"run",
+									"parent_run_id"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "not_traced"
+									},
+									"run": {
+										"$ref": "#/$defs/Side"
+									}
+								},
+								"required": [
+									"kind",
+									"run"
+								]
+							}
 						]
 					}
 				},
@@ -5955,6 +6607,9 @@
 							},
 							"resolution": {
 								"$ref": "#/$defs/SolverResolution"
+							},
+							"outer_boundary": {
+								"$ref": "#/$defs/OuterBoundary"
 							}
 						},
 						"additionalProperties": false,
@@ -6027,6 +6682,93 @@
 							}
 						},
 						"additionalProperties": false
+					},
+					"OuterBoundary": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "open"
+									}
+								},
+								"required": [
+									"kind"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "grounded_box"
+									}
+								},
+								"required": [
+									"kind"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "grounded_tube"
+									}
+								},
+								"required": [
+									"kind"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "walls"
+									},
+									"faces": {
+										"$ref": "#/$defs/AxisymWalls"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind",
+									"faces"
+								]
+							}
+						]
+					},
+					"AxisymWalls": {
+						"type": "object",
+						"properties": {
+							"r_max": {
+								"$ref": "#/$defs/Wall"
+							},
+							"z_min": {
+								"$ref": "#/$defs/Wall"
+							},
+							"z_max": {
+								"$ref": "#/$defs/Wall"
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"r_max",
+							"z_min",
+							"z_max"
+						]
+					},
+					"Wall": {
+						"type": "string",
+						"enum": [
+							"grounded",
+							"mirror"
+						]
 					},
 					"BeamGroups": {
 						"type": "object",
@@ -6114,6 +6856,11 @@
 										"maximum": 9007199254740991
 									},
 									"current_a": {
+										"type": "number",
+										"format": "double",
+										"minimum": 0
+									},
+									"current_a_per_m": {
 										"type": "number",
 										"format": "double",
 										"minimum": 0
@@ -6816,6 +7563,62 @@
 						]
 					},
 					"SpaceChargeParams": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/SpaceChargeSection"
+							},
+							{
+								"$ref": "#/$defs/RetiredSpaceChargeParams"
+							}
+						]
+					},
+					"SpaceChargeSection": {
+						"type": "object",
+						"properties": {
+							"model": {
+								"$ref": "#/$defs/SpaceChargeModel"
+							}
+						},
+						"additionalProperties": false,
+						"required": [
+							"model"
+						]
+					},
+					"SpaceChargeModel": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "mean_field"
+									},
+									"max_iter": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									},
+									"tol": {
+										"type": "number",
+										"format": "double",
+										"exclusiveMinimum": 0
+									},
+									"field_rays": {
+										"type": "integer",
+										"format": "int64",
+										"minimum": 100,
+										"maximum": 200000
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"kind"
+								]
+							}
+						]
+					},
+					"RetiredSpaceChargeParams": {
 						"type": "object",
 						"properties": {
 							"r_max": {
@@ -7408,14 +8211,16 @@
 								"maxItems": 3
 							},
 							"voltage": {
-								"type": "number",
+								"type": [
+									"number",
+									"null"
+								],
 								"format": "double"
 							}
 						},
 						"additionalProperties": false,
 						"required": [
-							"size",
-							"voltage"
+							"size"
 						]
 					},
 					"Group": {
@@ -8318,6 +9123,16 @@
 								],
 								"format": "int64"
 							},
+							"spaceCharge": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/SpaceChargeMark"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
 							"createdAt": {
 								"$ref": "#/$defs/Timestamp"
 							}
@@ -8332,6 +9147,7 @@
 							"warnings",
 							"transmission",
 							"fileSize",
+							"spaceCharge",
 							"createdAt"
 						]
 					},
@@ -8481,6 +9297,13 @@
 									"null"
 								]
 							},
+							"below_resolution": {
+								"additionalProperties": {
+									"type": "number",
+									"format": "double"
+								},
+								"type": "object"
+							},
 							"domain": {
 								"anyOf": [
 									{
@@ -8603,6 +9426,10 @@
 									"null"
 								],
 								"format": "double"
+							},
+							"std_below_resolution": {
+								"format": "double",
+								"type": "number"
 							}
 						},
 						"required": [
@@ -8759,6 +9586,13 @@
 									"object",
 									"null"
 								]
+							},
+							"below_resolution": {
+								"additionalProperties": {
+									"type": "number",
+									"format": "double"
+								},
+								"type": "object"
 							}
 						},
 						"required": [
@@ -9199,6 +10033,31 @@
 							}
 						]
 					},
+					"SpaceChargeStatus": {
+						"type": "string",
+						"enum": [
+							"within_tolerance",
+							"not_within_tolerance"
+						]
+					},
+					"SpaceChargeMark": {
+						"type": "object",
+						"properties": {
+							"status": {
+								"$ref": "#/$defs/SpaceChargeStatus"
+							},
+							"reason": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"status",
+							"reason"
+						]
+					},
 					"Timestamp": {
 						"type": "string",
 						"format": "date-time"
@@ -9241,6 +10100,7 @@
 							"queued",
 							"running",
 							"completed",
+							"not_within_tolerance",
 							"failed",
 							"cancelled",
 							"interrupted"
@@ -9456,6 +10316,7 @@
 							"queued",
 							"running",
 							"completed",
+							"not_within_tolerance",
 							"failed",
 							"cancelled",
 							"interrupted"
@@ -9692,6 +10553,12 @@
 					},
 					"sha256": {
 						"type": "string"
+					},
+					"notes": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
 					}
 				},
 				"required": [
@@ -9699,7 +10566,8 @@
 					"path",
 					"nParticles",
 					"sizeBytes",
-					"sha256"
+					"sha256",
+					"notes"
 				]
 			}
 		},
@@ -9771,6 +10639,12 @@
 					},
 					"sha256": {
 						"type": "string"
+					},
+					"notes": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
 					}
 				},
 				"required": [
@@ -9778,7 +10652,8 @@
 					"path",
 					"mediaType",
 					"sizeBytes",
-					"sha256"
+					"sha256",
+					"notes"
 				]
 			}
 		},
@@ -10058,6 +10933,7 @@
 							"queued",
 							"running",
 							"completed",
+							"not_within_tolerance",
 							"failed",
 							"cancelled",
 							"interrupted"
@@ -10313,6 +11189,12 @@
 								"type": "null"
 							}
 						]
+					},
+					"geometryEdited": {
+						"type": [
+							"boolean",
+							"null"
+						]
 					}
 				},
 				"required": [
@@ -10336,7 +11218,8 @@
 					"parentRunId",
 					"note",
 					"warningSummary",
-					"trajectoryLimit"
+					"trajectoryLimit",
+					"geometryEdited"
 				]
 			}
 		},
@@ -10349,6 +11232,7 @@
 							"queued",
 							"running",
 							"completed",
+							"not_within_tolerance",
 							"failed",
 							"cancelled",
 							"interrupted"
@@ -10583,6 +11467,7 @@
 							"queued",
 							"running",
 							"completed",
+							"not_within_tolerance",
 							"failed",
 							"cancelled",
 							"interrupted"
@@ -10656,78 +11541,386 @@
 					"RunChanges": {
 						"type": "object",
 						"properties": {
-							"voltages": {
-								"type": [
-									"array",
-									"null"
-								],
-								"items": {
-									"$ref": "#/$defs/VoltageChange"
-								}
+							"previousRunId": {
+								"type": "string"
 							},
-							"params": {
+							"diff": {
+								"$ref": "#/$defs/InputDiff"
+							},
+							"summary": {
+								"type": "string"
+							},
+							"lines": {
 								"type": "array",
 								"items": {
-									"$ref": "#/$defs/ParamChange"
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"previousRunId",
+							"diff",
+							"summary",
+							"lines"
+						]
+					},
+					"InputDiff": {
+						"type": "object",
+						"properties": {
+							"changes": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/InputChange"
 								}
 							},
-							"geometry": {
+							"coverage": {
+								"$ref": "#/$defs/Coverage"
+							},
+							"paired": {
 								"type": [
 									"boolean",
 									"null"
 								]
 							},
-							"previousRunId": {
-								"type": "string"
+							"notes": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/Note"
+								}
 							}
 						},
 						"required": [
-							"voltages",
-							"params",
-							"geometry",
-							"previousRunId"
+							"changes",
+							"coverage",
+							"paired",
+							"notes"
 						]
 					},
-					"VoltageChange": {
+					"InputChange": {
 						"type": "object",
 						"properties": {
-							"name": {
-								"type": "string"
+							"input": {
+								"$ref": "#/$defs/InputRef"
 							},
-							"from": {
-								"type": [
-									"number",
-									"null"
-								],
-								"format": "double"
+							"category": {
+								"$ref": "#/$defs/Category"
 							},
-							"to": {
-								"type": [
-									"number",
-									"null"
-								],
-								"format": "double"
-							}
-						},
-						"required": [
-							"name",
-							"from",
-							"to"
-						]
-					},
-					"ParamChange": {
-						"type": "object",
-						"properties": {
 							"path": {
 								"type": "string"
 							},
-							"from": true,
-							"to": true
+							"kind": {
+								"$ref": "#/$defs/ChangeKind"
+							},
+							"before": true,
+							"after": true,
+							"quantity": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/Quantity"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"numeric": {
+								"type": [
+									"array",
+									"null"
+								],
+								"items": {
+									"type": "number",
+									"format": "double"
+								},
+								"minItems": 2,
+								"maxItems": 2
+							},
+							"breaks_pairing": {
+								"type": "boolean"
+							},
+							"sentence": {
+								"type": "string"
+							}
 						},
 						"required": [
+							"input",
+							"category",
 							"path",
-							"from",
-							"to"
+							"kind",
+							"before",
+							"after",
+							"quantity",
+							"numeric",
+							"breaks_pairing",
+							"sentence"
+						]
+					},
+					"InputRef": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "voltage"
+									},
+									"electrode": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"kind",
+									"electrode"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "electrode"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"kind",
+									"name"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "beam_group"
+									},
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									},
+									"field": {
+										"type": [
+											"string",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"kind",
+									"id",
+									"name",
+									"field"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "setting"
+									},
+									"path": {
+										"type": "string"
+									},
+									"words": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"kind",
+									"path",
+									"words"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "provenance"
+									},
+									"what": {
+										"$ref": "#/$defs/ProvenanceField"
+									}
+								},
+								"required": [
+									"kind",
+									"what"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "other"
+									},
+									"path": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"kind",
+									"path"
+								]
+							}
+						]
+					},
+					"ProvenanceField": {
+						"type": "string",
+						"enum": [
+							"solver_commit",
+							"field_solver_commit",
+							"sampler_revision",
+							"mechanics"
+						]
+					},
+					"Category": {
+						"type": "string",
+						"enum": [
+							"solver_build",
+							"geometry",
+							"voltages",
+							"beam",
+							"field_solver",
+							"integrator",
+							"target",
+							"fields",
+							"other"
+						]
+					},
+					"ChangeKind": {
+						"type": "string",
+						"enum": [
+							"changed",
+							"added",
+							"removed"
+						]
+					},
+					"Quantity": {
+						"type": "string",
+						"enum": [
+							"voltage",
+							"energy",
+							"length",
+							"time",
+							"current",
+							"frequency",
+							"mass",
+							"angle_rad",
+							"angle_deg",
+							"count"
+						]
+					},
+					"Coverage": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"state": {
+										"type": "string",
+										"const": "complete"
+									}
+								},
+								"required": [
+									"state"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"state": {
+										"type": "string",
+										"const": "partial"
+									},
+									"missing": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/MissingPart"
+										}
+									}
+								},
+								"required": [
+									"state",
+									"missing"
+								]
+							}
+						]
+					},
+					"MissingPart": {
+						"type": "object",
+						"properties": {
+							"run": {
+								"$ref": "#/$defs/Side"
+							},
+							"part": {
+								"$ref": "#/$defs/Missing"
+							}
+						},
+						"required": [
+							"run",
+							"part"
+						]
+					},
+					"Side": {
+						"type": "string",
+						"enum": [
+							"baseline",
+							"other"
+						]
+					},
+					"Missing": {
+						"type": "string",
+						"enum": [
+							"inputs_not_recorded",
+							"geometry_not_recorded",
+							"parent_not_found",
+							"mesh_file_missing",
+							"solver_build_not_recorded"
+						]
+					},
+					"Note": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "traced_in_field_of"
+									},
+									"run": {
+										"$ref": "#/$defs/Side"
+									},
+									"parent_run_id": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"kind",
+									"run",
+									"parent_run_id"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"const": "not_traced"
+									},
+									"run": {
+										"$ref": "#/$defs/Side"
+									}
+								},
+								"required": [
+									"kind",
+									"run"
+								]
+							}
 						]
 					}
 				},
@@ -10845,6 +12038,7 @@
 							"queued",
 							"running",
 							"completed",
+							"not_within_tolerance",
 							"failed",
 							"cancelled",
 							"interrupted"

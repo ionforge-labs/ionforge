@@ -442,6 +442,7 @@ class Library:
             out["warningSummary"] = None
         if shape == "detail":
             out["trajectoryLimit"] = None
+            out["geometryEdited"] = None
         if shape in ("entry", "item"):
             done = r["status"] == "completed"
             out["transmission"] = {"transmitted": 41, "launched": 50} if done else None
@@ -682,6 +683,8 @@ def run_worker(run: dict[str, Any]) -> None:
         outcome, status, error = "cancelled", "cancelled", None
     elif "run-fails" in FLAGS:
         outcome, status, error = "failed", "failed", "the beam left the domain"
+    elif "run-not-within-tolerance" in FLAGS:
+        outcome, status, error = "not_within_tolerance", "not_within_tolerance", None
     else:
         outcome, status, error = "succeeded", "completed", None
     OUT.event(
@@ -717,8 +720,24 @@ def result_item(run: dict[str, Any]) -> dict[str, Any]:
             "slit_at_last_point": False,
         },
         "fileSize": 2048,
+        "spaceCharge": space_charge_mark(run),
         "createdAt": run["completedAt"],
     }
+
+
+def space_charge_mark(run: dict[str, Any]) -> dict[str, Any] | None:
+    if run["status"] == "not_within_tolerance":
+        return {"status": "not_within_tolerance", "reason": "iteration limit"}
+    return None
+
+
+def export_notes(run: dict[str, Any]) -> list[str]:
+    if run["status"] == "not_within_tolerance":
+        return [
+            f"Run {run['seq']} is not within tolerance: its space-charge iteration"
+            " did not reach the requested tolerance."
+        ]
+    return []
 
 
 def result_document(run: dict[str, Any]) -> bytes:
@@ -779,9 +798,9 @@ def editable_model(model_id: Any) -> dict[str, Any]:
     return m
 
 
-def completed_run(inp: dict[str, Any]) -> dict[str, Any]:
+def run_with_result(inp: dict[str, Any]) -> dict[str, Any]:
     run = LIB.get(LIB.runs, "run", inp.get("id") or inp.get("runId"))
-    if run["status"] != "completed":
+    if run["status"] not in ("completed", "not_within_tolerance"):
         raise Fail("CONFLICT", f"run {run['id']} is {run['status']}")
     if run["filesDeletedAt"] is not None:
         raise Fail("NOT_FOUND", "the run's files were deleted")
@@ -1023,14 +1042,14 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
             del LIB.runs[run["id"]]
             return {"deleted": True}
         if path == "runs.deleteFiles":
-            run = completed_run(inp)
+            run = run_with_result(inp)
             run["filesDeletedAt"] = stamp
             return LIB.run_out(run)
         if path == "results.list":
-            run = completed_run(inp)
+            run = run_with_result(inp)
             return page([result_item(run)], inp)
         if path == "runs.resultFiles":
-            run = completed_run(inp)
+            run = run_with_result(inp)
             doc = result_document(run)
             return {
                 "items": [
@@ -1055,7 +1074,7 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
                 ]
             }
         if path == "runs.exportResultFile":
-            run = completed_run(inp)
+            run = run_with_result(inp)
             name = inp.get("name")
             files = {
                 "result": (result_document, "application/json"),
@@ -1074,9 +1093,10 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
                 "mediaType": media_type,
                 "sizeBytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
+                "notes": export_notes(run),
             }
         if path == "runs.exportParticles":
-            run = completed_run(inp)
+            run = run_with_result(inp)
             kind = inp.get("kind")
             if kind not in ("final", "transmitted", "continuation"):
                 raise Fail("BAD_REQUEST", "Input validation failed")
@@ -1099,6 +1119,7 @@ def handle(path: str, inp: Any) -> Any:  # noqa: C901 - one dispatch table
                 else transmitted,
                 "sizeBytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
+                "notes": export_notes(run),
             }
         if path == "particleLists.importFile":
             source = need_str(inp, "path")
