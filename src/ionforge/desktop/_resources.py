@@ -483,12 +483,15 @@ class Models(_Resource):
         params: ModelsRunsCreateParams | Mapping[str, Any] | None = None,
         expected_revision: str | None = None,
     ) -> Model:
-        """Change a model. Only the parameters you pass are sent.
+        """Change a model. An argument left as ``None`` is not sent.
 
-        *params* replaces the model's whole ``params``: a section you leave
-        out is removed, and a field you leave out of a section gets its
-        default. To change one value, send ``{**model.params, ...}`` with
-        the change. A ``beam`` in *params* replaces the whole beam: a dict with every
+        Warning: *params* replaces the model's whole ``params``: a
+        section you leave out is removed, and a field you leave out of a
+        section gets its default. To change one value, read the model,
+        change the value and send all of its params:
+        ``{**model.params, "<section>": ...}``.
+
+        A ``beam`` in *params* replaces the whole beam: a dict with every
         group in full, or a :class:`~ionforge.desktop.beam.Beam` whose groups
         have ids.
 
