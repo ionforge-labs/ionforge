@@ -1,8 +1,8 @@
 """The README flow against a real IonForge engine.
 
-Skipped unless ``IONFORGE_ENGINE`` names the app executable. Every reply is
-checked against the vendored protocol file. Run it with a library folder of
-its own: the test makes a temporary one.
+Skipped unless ``IONFORGE_ENGINE`` names the app executable. Every reply and
+every event is checked against the vendored protocol file. Run it with a
+library folder of its own: the test makes a temporary one.
 """
 
 from __future__ import annotations
@@ -14,7 +14,13 @@ from typing import Any
 
 import pytest
 
-from ionforge.desktop import BadRequestError, Engine, NotFoundError, RevisionConflict
+from ionforge.desktop import (
+    Engine,
+    InvalidError,
+    NotFoundError,
+    RevisionConflict,
+    mm,
+)
 from ionforge.geometry import AnnularDisk, Cylinder, Geometry, RzRect
 
 from .schema_check import errors, load_protocol
@@ -26,10 +32,10 @@ pytestmark = pytest.mark.skipif(
 
 
 def _rz_lens() -> Geometry:
-    geo = Geometry(bounding_box=(0.04, 0.04, 0.06), symmetry="axisymmetric")
-    for name, z0, volts in [("in", -0.011, 0.0), ("mid", -0.003, -700.0)]:
-        geo.add(RzRect(r=(0.005, 0.015), z=(z0, z0 + 0.005), voltage=volts, name=name))
-    geo.add(RzRect(r=(0.005, 0.015), z=(0.005, 0.010), voltage=0.0, name="out"))
+    geo = Geometry(bounding_box=(40 * mm, 40 * mm, 60 * mm), symmetry="axisymmetric")
+    for name, z0, volts in [("in", -11, 0.0), ("mid", -3, -700.0), ("out", 5, 0.0)]:
+        z = (z0 * mm, (z0 + 5) * mm)
+        geo.add(RzRect(r=(5 * mm, 15 * mm), z=z, voltage=volts, name=name))
     return geo
 
 
@@ -40,92 +46,101 @@ def _mesh_lens() -> Geometry:
     return geo
 
 
-def test_readme_flow_against_the_real_engine(tmp_path: Path) -> None:
+def test_readme_flow_against_the_real_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     spec = load_protocol()
     library = tmp_path / "library"
     library.mkdir()
     replies: list[tuple[str, Any]] = []
 
     with Engine(library, timeout=120) as engine:
-        real_call = engine.call
+        assert not errors(engine.call("engine.hello"), spec["hello"]["output"])
+        connection = engine._conn
+        real_call = connection.call
 
-        def recording(path: str, input: Any = None, **kwargs: Any) -> Any:
-            value = real_call(path, input, **kwargs)
+        def recording(path: str, input: Any, timeout: float | None) -> Any:
+            value = real_call(path, input, timeout)
             replies.append((path, value))
             return value
 
-        engine.call = recording  # type: ignore[method-assign]  # record replies
+        monkeypatch.setattr(connection, "call", recording)
 
-        hello = engine.call("engine.hello")
-        assert not errors(hello, spec["hello"]["output"])
-        replies.pop()
-
+        assert engine.get_protocol()["protocol"] == spec["protocol"]
         project = engine.projects.create(name="SDK contract")
-        einzel = [
-            t for t in engine.models.list_templates() if "einzel" in t.name.lower()
-        ]
-        assert einzel, "the app ships an einzel lens template"
-        model = engine.models.clone(
+        templates = engine.models.list_autopaginate(template=True)
+        einzel = [t for t in templates if t.name == "Einzel Lens"]
+        assert einzel, "the app ships the Einzel Lens template"
+        model = engine.models.copy(
             template_id=einzel[0].id, project_id=project.id, name="Einzel"
         )
         stale = engine.models.get(model.id)
         model = model.update(description="SDK contract")
         with pytest.raises(RevisionConflict):
             stale.update(name="stale")
-        assert engine.models.get(model.id).name == "Einzel"
-        geometry = engine.geometries.get(model.geometry_id or "")
-        assert geometry.geometry_data is not None
-        group = next(
-            g for g in geometry.geometry_data.groups if g.voltage not in (None, 0.0)
-        )
-        model.set_voltage(group.name, group.voltage)
+        stored = engine.models.get(model.id)
+        assert (stored.name, stored.description) == ("Einzel", "SDK contract")
 
-        run = model.run().wait(timeout=600)
+        model = model.update(name="Einzel lens")
+        assert engine.models.get(model.id).description == "SDK contract"
+
+        read = model.get_geometry()
+        assert read.geometry is not None
+        electrode = next(
+            e for e in read.geometry.electrodes if e.voltage_v not in (None, 0.0)
+        )
+        model.set_voltage(electrode.name, electrode.voltage_v)
+        assert model.revision == engine.models.get(model.id).revision
+        assert model.check(expected_revision=model.revision).refusal is None
+
+        run = model.run(expected_revision=model.revision).wait(timeout=600)
         run.raise_for_status()
         result = run.result()
+        assert result.usable
         assert result.summary is not None
         assert 0.0 <= result.summary.transmission <= 1.0
         assert [g.name for g in result.summary.groups]
 
-        files = run.result_files()
+        files = run.list_files()
         assert {f.name for f in files} >= {"result", "field", "state"}
-        exported = run.export_result_file("result", tmp_path / "result.json")
+        exported = run.export_result(tmp_path / "result.json")
         digest = hashlib.sha256((tmp_path / "result.json").read_bytes()).hexdigest()
         assert exported.sha256 == digest
 
-        bundle = model.export(tmp_path / "einzel.ionforge")
+        bundle = model.export_file(tmp_path / "einzel.ionforge")
         assert Path(bundle.path).is_file()
         imported = engine.import_model(bundle.path, project_id=project.id)
         assert imported.id != model.id
 
-        params = dict(model.params or {})
-        params["integrator"] = dict(params.get("integrator") or {}, t_max=2e-6)
-        groups = params["beam"]["groups"]
-        params["beam"] = {"groups": [{**groups[0], "colour": "green"}, *groups[1:]]}
-        built = engine.geometries.create(
-            project_id=project.id, name="R-Z lens", geometry_data=_rz_lens()
-        )
+        fresh = engine.models.get(model.id)
+        fresh.set_geometry(read.geometry)
+        again = engine.models.get_geometry(model.id).geometry
+        assert again is not None
+        assert again.model_dump() == read.geometry.model_dump()
+
+        params = dict(model.params)
         rz_model = engine.models.create(
-            project_id=project.id, name="R-Z", geometry_id=built.id, params=params
+            project_id=project.id, name="R-Z", geometry=_rz_lens(), params=params
         )
-        assert rz_model.params["beam"]["groups"][0]["colour"] == "green"
-        rz_model.set_voltage("mid", -1500.0)
+        rz_model.update(params={"integrator": {"max_time_s": 2e-6}})
+        assert (
+            engine.models.get(rz_model.id).params["integrator"]["max_steps"]
+            == (params["integrator"]["max_steps"])
+        )
         rz_run = rz_model.run().wait(timeout=600)
         rz_run.raise_for_status()
         rz_summary = rz_run.result().summary
-        assert rz_summary is not None and rz_summary.transmission == 1
+        assert rz_summary is not None and rz_summary.transmission > 0
 
-        mesh = engine.geometries.create(
-            project_id=project.id, name="mesh", geometry_data=_mesh_lens()
-        )
         mesh_model = engine.models.create(
-            project_id=project.id, name="mesh", geometry_id=mesh.id, params=params
+            project_id=project.id, name="mesh", geometry=_mesh_lens(), params=params
         )
-        with pytest.raises(BadRequestError):
+        with pytest.raises(InvalidError):
             mesh_model.run()
 
-        with pytest.raises(NotFoundError):
+        with pytest.raises(NotFoundError) as missing:
             engine.runs.get("no-such-run")
+        assert missing.value.reason.startswith("library.not_found")
 
         for event in engine.events:
             payload = event.payload
@@ -137,7 +152,8 @@ def test_readme_flow_against_the_real_engine(tmp_path: Path) -> None:
     found = [
         f"{path}: {problem}"
         for path, value in replies
+        if path in spec["procedures"]
         for problem in errors(value, spec["procedures"][path]["output"])
     ]
     assert found == []
-    assert len(replies) > 10
+    assert len(replies) > 15

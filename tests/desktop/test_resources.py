@@ -1,1012 +1,1204 @@
-"""Resources and the model/run conveniences, against the fake engine."""
+"""Every public method at the subprocess boundary: the request it sends, the
+reply it reads, and the results that stay closed when they are not usable.
+
+Each wire case runs on a fresh fake engine. It checks the exact input of the
+request the method sends, reads the reply, and checks every line the fake
+wrote against the vendored protocol file.
+"""
 
 from __future__ import annotations
 
-import dataclasses
-import hashlib
+import ast
 import json
-import os
-import time
+import math
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel
 
 from ionforge.desktop import (
-    BadRequestError,
     ConflictError,
-    EngineTimeout,
+    Engine,
+    InvalidError,
     Model,
-    ModelWithCounts,
-    NotFoundError,
-    Page,
+    ParticleLists,
+    Projects,
+    ResultDeleted,
+    ResultMissing,
+    ResultNotRequested,
     Run,
-    RunDetail,
     RunFailed,
-    RunListEntry,
-    RunListItem,
+    Runs,
+    UnusableResult,
+    mm,
 )
-from ionforge.desktop.beam import (
-    FWHM_PER_SIGMA,
-    Asset,
-    Beam,
-    BeamError,
-    Distribution,
-    FixedEnergy,
-    FixedTime,
-    Frame,
-    Parallel,
-    ParticleListSource,
-    Point,
-    Separable,
-    Species,
-    ray_fan,
-)
-from ionforge.desktop.beam import Group as BeamGroup
-from ionforge.desktop.types import (
-    BeamGroups,
-    GroupInput,
-    GroupSourceDistribution,
-    GroupSourceParticleList,
-    GroupSummary,
-    ModelsRunsCreateParams,
-    ParticleList,
-    ParticleListsExportFileOutput,
-    ParticleListsImportFileOutput,
-    ProjectsCreateOutput,
-    ProjectsGetOutput,
-    ResultSummary,
-    RunsExportParticlesOutput,
-    TransmissionRule,
-)
+from ionforge.desktop import Models as ModelsResource
+from ionforge.desktop.beam import Species
 from ionforge.geometry import Geometry, RzRect
-from ionforge.particles import ParticleList as ParticleFile
 
 from .conftest import StartFake, transcript_errors
+from .schema_check import load_protocol
 
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = load_protocol()
 TEMPLATE = "template-einzel"
+FOCUS = "Focus Electrode"
 
 
-def _group(group_id: str = "g1", name: str = "Ar+", **source: object) -> dict:
-    """A full model group: argon ions from a point, in an (r, z) model."""
-    return {
-        "id": group_id,
-        "name": name,
-        "source": {
-            "kind": "distribution",
-            "species": {"mass_amu": 39.948, "charge_number": 1},
-            "n_particles": 20,
-            "seed": 1,
-            "frame": {"origin": [0.0, -0.015], "axis": [0.0, 1.0]},
-            "transverse": {
-                "kind": "separable",
-                "position": {"kind": "point"},
-                "direction": {"kind": "parallel"},
+def requests(transcript: Path) -> list[tuple[str, dict[str, Any]]]:
+    frames = [json.loads(line) for line in transcript.read_text().splitlines()]
+    return [(f["in"]["path"], f["in"].get("input", {})) for f in frames if "in" in f]
+
+
+@dataclass
+class Lab:
+    """A fake engine with a project, a copy of the template, and a folder."""
+
+    engine: Engine
+    transcript: Path
+    folder: Path
+    project_id: str
+    model: Model
+    saved: dict[str, Any] = field(default_factory=dict)
+    _run: Run | None = None
+
+    @property
+    def run(self) -> Run:
+        """A completed run of the model, made on first use."""
+        if self._run is None:
+            self._run = self.model.run().wait(timeout=20)
+            self.model = self.engine.models.get(self.model.id)
+        return self._run
+
+    @property
+    def revision(self) -> str:
+        return self.engine.models.get(self.model.id).revision
+
+    def raw_geometry(self) -> Any:
+        return self.engine.call("models.get_geometry", {"id": self.model.id})[
+            "geometry"
+        ]
+
+    def file(self, name: str, text: str = "") -> Path:
+        path = self.folder / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def keep(self, key: str, value: Any) -> Any:
+        self.saved[key] = value
+        return value
+
+
+@pytest.fixture
+def make_lab(start_fake: StartFake, transcript: Path, tmp_path: Path) -> Any:
+    def make(*flags: str) -> Lab:
+        engine = start_fake("lists", *flags)
+        project = engine.projects.create(name="Lab")
+        model = engine.models.copy(
+            template_id=TEMPLATE, project_id=project.id, name="Einzel"
+        )
+        folder = tmp_path / "files"
+        folder.mkdir()
+        return Lab(engine, transcript, folder, project.id, model)
+
+    return make
+
+
+@dataclass(frozen=True)
+class Case:
+    """One public method: what to call, the request it sends, what it returns."""
+
+    act: Callable[[Lab], Any]
+    path: str
+    sent: Callable[[Lab], dict[str, Any]]
+    check: Callable[[Lab, Any], bool] = lambda lab, value: value is not None
+
+
+def _first_list(lab: Lab) -> dict[str, Any]:
+    return lab.engine.particle_lists.list().items[0].model_dump(mode="json")
+
+
+SPECIES_FILE = (
+    "# ionforge-particles 1\n# record: source\n# units: m, m/s, s\n"
+    "# columns: x,y,z,vx,vy,vz,t\n0,0,-1.5e-2,0,0,6.9e4,0\n"
+)
+
+
+def _built_lens() -> Geometry:
+    geo = Geometry(bounding_box=(30 * mm, 30 * mm, 40 * mm), symmetry="axisymmetric")
+    geo.add(RzRect(r=(5 * mm, 15 * mm), z=(-3 * mm, 2 * mm), voltage=-50, name="mid"))
+    return geo
+
+
+CASES: dict[str, Case] = {
+    # -- Engine ------------------------------------------------------------
+    "Engine.get_protocol": Case(
+        lambda lab: lab.engine.get_protocol(),
+        "engine.get_protocol",
+        lambda lab: {},
+        lambda lab, value: value == SPEC,
+    ),
+    "Engine.import_model": Case(
+        lambda lab: lab.engine.import_model(
+            lab.model.export_file(lab.folder / "m.ionforge").path,
+            project_id=lab.project_id,
+        ),
+        "models.import_file",
+        lambda lab: {
+            "path": str(lab.folder / "m.ionforge"),
+            "project_id": lab.project_id,
+            "client_request_id": requests(lab.transcript)[-2][1]["client_request_id"],
+        },
+        lambda lab, value: value.name == "Einzel" and value.id != lab.model.id,
+    ),
+    # -- Projects ----------------------------------------------------------
+    "Projects.create": Case(
+        lambda lab: lab.engine.projects.create(
+            name="Optics", description="lenses", client_request_id="req-1"
+        ),
+        "projects.create",
+        lambda lab: {
+            "name": "Optics",
+            "description": "lenses",
+            "client_request_id": "req-1",
+        },
+        lambda lab, value: (value.name, value.description) == ("Optics", "lenses"),
+    ),
+    "Projects.list": Case(
+        lambda lab: lab.engine.projects.list(search="la", limit=5, offset=0),
+        "projects.list",
+        lambda lab: {"search": "la", "limit": 5, "offset": 0},
+        lambda lab, value: [p.name for p in value] == ["Lab"] and value.total == 1,
+    ),
+    "Projects.list_autopaginate": Case(
+        lambda lab: list(lab.engine.projects.list_autopaginate(page_size=3)),
+        "projects.list",
+        lambda lab: {"limit": 3, "offset": 0},
+        lambda lab, value: [p.id for p in value] == [lab.project_id],
+    ),
+    "Projects.get": Case(
+        lambda lab: lab.engine.projects.get(lab.project_id),
+        "projects.get",
+        lambda lab: {"id": lab.project_id},
+        lambda lab, value: value.n_models == 1,
+    ),
+    "Projects.update": Case(
+        lambda lab: lab.engine.projects.update(lab.project_id, name="Renamed"),
+        "projects.update",
+        lambda lab: {"id": lab.project_id, "name": "Renamed"},
+        lambda lab, value: value.name == "Renamed",
+    ),
+    "Projects.update (clear description)": Case(
+        lambda lab: lab.engine.projects.update(lab.project_id, description=None),
+        "projects.update",
+        lambda lab: {"id": lab.project_id, "description": None},
+        lambda lab, value: value.description is None and value.name == "Lab",
+    ),
+    "Projects.delete": Case(
+        lambda lab: lab.engine.projects.delete(
+            lab.keep("id", lab.engine.projects.create(name="Empty").id)
+        ),
+        "projects.delete",
+        lambda lab: {"id": lab.saved["id"]},
+        lambda lab, value: value is None,
+    ),
+    # -- Models ------------------------------------------------------------
+    "Models.create": Case(
+        lambda lab: lab.engine.models.create(
+            project_id=lab.project_id,
+            name="Copy",
+            description="from a read geometry",
+            geometry=lab.keep("read", lab.model.get_geometry()).geometry,
+            params={"integrator": {"max_time_s": 1e-6}},
+            client_request_id="req-2",
+        ),
+        "models.create",
+        lambda lab: {
+            "project_id": lab.project_id,
+            "name": "Copy",
+            "description": "from a read geometry",
+            "geometry": lab.raw_geometry(),
+            "params": {"integrator": {"max_time_s": 1e-6}},
+            "client_request_id": "req-2",
+        },
+        lambda lab, value: value.symmetry == "axisymmetric",
+    ),
+    "Models.create (geometry builder)": Case(
+        lambda lab: lab.engine.models.create(
+            project_id=lab.project_id,
+            name="Built",
+            geometry=_built_lens(),
+            client_request_id="req-3",
+        ),
+        "models.create",
+        lambda lab: {
+            "project_id": lab.project_id,
+            "name": "Built",
+            "geometry": requests(lab.transcript)[-1][1]["geometry"],
+            "client_request_id": "req-3",
+        },
+        lambda lab, value: (
+            [
+                (e.name, e.voltage_v)
+                for e in lab.engine.models.get_geometry(value.id).geometry.electrodes
+            ]
+            == [("mid", -50.0)]
+        ),
+    ),
+    "Models.list": Case(
+        lambda lab: lab.engine.models.list(
+            project_id=lab.project_id, search="einz", limit=10, offset=0
+        ),
+        "models.list",
+        lambda lab: {
+            "project_id": lab.project_id,
+            "search": "einz",
+            "template": False,
+            "limit": 10,
+            "offset": 0,
+        },
+        lambda lab, value: [m.id for m in value] == [lab.model.id],
+    ),
+    "Models.list_autopaginate": Case(
+        lambda lab: list(
+            lab.engine.models.list_autopaginate(template=True, page_size=2)
+        ),
+        "models.list",
+        lambda lab: {"template": True, "limit": 2, "offset": 0},
+        lambda lab, value: [m.name for m in value] == ["Einzel Lens"],
+    ),
+    "Models.get": Case(
+        lambda lab: lab.engine.models.get(lab.model.id),
+        "models.get",
+        lambda lab: {"id": lab.model.id},
+        lambda lab, value: value.n_runs == 0 and value.revision == lab.model.revision,
+    ),
+    "Models.update": Case(
+        lambda lab: lab.engine.models.update(
+            lab.model.id,
+            name="Lens",
+            description="patched",
+            params={"integrator": {"max_steps": 10}},
+            notices=[],
+            preview={"n_particles": 10},
+            expected_revision=lab.model.revision,
+        ),
+        "models.update",
+        lambda lab: {
+            "id": lab.model.id,
+            "name": "Lens",
+            "description": "patched",
+            "params": {"integrator": {"max_steps": 10}},
+            "notices": [],
+            "preview": {"n_particles": 10},
+            "expected_revision": lab.model.revision,
+        },
+        lambda lab, value: (
+            value.params["integrator"]
+            == {**lab.model.params["integrator"], "max_steps": 10}
+        ),
+    ),
+    "Models.set_params": Case(
+        lambda lab: lab.engine.models.set_params(
+            lab.model.id,
+            params={"integrator": {"max_steps": 10}},
+            expected_revision=lab.model.revision,
+        ),
+        "models.set_params",
+        lambda lab: {
+            "id": lab.model.id,
+            "params": {"integrator": {"max_steps": 10}},
+            "expected_revision": lab.model.revision,
+        },
+        lambda lab, value: value.params == {"integrator": {"max_steps": 10}},
+    ),
+    "Models.delete": Case(
+        lambda lab: lab.engine.models.delete(lab.model.id),
+        "models.delete",
+        lambda lab: {"id": lab.model.id},
+        lambda lab, value: (
+            value is None and lab.engine.projects.get(lab.project_id).n_models == 0
+        ),
+    ),
+    "Models.copy": Case(
+        lambda lab: lab.engine.models.copy(
+            template_id=TEMPLATE,
+            project_id=lab.project_id,
+            name="Second",
+            description="copied",
+            client_request_id="req-4",
+        ),
+        "models.copy",
+        lambda lab: {
+            "template_id": TEMPLATE,
+            "project_id": lab.project_id,
+            "name": "Second",
+            "description": "copied",
+            "client_request_id": "req-4",
+        },
+        lambda lab, value: value.template is False and value.name == "Second",
+    ),
+    "Models.copy_run_inputs": Case(
+        lambda lab: lab.engine.models.copy_run_inputs(
+            lab.model.id, lab.run.id, expected_revision=lab.revision
+        ),
+        "models.copy_run_inputs",
+        lambda lab: {
+            "id": lab.model.id,
+            "run_id": lab.run.id,
+            "expected_revision": lab.model.revision,
+        },
+    ),
+    "Models.check": Case(
+        lambda lab: lab.engine.models.check(
+            lab.model.id,
+            kind="full",
+            params={"integrator": {"max_steps": 10}},
+            expected_revision=lab.model.revision,
+        ),
+        "models.check",
+        lambda lab: {
+            "id": lab.model.id,
+            "kind": "full",
+            "params": {"integrator": {"max_steps": 10}},
+            "expected_revision": lab.model.revision,
+        },
+        lambda lab, value: value.refusal is None,
+    ),
+    "Models.check (draft)": Case(
+        lambda lab: lab.engine.models.check(
+            lab.model.id,
+            draft={
+                "geometry": lab.model.get_geometry().geometry,
+                "params": lab.model.params,
             },
-            "energy": {"kind": "fixed", "value_ev": 250.0},
-            "time": {"kind": "fixed", "t_s": 0.0},
-        }
-        | source,
+        ),
+        "models.check",
+        lambda lab: {
+            "id": lab.model.id,
+            "draft": {"geometry": lab.raw_geometry(), "params": lab.model.params},
+        },
+        lambda lab, value: value.refusal is None,
+    ),
+    "Models.get_geometry": Case(
+        lambda lab: lab.engine.models.get_geometry(lab.model.id),
+        "models.get_geometry",
+        lambda lab: {"id": lab.model.id},
+        lambda lab, value: (
+            value.revision == lab.model.revision and value.n_electrodes == 3
+        ),
+    ),
+    "Models.set_geometry": Case(
+        lambda lab: lab.engine.models.set_geometry(
+            lab.model.id,
+            geometry=lab.model.get_geometry().geometry,
+            params={"integrator": {"max_steps": 10}},
+            expected_revision=lab.model.revision,
+        ),
+        "models.set_geometry",
+        lambda lab: {
+            "id": lab.model.id,
+            "geometry": lab.raw_geometry(),
+            "params": {"integrator": {"max_steps": 10}},
+            "expected_revision": lab.model.revision,
+        },
+        lambda lab, value: value.params == {"integrator": {"max_steps": 10}},
+    ),
+    "Models.set_voltage": Case(
+        lambda lab: lab.engine.models.set_voltage(
+            lab.model.id,
+            voltage_v=-100,
+            electrode_name=FOCUS,
+            expected_revision=lab.model.revision,
+        ),
+        "models.set_voltage",
+        lambda lab: {
+            "id": lab.model.id,
+            "electrode_name": FOCUS,
+            "expected_revision": lab.model.revision,
+            "voltage_v": -100.0,
+        },
+        lambda lab, value: (
+            value.revision == lab.revision and value.electrodes_without_voltage == []
+        ),
+    ),
+    "Models.set_voltage (no voltage, by id)": Case(
+        lambda lab: lab.engine.models.set_voltage(
+            lab.model.id, voltage_v=None, electrode_id="g-focus"
+        ),
+        "models.set_voltage",
+        lambda lab: {"id": lab.model.id, "electrode_id": "g-focus", "voltage_v": None},
+        lambda lab, value: value.electrodes_without_voltage == [FOCUS],
+    ),
+    "Models.import_geometry": Case(
+        lambda lab: lab.engine.models.import_geometry(
+            lab.model.id,
+            lab.file("lens.stl", "solid lens\nendsolid lens\n"),
+            expected_revision=lab.model.revision,
+        ),
+        "models.import_geometry",
+        lambda lab: {
+            "id": lab.model.id,
+            "path": str(lab.folder / "lens.stl"),
+            "expected_revision": lab.model.revision,
+        },
+        lambda lab, value: value.revision != lab.model.revision,
+    ),
+    "Models.export_scene": Case(
+        lambda lab: lab.engine.models.export_scene(
+            lab.model.id, lab.folder / "m.glb", n_segments=48, sweep_rad=math.pi
+        ),
+        "models.export_scene",
+        lambda lab: {
+            "id": lab.model.id,
+            "path": str(lab.folder / "m.glb"),
+            "overwrite": False,
+            "n_segments": 48,
+            "sweep_rad": math.pi,
+        },
+        lambda lab, value: Path(value.path).is_file() and len(value.electrodes) == 3,
+    ),
+    "Models.export_file": Case(
+        lambda lab: lab.engine.models.export_file(
+            lab.model.id, lab.folder / "m.ionforge", include=["runs"], overwrite=True
+        ),
+        "models.export_file",
+        lambda lab: {
+            "model_id": lab.model.id,
+            "path": str(lab.folder / "m.ionforge"),
+            "include": ["runs"],
+            "overwrite": True,
+        },
+        lambda lab, value: Path(value.path).stat().st_size == value.size_bytes,
+    ),
+    "Models.import_file": Case(
+        lambda lab: lab.engine.models.import_file(
+            lab.model.export_file(lab.folder / "m.ionforge").path,
+            project_id=lab.project_id,
+            client_request_id="req-5",
+        ),
+        "models.import_file",
+        lambda lab: {
+            "path": str(lab.folder / "m.ionforge"),
+            "project_id": lab.project_id,
+            "client_request_id": "req-5",
+        },
+        lambda lab, value: value.imported.name == "Einzel",
+    ),
+    # -- Runs --------------------------------------------------------------
+    "Runs.start": Case(
+        lambda lab: lab.engine.runs.start(
+            lab.model.id,
+            params={"integrator": {"max_steps": 10}},
+            kind="full",
+            expected_revision=lab.model.revision,
+            client_request_id="req-6",
+        ),
+        "runs.start",
+        lambda lab: {
+            "model_id": lab.model.id,
+            "kind": "full",
+            "expected_revision": lab.model.revision,
+            "params": {"integrator": {"max_steps": 10}},
+            "client_request_id": "req-6",
+        },
+        lambda lab, value: (
+            value.params["integrator"]["max_steps"] == 10
+            and lab.engine.models.get(lab.model.id).params == lab.model.params
+        ),
+    ),
+    "Runs.start (trace on a parent)": Case(
+        lambda lab: lab.engine.runs.start(
+            lab.model.id,
+            kind="trace_only",
+            parent_run_id=lab.run.id,
+            client_request_id="req-7",
+        ),
+        "runs.start",
+        lambda lab: {
+            "model_id": lab.model.id,
+            "kind": "trace_only",
+            "parent_run_id": lab.run.id,
+            "client_request_id": "req-7",
+        },
+        lambda lab, value: value.parent_run_id == lab.run.id,
+    ),
+    "Runs.start (reproduce)": Case(
+        lambda lab: lab.engine.runs.start(
+            lab.model.id, reproduce_run_id=lab.run.id, client_request_id="req-8"
+        ),
+        "runs.start",
+        lambda lab: {
+            "model_id": lab.model.id,
+            "reproduce_run_id": lab.run.id,
+            "client_request_id": "req-8",
+        },
+        lambda lab, value: value.reproduce_run_id == lab.run.id,
+    ),
+    "Runs.list": Case(
+        lambda lab: lab.engine.runs.list(
+            project_id=lab.project_id,
+            model_id=lab.run.model_id,
+            statuses=["completed"],
+            search="1",
+            limit=5,
+            offset=0,
+        ),
+        "runs.list",
+        lambda lab: {
+            "project_id": lab.project_id,
+            "model_id": lab.model.id,
+            "statuses": ["completed"],
+            "search": "1",
+            "limit": 5,
+            "offset": 0,
+        },
+        lambda lab, value: [(r.id, r.n_launched) for r in value] == [(lab.run.id, 50)],
+    ),
+    "Runs.list_autopaginate": Case(
+        lambda lab: list(
+            lab.engine.runs.list_autopaginate(model_id=lab.run.model_id, page_size=4)
+        ),
+        "runs.list",
+        lambda lab: {"model_id": lab.model.id, "limit": 4, "offset": 0},
+        lambda lab, value: [r.n_transmitted for r in value] == [41],
+    ),
+    "Runs.get": Case(
+        lambda lab: lab.engine.runs.get(lab.run.id),
+        "runs.get",
+        lambda lab: {"id": lab.run.id},
+        lambda lab, value: (
+            value.verdict is not None and value.result_state == "available"
+        ),
+    ),
+    "Runs.wait": Case(
+        lambda lab: lab.engine.runs.wait(lab.run.id, timeout=20),
+        "runs.get",
+        lambda lab: {"id": lab.run.id},
+        lambda lab, value: value.status == "completed",
+    ),
+    "Runs.cancel": Case(
+        lambda lab: lab.engine.runs.cancel(
+            lab.keep("id", lab.model.run(params={"integrator": {"max_steps": 9}}).id)
+        ),
+        "runs.cancel",
+        lambda lab: {"id": lab.saved["id"]},
+        lambda lab, value: value.status in ("cancelled", "completed"),
+    ),
+    "Runs.update": Case(
+        lambda lab: lab.engine.runs.update(lab.run.id, note="best so far"),
+        "runs.update",
+        lambda lab: {"id": lab.run.id, "note": "best so far"},
+        lambda lab, value: value.note == "best so far",
+    ),
+    "Runs.update (clear note)": Case(
+        lambda lab: lab.engine.runs.update(lab.run.id, note=None),
+        "runs.update",
+        lambda lab: {"id": lab.run.id, "note": None},
+        lambda lab, value: value.note is None,
+    ),
+    "Runs.delete": Case(
+        lambda lab: lab.engine.runs.delete(lab.run.id),
+        "runs.delete",
+        lambda lab: {"id": lab.run.id},
+        lambda lab, value: (
+            value is None and lab.engine.runs.list(model_id=lab.model.id).total == 0
+        ),
+    ),
+    "Runs.delete_files": Case(
+        lambda lab: lab.engine.runs.delete_files(lab.run.id),
+        "runs.delete_files",
+        lambda lab: {"id": lab.run.id, "include_inputs": False},
+        lambda lab, value: value.files_deleted_at is not None,
+    ),
+    "Runs.get_result": Case(
+        lambda lab: lab.engine.runs.get_result(lab.run.id),
+        "runs.get_result",
+        lambda lab: {"run_id": lab.run.id, "limit": 1},
+        lambda lab, value: value.summary.n_transmitted == 41 and value.usable,
+    ),
+    "Runs.list_files": Case(
+        lambda lab: lab.engine.runs.list_files(lab.run.id),
+        "runs.list_files",
+        lambda lab: {"id": lab.run.id},
+        lambda lab, value: [f.name for f in value] == ["result", "field", "state"],
+    ),
+    "Runs.export_result": Case(
+        lambda lab: lab.engine.runs.export_result(lab.run.id, lab.folder / "r.json"),
+        "runs.export_result",
+        lambda lab: {
+            "id": lab.run.id,
+            "path": str(lab.folder / "r.json"),
+            "overwrite": False,
+        },
+        lambda lab, value: (
+            json.loads(Path(value.path).read_text())["run_id"] == lab.run.id
+        ),
+    ),
+    "Runs.export_field": Case(
+        lambda lab: lab.engine.runs.export_field(
+            lab.run.id, lab.folder / "f.npz", overwrite=True
+        ),
+        "runs.export_field",
+        lambda lab: {
+            "id": lab.run.id,
+            "path": str(lab.folder / "f.npz"),
+            "overwrite": True,
+        },
+        lambda lab, value: value.media_type == "application/x-npz",
+    ),
+    "Runs.export_particles": Case(
+        lambda lab: lab.engine.runs.export_particles(
+            lab.run.id, lab.folder / "exit.csv", "exit"
+        ),
+        "runs.export_particles",
+        lambda lab: {
+            "id": lab.run.id,
+            "kind": "exit",
+            "path": str(lab.folder / "exit.csv"),
+            "overwrite": False,
+        },
+        lambda lab, value: value.n_particles == 41,
+    ),
+    "Runs.export_scene": Case(
+        lambda lab: lab.engine.runs.export_scene(
+            lab.run.id, lab.folder / "r.glb", max_trajectories=5, field_slice="z=0"
+        ),
+        "runs.export_scene",
+        lambda lab: {
+            "id": lab.run.id,
+            "path": str(lab.folder / "r.glb"),
+            "overwrite": False,
+            "max_trajectories": 5,
+            "trajectories": True,
+            "field": False,
+            "field_slice": "z=0",
+        },
+        lambda lab, value: value.trajectories.n_written == 5,
+    ),
+    # -- Particle lists ----------------------------------------------------
+    "ParticleLists.list": Case(
+        lambda lab: lab.engine.particle_lists.list(limit=1, offset=1),
+        "particle_lists.list",
+        lambda lab: {"limit": 1, "offset": 1},
+        lambda lab, value: (
+            [p.name for p in value] == ["Measured beam"]
+            and value.total == 2
+            and value.next_offset is None
+        ),
+    ),
+    "ParticleLists.list_autopaginate": Case(
+        lambda lab: list(lab.engine.particle_lists.list_autopaginate(page_size=1)),
+        "particle_lists.list",
+        lambda lab: {"limit": 1, "offset": 0},
+        lambda lab, value: [p.n_particles for p in value] == [11, 2000],
+    ),
+    "ParticleLists.get": Case(
+        lambda lab: lab.engine.particle_lists.get(_first_list(lab)["id"]),
+        "particle_lists.get",
+        lambda lab: {"id": _first_list(lab)["id"]},
+        lambda lab, value: value.model_dump(mode="json") == _first_list(lab),
+    ),
+    "ParticleLists.import_file": Case(
+        lambda lab: lab.engine.particle_lists.import_file(
+            lab.file("one.csv", SPECIES_FILE),
+            name="One ion",
+            species=Species(mass_u=39.948, charge_number=1),
+        ),
+        "particle_lists.import_file",
+        lambda lab: {
+            "path": str(lab.folder / "one.csv"),
+            "name": "One ion",
+            "species": {"mass_amu": 39.948, "charge_number": 1},
+        },
+        lambda lab, value: value.created and value.particle_list.n_particles == 1,
+    ),
+    "ParticleLists.import_file (species mapping)": Case(
+        lambda lab: lab.engine.particle_lists.import_file(
+            lab.file("one.csv", SPECIES_FILE),
+            species={"mass_amu": 4.0026, "charge_number": 2},
+        ),
+        "particle_lists.import_file",
+        lambda lab: {
+            "path": str(lab.folder / "one.csv"),
+            "species": {"mass_amu": 4.0026, "charge_number": 2},
+        },
+        lambda lab, value: value.particle_list.name == "one",
+    ),
+    "ParticleLists.export_file": Case(
+        lambda lab: lab.engine.particle_lists.export_file(
+            _first_list(lab)["id"], lab.folder / "fan.ifp.csv"
+        ),
+        "particle_lists.export_file",
+        lambda lab: {
+            "id": _first_list(lab)["id"],
+            "path": str(lab.folder / "fan.ifp.csv"),
+            "overwrite": False,
+        },
+        lambda lab, value: value.sha256 == _first_list(lab)["sha256"],
+    ),
+    # -- A model's methods ---------------------------------------------------
+    "Model.run": Case(
+        lambda lab: lab.model.run(expected_revision=lab.model.revision),
+        "runs.start",
+        lambda lab: {
+            "model_id": lab.model.id,
+            "expected_revision": lab.model.revision,
+            "client_request_id": requests(lab.transcript)[-1][1]["client_request_id"],
+        },
+        lambda lab, value: value.model_id == lab.model.id,
+    ),
+    "Model.check": Case(
+        lambda lab: lab.model.check(kind="field_only"),
+        "models.check",
+        lambda lab: {"id": lab.model.id, "kind": "field_only"},
+        lambda lab, value: value.refusal is None,
+    ),
+    "Model.update": Case(
+        lambda lab: lab.model.update(name="Renamed"),
+        "models.update",
+        lambda lab: {
+            "id": lab.model.id,
+            "name": "Renamed",
+            "expected_revision": lab.model.revision,
+        },
+        lambda lab, value: (
+            value.name == "Renamed" and value.description == lab.model.description
+        ),
+    ),
+    "Model.set_params": Case(
+        lambda lab: lab.model.set_params({"solver": {"kind": "fd"}}),
+        "models.set_params",
+        lambda lab: {
+            "id": lab.model.id,
+            "params": {"solver": {"kind": "fd"}},
+            "expected_revision": lab.model.revision,
+        },
+        lambda lab, value: value.params == {"solver": {"kind": "fd"}},
+    ),
+    "Model.get_geometry": Case(
+        lambda lab: lab.model.get_geometry(),
+        "models.get_geometry",
+        lambda lab: {"id": lab.model.id},
+        lambda lab, value: (
+            value.geometry.model_dump(mode="json", exclude_unset=True)
+            == lab.raw_geometry()
+        ),
+    ),
+    "Model.set_geometry": Case(
+        lambda lab: lab.model.set_geometry(lab.model.get_geometry().geometry),
+        "models.set_geometry",
+        lambda lab: {
+            "id": lab.model.id,
+            "geometry": lab.raw_geometry(),
+            "expected_revision": lab.model.revision,
+        },
+        lambda lab, value: value.revision == lab.model.revision,
+    ),
+    "Model.set_voltage": Case(
+        lambda lab: (
+            lab.keep("before", lab.model.revision)
+            and lab.model.set_voltage(FOCUS, -1500)
+        ),
+        "models.set_voltage",
+        lambda lab: {
+            "id": lab.model.id,
+            "electrode_name": FOCUS,
+            "expected_revision": lab.saved["before"],
+            "voltage_v": -1500.0,
+        },
+        lambda lab, value: lab.model.revision == value.revision == lab.revision,
+    ),
+    "Model.export_file": Case(
+        lambda lab: lab.model.export_file(lab.folder / "m.ionforge"),
+        "models.export_file",
+        lambda lab: {
+            "model_id": lab.model.id,
+            "path": str(lab.folder / "m.ionforge"),
+            "overwrite": False,
+        },
+    ),
+    "Model.export_scene": Case(
+        lambda lab: lab.model.export_scene(lab.folder / "m.glb", overwrite=True),
+        "models.export_scene",
+        lambda lab: {
+            "id": lab.model.id,
+            "path": str(lab.folder / "m.glb"),
+            "overwrite": True,
+        },
+    ),
+    # -- A run's methods -----------------------------------------------------
+    "Run.refresh": Case(
+        lambda lab: lab.run.refresh(),
+        "runs.get",
+        lambda lab: {"id": lab.run.id},
+        lambda lab, value: value.status == "completed",
+    ),
+    "Run.wait": Case(
+        lambda lab: lab.run.wait(timeout=20),
+        "runs.get",
+        lambda lab: {"id": lab.run.id},
+        lambda lab, value: value.status == "completed",
+    ),
+    "Run.cancel": Case(
+        lambda lab: lab.run.cancel(),
+        "runs.cancel",
+        lambda lab: {"id": lab.run.id},
+        lambda lab, value: value.status == "completed",
+    ),
+    "Run.result": Case(
+        lambda lab: lab.run.result(),
+        "runs.get_result",
+        lambda lab: {"run_id": lab.run.id, "limit": 1},
+        lambda lab, value: value.run_id == lab.run.id,
+    ),
+    "Run.list_files": Case(
+        lambda lab: lab.run.list_files(),
+        "runs.list_files",
+        lambda lab: {"id": lab.run.id},
+    ),
+    "Run.update": Case(
+        lambda lab: lab.run.update(note="kept"),
+        "runs.update",
+        lambda lab: {"id": lab.run.id, "note": "kept"},
+        lambda lab, value: value.note == "kept",
+    ),
+    "Run.delete_files": Case(
+        lambda lab: lab.run.delete_files(include_inputs=True),
+        "runs.delete_files",
+        lambda lab: {"id": lab.run.id, "include_inputs": True},
+    ),
+    "Run.export_result": Case(
+        lambda lab: lab.run.export_result(lab.folder / "r.json", allow_unusable=True),
+        "runs.export_result",
+        lambda lab: {
+            "id": lab.run.id,
+            "path": str(lab.folder / "r.json"),
+            "overwrite": False,
+        },
+    ),
+    "Run.export_field": Case(
+        lambda lab: lab.run.export_field(lab.folder / "f.npz"),
+        "runs.export_field",
+        lambda lab: {
+            "id": lab.run.id,
+            "path": str(lab.folder / "f.npz"),
+            "overwrite": False,
+        },
+    ),
+    "Run.export_particles": Case(
+        lambda lab: lab.run.export_particles(
+            lab.folder / "next.ifp.csv", "continuation"
+        ),
+        "runs.export_particles",
+        lambda lab: {
+            "id": lab.run.id,
+            "kind": "continuation",
+            "path": str(lab.folder / "next.ifp.csv"),
+            "overwrite": False,
+        },
+        lambda lab, value: value.n_particles == 41,
+    ),
+    "Run.export_scene": Case(
+        lambda lab: lab.run.export_scene(lab.folder / "r.glb", trajectories=False),
+        "runs.export_scene",
+        lambda lab: {
+            "id": lab.run.id,
+            "path": str(lab.folder / "r.glb"),
+            "overwrite": False,
+            "trajectories": False,
+            "field": False,
+        },
+        lambda lab, value: value.trajectories.n_written == 0,
+    ),
+}
+
+NOT_ON_THE_WIRE = {"Run.raise_for_status"}
+NOT_WRAPPED: set[str] = set()
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_method_sends_its_exact_request_and_reads_the_reply(
+    make_lab: Callable[..., Lab], name: str
+) -> None:
+    lab = make_lab()
+    case = CASES[name]
+    if name.startswith(("Run.", "Runs.")) or name == "Models.copy_run_inputs":
+        assert lab.run
+    before = len(requests(lab.transcript))
+    value = case.act(lab)
+    sent = [i for p, i in requests(lab.transcript)[before:] if p == case.path]
+    assert sent, f"{name} sent no {case.path}"
+    assert sent[0] == case.sent(lab)
+    assert case.check(lab, value)
+    assert transcript_errors(lab.transcript) == []
+
+
+def _public_methods(cls: type) -> set[str]:
+    return {
+        name
+        for name, value in vars(cls).items()
+        if callable(value) and not name.startswith("_")
     }
 
 
-def _model(engine, name: str = "Einzel") -> Model:  # noqa: ANN001 - test helper
-    project = engine.projects.create(name="Scripts")
-    return engine.models.clone(template_id=TEMPLATE, project_id=project.id, name=name)
-
-
-def test_readme_flow(start_fake: StartFake, tmp_path: Path, transcript: Path) -> None:
-    engine = start_fake()
-    templates = engine.models.list_templates()
-    assert [t.id for t in templates] == [TEMPLATE]
-    model = _model(engine)
-    assert isinstance(model, Model)
-
-    model.set_voltage("Focus Electrode", -1500.0)
-    run = model.run().wait(timeout=30)
-    assert isinstance(run, RunDetail)
-    run.raise_for_status()
-    result = run.result()
-    assert result.summary is not None
-    assert result.summary.transmission == pytest.approx(0.82)
-
-    exported = run.export_result_file("result", tmp_path / "result.json")
-    data = (tmp_path / "result.json").read_bytes()
-    assert exported.path == str(tmp_path / "result.json")
-    assert exported.sha256 == hashlib.sha256(data).hexdigest()
-    assert json.loads(data)["summary"]["transmission"] == pytest.approx(0.82)
-
-    engine.close()
-    assert transcript_errors(transcript) == []
-
-
-def test_a_result_reads_the_detector_plane(
-    start_fake: StartFake, transcript: Path
-) -> None:
-    engine = start_fake()
-    run = _model(engine).run().wait(timeout=30)
-    rule = run.result().transmission
-    assert rule is not None and rule.detector_plane is not None
-    assert rule.detector_plane.centre == [0.0, 0.0, 0.05]
-    assert rule.detector_plane.normal == [0.0, 0.0, 1.0]
-    engine.close()
-    assert transcript_errors(transcript) == []
-
-
-def test_a_transmission_rule_needs_its_detector_plane() -> None:
-    rule = {"detector_plane_z": 0.05, "slit": None, "slit_at_last_point": False}
-    with pytest.raises(ValidationError, match="detector_plane"):
-        TransmissionRule.model_validate(rule)
-    with pytest.raises(ValidationError, match="normal"):
-        TransmissionRule.model_validate(
-            rule | {"detector_plane": {"centre": [0.0, 0.0, 0.05]}}
-        )
-
-
-def test_a_group_can_be_transparent(start_fake: StartFake, transcript: Path) -> None:
-    engine = start_fake()
-    project = engine.projects.create(name="P")
-    geo = Geometry(bounding_box=(0.04, 0.04, 0.06), symmetry="axisymmetric")
-    geo.add(RzRect(r=(0.0, 0.015), z=(0.0, 0.0001), voltage=0.0, name="grid"))
-    data = geo.to_serialized_geometry().model_dump(mode="json", by_alias=True)
-    data["groups"][0]["transparent"] = True
-    created = engine.geometries.create(
-        project_id=project.id, name="grid", geometry_data=data
+def _actions(cls: type) -> type:
+    """The class of methods a handle adds to its generated model."""
+    return next(
+        c
+        for c in cls.__mro__
+        if c not in (cls, object) and not issubclass(c, BaseModel)
     )
-    stored = engine.geometries.get(created.id)
-    assert stored.geometry_data is not None
-    assert [g.transparent for g in stored.geometry_data.groups] == [True]
-    with pytest.raises(ValidationError, match="Transparent"):
-        GroupInput.model_validate(data["groups"][0] | {"Transparent": True})
-    engine.close()
-    assert transcript_errors(transcript) == []
 
 
-def test_projects_crud(start_fake: StartFake) -> None:
-    engine = start_fake()
-    created = engine.projects.create(name="A", description="first")
-    assert isinstance(created, ProjectsCreateOutput)
-    engine.projects.create(name="B")
-    page = engine.projects.list(limit=1)
-    assert isinstance(page, Page)
-    assert page.total == 2 and len(page) == 1
-    assert [p.name for p in engine.projects.list_autopaginate(page_size=1)] == [
-        "B",
-        "A",
+def test_every_public_method_has_a_wire_case() -> None:
+    owners: dict[str, type] = {
+        "Projects": Projects,
+        "Models": ModelsResource,
+        "Runs": Runs,
+        "ParticleLists": ParticleLists,
+        "Model": _actions(Model),
+        "Run": _actions(Run),
+    }
+    methods = {
+        f"{owner}.{method}"
+        for owner, cls in owners.items()
+        for method in _public_methods(cls)
+    }
+    covered = {name.split(" ")[0] for name in CASES}
+    assert methods - covered - NOT_ON_THE_WIRE == set()
+    assert covered - methods <= {"Engine.get_protocol", "Engine.import_model"}
+
+
+def test_every_protocol_procedure_is_wrapped() -> None:
+    wrapped = {case.path for case in CASES.values()}
+    assert set(SPEC["procedures"]) - wrapped == NOT_WRAPPED
+    assert len(SPEC["procedures"]) == 39
+
+
+def _procedure_names_in_source() -> set[str]:
+    groups = {"engine", "projects", "models", "runs", "particle_lists"}
+    found: set[str] = set()
+    for module in (ROOT / "src/ionforge/desktop").glob("*.py"):
+        if module.name in ("_generated.py", "types.py"):
+            continue
+        for node in ast.walk(ast.parse(module.read_text("utf-8"))):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                match = re.fullmatch(r"([a-z_]+)\.[a-z_]+", node.value)
+                if match and match.group(1) in groups:
+                    found.add(node.value)
+    return found
+
+
+def test_the_sdk_calls_no_procedure_the_protocol_does_not_have() -> None:
+    names = _procedure_names_in_source()
+    assert {"runs.get_result", "models.update", "engine.get_protocol"} <= names
+    assert names - set(SPEC["procedures"]) == {"engine.hello"}
+
+
+def test_a_request_id_is_made_for_each_call_and_a_repeat_is_answered_once(
+    make_lab: Callable[..., Lab],
+) -> None:
+    lab = make_lab()
+    first = lab.engine.projects.create(name="A")
+    second = lab.engine.projects.create(name="A")
+    ids = [
+        i["client_request_id"]
+        for i in _requests_after("projects.create", lab.transcript)
+    ][-2:]
+    assert first.id != second.id and ids[0] != ids[1]
+    assert len(ids[0]) == 36
+
+    again = lab.engine.projects.create(name="B", client_request_id="once")
+    assert lab.engine.projects.create(name="B", client_request_id="once") == again
+    with pytest.raises(InvalidError) as info:
+        lab.engine.projects.create(name="C", client_request_id="once")
+    assert info.value.reason == "input.invalid.request_id_reused"
+    assert info.value.path == "client_request_id"
+    assert transcript_errors(lab.transcript) == []
+
+
+def _requests_after(path: str, transcript: Path) -> list[dict[str, Any]]:
+    return [i for p, i in requests(transcript) if p == path]
+
+
+def test_auto_pages_follow_next_offset(make_lab: Callable[..., Lab]) -> None:
+    lab = make_lab()
+    for name in ("B", "C", "D", "E"):
+        lab.engine.projects.create(name=name)
+    names = [p.name for p in lab.engine.projects.list_autopaginate(page_size=2)]
+    assert names == ["E", "D", "C", "B", "Lab"]
+    sent = _requests_after("projects.list", lab.transcript)
+    assert [(i["offset"], i["limit"]) for i in sent] == [(0, 2), (2, 2), (4, 2)]
+
+
+def test_a_geometry_with_a_domain_voltage_is_refused_before_the_call(
+    make_lab: Callable[..., Lab],
+) -> None:
+    lab = make_lab()
+    geo = Geometry(
+        bounding_box=(30 * mm, 30 * mm, 40 * mm),
+        bounding_box_voltage=5,
+        symmetry="axisymmetric",
+    )
+    geo.add(RzRect(r=(5 * mm, 15 * mm), z=(-3 * mm, 2 * mm), voltage=-50, name="mid"))
+    with pytest.raises(ValueError, match="domain has a voltage of 5"):
+        lab.engine.models.create(project_id=lab.project_id, name="X", geometry=geo)
+    assert _requests_after("models.create", lab.transcript) == []
+
+
+def test_an_unknown_key_is_refused_by_the_engine_with_its_path(
+    make_lab: Callable[..., Lab],
+) -> None:
+    lab = make_lab()
+    with pytest.raises(InvalidError) as info:
+        lab.engine.call(
+            "models.update",
+            {"id": lab.model.id, "params": {"integrator": {"tmax": 1}}},
+        )
+    assert info.value.reason == "input.unknown_key"
+    assert info.value.path == "params.integrator.tmax"
+
+
+# -- Results that stay closed ---------------------------------------------------
+
+EXPORTS: dict[str, Callable[[Run, Path], Any]] = {
+    "runs.export_result": lambda run, folder: run.export_result(folder / "r.json"),
+    "runs.export_field": lambda run, folder: run.export_field(folder / "f.npz"),
+    "runs.export_particles": lambda run, folder: run.export_particles(
+        folder / "p.csv", "final"
+    ),
+    "runs.export_scene": lambda run, folder: run.export_scene(folder / "r.glb"),
+}
+
+
+@pytest.mark.parametrize("state", ["not_usable", "a_later_state"])
+def test_numbers_of_a_result_that_is_not_usable_stay_closed(
+    make_lab: Callable[..., Lab], state: str
+) -> None:
+    lab = make_lab(f"verdict={state}")
+    run = lab.run
+    result = run.result()
+    assert result.verdict.state == state
+    assert not result.usable
+    assert [r.reason for r in result.verdict.reasons] == [
+        "result.not_within_tolerance.space_charge"
     ]
-    detail = engine.projects.get(created.id)
-    assert isinstance(detail, ProjectsGetOutput)
-    assert detail.model_count == 0
-    assert engine.projects.update(created.id, name="A2").name == "A2"
-    assert engine.projects.delete(created.id) is None
-    with pytest.raises(NotFoundError):
-        engine.projects.get(created.id)
+    assert result.warnings[0].severity == "severe"
+    assert result.run_id == run.id
+    for name in ("summary", "distributions", "termination_counts", "detector"):
+        with pytest.raises(UnusableResult) as info:
+            getattr(result, name)
+        assert info.value.state == state
+        assert info.value.run_id == run.id
+    opened = run.result(allow_unusable=True)
+    assert opened.summary is not None and opened.summary.n_launched == 50
+
+    entry = lab.engine.runs.list(model_id=lab.model.id).items[0]
+    assert entry.verdict_state == state
+    with pytest.raises(UnusableResult):
+        _ = entry.n_launched
+    loose = lab.engine.runs.list(model_id=lab.model.id, allow_unusable=True)
+    assert loose.items[0].n_transmitted == 41
+
+    for path, export in EXPORTS.items():
+        with pytest.raises(UnusableResult):
+            export(run, lab.folder)
+        assert _requests_after(path, lab.transcript) == []
+    written = run.export_result(lab.folder / "r.json", allow_unusable=True)
+    assert written.notes and "not usable" in written.notes[0]
+    if state == "not_usable":
+        assert transcript_errors(lab.transcript) == []
 
 
-def test_unknown_reply_fields_are_kept(start_fake: StartFake) -> None:
-    engine = start_fake()
-    project = engine.projects.create(name="P")
-    geometry = engine.geometries.list(project_id=project.id)
-    model = _model(engine)
-    meta = engine.geometries.get(model.geometry_id or "", include_data=False)
-    assert meta.geometry_data is None
-    assert meta.model_extra == {"futureField": "ignored by older SDKs"}
-    assert isinstance(geometry, Page)
+@pytest.mark.parametrize("state", ["usable", "usable_with_warnings"])
+def test_usable_results_read_normally(make_lab: Callable[..., Lab], state: str) -> None:
+    lab = make_lab(f"verdict={state}")
+    result = lab.run.result()
+    assert result.usable and result.verdict.state == state
+    assert result.summary is not None and result.summary.transmission == 0.82
+    assert len(result.warnings) == (state != "usable")
+    entry = lab.engine.runs.list(model_id=lab.model.id).items[0]
+    assert (entry.n_launched, entry.n_transmitted) == (50, 41)
+    for export in EXPORTS.values():
+        assert export(lab.run, lab.folder).notes == []
+    assert transcript_errors(lab.transcript) == []
+
+
+def test_a_field_only_run_has_no_result(make_lab: Callable[..., Lab]) -> None:
+    lab = make_lab()
+    run = lab.model.run(kind="field_only").wait(timeout=20)
+    assert run.result_state == "not_requested" and run.verdict is None
+    with pytest.raises(ResultNotRequested) as info:
+        run.result()
+    assert info.value.reason == "run.wrong_state.result_not_requested"
+    assert info.value.code == "conflict"
+    assert [f.name for f in run.list_files()] == ["field"]
+    assert run.export_field(lab.folder / "f.npz").notes == []
+    with pytest.raises(ResultNotRequested):
+        run.export_result(lab.folder / "r.json")
+    assert transcript_errors(lab.transcript) == []
 
 
 @pytest.mark.parametrize(
-    ("params", "key"),
+    ("flags", "deleted", "error"),
     [
-        ({"beam": {"groups": [], "E_nominal": 250.0}}, "E_nominal"),
-        ({"beam": {"groups": [_group(n_particle=5)]}}, "n_particle"),
-        ({"ensemble": {"exit_plane": "y_cross_zero"}}, "exit_plane"),
-        (
-            {
-                "callbacks": {
-                    "rf_drives": [
-                        {
-                            "group_id": "g-focus",
-                            "dc_offset_v": 0.0,
-                            "amplitude_v": 1.0,
-                            "freq_hz": 1e5,
-                            "omega": 6.28e5,
-                        }
-                    ]
-                }
-            },
-            "omega",
-        ),
-        (
-            {
-                "magneticField": {
-                    "coils": [
-                        {
-                            "type": "helmholtz",
-                            "centre": [0.0, 0.0, 0.0],
-                            "axis": [0.0, 0.0, 1.0],
-                            "radius": 0.01,
-                            "current_a": 1.0,
-                            "spacing": 0.01,
-                            "N": 50,
-                        }
-                    ]
-                }
-            },
-            "N",
-        ),
-        ({"beams": {}}, "beams"),
+        (("absent-results",), False, ResultNotRequested),
+        (("absent-results",), True, ResultDeleted),
+        (("result-missing",), False, ResultMissing),
+        (("run-fails",), False, RunFailed),
     ],
 )
-def test_params_models_refuse_an_unknown_key(params: dict, key: str) -> None:
-    with pytest.raises(ValidationError, match=key):
-        ModelsRunsCreateParams.model_validate(params)
-
-
-def test_a_params_model_refuses_an_unknown_keyword() -> None:
-    with pytest.raises(ValidationError, match="E_nominal"):
-        BeamGroups(groups=[], E_nominal=250.0)
-    assert BeamGroups(groups=[]).groups == []
-
-
-def test_a_beam_parses_into_one_class_for_each_kind() -> None:
-    listed = _group("g2", "list")
-    listed["source"] = {
-        "kind": "particle_list",
-        "asset": {"sha256": "ab" * 32, "n_particles": 3},
-    }
-    beam = BeamGroups.model_validate({"groups": [_group(), listed]})
-    first, second = (g.source for g in beam.groups)
-    assert isinstance(first, GroupSourceDistribution)
-    assert isinstance(second, GroupSourceParticleList)
-    assert type(first.transverse).__name__ == "TransverseSeparable"
-    assert type(first.energy).__name__ == "EnergyDistributionFixed"
-
-
-def test_a_union_error_names_the_field_of_the_chosen_kind() -> None:
-    with pytest.raises(ValidationError) as info:
-        BeamGroups.model_validate({"groups": [_group(n_particles=0)]})
-    places = [".".join(map(str, e["loc"])) for e in info.value.errors()]
-    assert places == ["groups.0.source.distribution.n_particles"]
-
-
-def test_geometry_from_the_builder(start_fake: StartFake) -> None:
-    engine = start_fake()
-    project = engine.projects.create(name="P")
-    geo = Geometry(bounding_box=(0.04, 0.04, 0.06), symmetry="axisymmetric")
-    for name, z0, volts in [("in", -0.011, 0.0), ("mid", -0.003, -700.0)]:
-        geo.add(RzRect(r=(0.005, 0.015), z=(z0, z0 + 0.005), voltage=volts, name=name))
-    created = engine.geometries.create(
-        project_id=project.id, name="lens", geometry_data=geo
-    )
-    assert created.group_count == 2
-    stored = engine.geometries.get(created.id)
-    assert stored.geometry_data is not None
-    assert {g.name for g in stored.geometry_data.groups} == {"in", "mid"}
-    renamed = engine.geometries.update(created.id, name="lens 2")
-    assert renamed.name == "lens 2"
-    engine.geometries.delete(created.id)
-    with pytest.raises(NotFoundError):
-        engine.geometries.get(created.id)
-
-
-def test_set_voltage_changes_the_group(start_fake: StartFake) -> None:
-    engine = start_fake()
-    model = _model(engine)
-    model.set_voltage("Focus Electrode", -2500.0)
-    model.set_voltage("g-entry", None)
-    geometry = engine.geometries.get(model.geometry_id or "")
-    assert geometry.geometry_data is not None
-    voltages = {g.name: g.voltage for g in geometry.geometry_data.groups}
-    assert voltages == {
-        "Entry Electrode": None,
-        "Focus Electrode": -2500.0,
-        "Exit Electrode": 0.0,
-    }
-    with pytest.raises(KeyError, match="Focus Electrode"):
-        model.set_voltage("nope", 1.0)
-
-
-def test_model_crud_and_params(start_fake: StartFake) -> None:
-    engine = start_fake()
-    project = engine.projects.create(name="P")
-    model = engine.models.create(
-        project_id=project.id,
-        name="M",
-        params=ModelsRunsCreateParams.model_validate({"beam": {"groups": [_group()]}}),
-    )
-    assert model.params == {"beam": {"groups": [_group()]}}
-    two = {"groups": [_group(), _group("g2", "Kr+", n_particles=10)]}
-    updated = engine.models.update(model.id, params={"beam": two})
-    assert updated.params == {"beam": two}
-    got = engine.models.get(model.id)
-    assert isinstance(got, ModelWithCounts)
-    assert got.run_count == 0
-    assert [m.id for m in engine.models.list(project_id=project.id)] == [model.id]
-    engine.models.delete(model.id)
-    with pytest.raises(NotFoundError):
-        engine.models.get(model.id)
-
-
-def test_inputs_are_checked_against_the_schema(start_fake: StartFake) -> None:
-    engine = start_fake()
-    with pytest.raises(ValueError, match="name"):
-        engine.projects.create(name="")
-    with pytest.raises(ValueError):
-        engine.projects.list(limit=500)
-
-
-def test_run_wait_wakes_on_events(start_fake: StartFake) -> None:
-    engine = start_fake("run-seconds=0.5")
-    model = _model(engine)
-    run = model.run()
-    assert isinstance(run, Run)
-    started = time.monotonic()
-    done = run.wait(timeout=30, poll_interval=60)
-    assert time.monotonic() - started < 10
-    assert done.status == "completed"
-    stats = engine.call("fake.stats")
-    assert stats["runs.get"] <= 4
-
-
-def test_run_wait_falls_back_to_polling(start_fake: StartFake) -> None:
-    engine = start_fake("no-events", "run-seconds=0.3")
-    model = _model(engine)
-    done = model.run().wait(timeout=30, poll_interval=0.2)
-    assert done.status == "completed"
-    assert not [e for e in engine.events if e.name == "run://updated"]
-    stats = engine.call("fake.stats")
-    assert 2 <= stats["runs.get"] <= 40
-
-
-def test_run_wait_timeout(start_fake: StartFake) -> None:
-    engine = start_fake("run-seconds=30")
-    run = _model(engine).run()
-    with pytest.raises(EngineTimeout, match="still"):
-        run.wait(timeout=0.3, poll_interval=0.1)
-    run.cancel()
-
-
-def test_cancel(start_fake: StartFake) -> None:
-    engine = start_fake("run-seconds=30")
-    run = _model(engine).run()
-    cancelled = run.cancel()
-    assert cancelled.status == "cancelled"
-    final = run.wait(timeout=10)
-    assert final.status == "cancelled"
-    with pytest.raises(RunFailed, match="cancelled"):
-        final.raise_for_status()
-    with pytest.raises(RunFailed):
-        final.result()
-
-
-def test_failed_run_reports_its_error_message(start_fake: StartFake) -> None:
-    engine = start_fake("run-fails")
-    final = _model(engine).run().wait(timeout=30)
-    assert final.status == "failed"
-    with pytest.raises(RunFailed) as info:
-        final.raise_for_status()
-    assert info.value.error_message == "the beam left the domain"
-    assert info.value.status == "failed"
-
-
-def test_a_run_not_within_tolerance_is_not_a_success(
-    start_fake: StartFake, tmp_path: Path
+def test_an_empty_result_page_is_explained_by_the_run(
+    make_lab: Callable[..., Lab],
+    flags: tuple[str, ...],
+    deleted: bool,
+    error: type[Exception],
 ) -> None:
-    engine = start_fake("run-not-within-tolerance")
-    final = _model(engine).run().wait(timeout=30)
-    assert final.status == "not_within_tolerance"
-    with pytest.raises(RunFailed) as info:
-        final.raise_for_status()
-    assert info.value.status == "not_within_tolerance"
-    with pytest.raises(RunFailed):
-        final.result()
-
-    kept = engine.runs.results(final.id).list().items[0]
-    assert kept.space_charge is not None
-    assert kept.space_charge.status == "not_within_tolerance"
-    assert kept.space_charge.reason
-
-    particles = final.export_particles(tmp_path / "final.csv", "final")
-    result = final.export_result_file("result", tmp_path / "result.json")
-    for written in (particles, result):
-        assert len(written.notes) == 1
-        assert "is not within tolerance" in written.notes[0]
+    lab = make_lab(*flags)
+    kind = "field_only" if error is ResultNotRequested else None
+    run = lab.model.run(kind=kind).wait(timeout=20)
+    if deleted:
+        run.delete_files()
+    with pytest.raises(error):
+        lab.engine.runs.get_result(run.id)
+    sent = [p for p, _ in requests(lab.transcript)]
+    assert sent[-2:] == ["runs.get_result", "runs.get"]
+    assert transcript_errors(lab.transcript) == []
 
 
-def test_a_completed_run_has_no_space_charge_mark_and_no_notes(
-    start_fake: StartFake, tmp_path: Path
+def test_deleted_files_leave_a_readable_result_and_refuse_exports(
+    make_lab: Callable[..., Lab],
 ) -> None:
-    engine = start_fake()
-    run = _model(engine).run().wait(timeout=30).raise_for_status()
-    assert run.result().space_charge is None
-    assert run.export_particles(tmp_path / "final.csv", "final").notes == []
-
-
-def test_run_lists_return_runs_with_methods(start_fake: StartFake) -> None:
-    engine = start_fake()
-    model = _model(engine)
-    model.run().wait(timeout=30)
-    entries = engine.runs.list()
-    assert isinstance(entries.items[0], RunListEntry)
-    assert entries.items[0].transmission is not None
-    items = engine.models.runs(model.id).list()
-    assert isinstance(items.items[0], RunListItem)
-    summary = items.items[0].result().summary
-    assert summary is not None and summary.n_launched == 50
-    assert [r.id for r in engine.runs.list_autopaginate(page_size=1)] == [
-        entries.items[0].id
-    ]
-
-
-def test_run_notes_files_and_delete(start_fake: StartFake, tmp_path: Path) -> None:
-    engine = start_fake()
-    run = _model(engine).run().wait(timeout=30)
-    assert engine.runs.set_note(run.id, "baseline").note == "baseline"
-    assert engine.runs.set_note(run.id, None).note is None
-    files = run.result_files()
-    assert [f.name for f in files] == ["result", "field", "state"]
-    assert files[1].size_bytes is None and files[1].sha256 is None
-
-    target = tmp_path / "field.npz"
-    run.export_result_file("field", target)
-    with pytest.raises(ConflictError) as info:
-        run.export_result_file("field", target)
-    assert info.value.data == {"fileTaken": True}
-    run.export_result_file("field", target, overwrite=True)
-
-    engine.runs.delete_files(run.id)
-    with pytest.raises(NotFoundError):
-        engine.runs.result_files(run.id)
-    engine.runs.delete(run.id)
-    with pytest.raises(NotFoundError):
-        engine.runs.get(run.id)
-
-
-def test_relative_paths_are_made_absolute(
-    start_fake: StartFake, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    engine = start_fake()
-    run = _model(engine).run().wait(timeout=30)
-    monkeypatch.chdir(tmp_path)
-    exported = run.export_result_file("result", "relative.json")
-    assert exported.path == str(tmp_path / "relative.json")
-
-
-def test_export_errors_map_to_exceptions(start_fake: StartFake, tmp_path: Path) -> None:
-    engine = start_fake()
-    run = _model(engine).run().wait(timeout=30)
-    with pytest.raises(BadRequestError):
-        run.export_result_file("result", tmp_path / "missing" / "x.json")
-
-
-def test_export_and_import_a_model(start_fake: StartFake, tmp_path: Path) -> None:
-    engine = start_fake()
-    model = _model(engine, name="Exported")
-    bundle = model.export(tmp_path / "lens.ionforge")
-    assert Path(bundle.path).is_file()
-    assert bundle.size_bytes > 0
+    lab = make_lab()
+    run = lab.run
+    run.delete_files()
+    detail = run.refresh()
+    assert detail.result_state == "deleted" and detail.files_deleted_at is not None
+    assert run.result().summary.n_transmitted == 41
+    for export in EXPORTS.values():
+        with pytest.raises(ConflictError) as info:
+            export(run, lab.folder)
+        assert info.value.reason == "run.wrong_state.files_deleted"
     with pytest.raises(ConflictError):
-        model.export(tmp_path / "lens.ionforge")
-    other = engine.projects.create(name="Other")
-    imported = engine.import_model(tmp_path / "lens.ionforge", project_id=other.id)
-    assert isinstance(imported, ModelWithCounts)
-    assert imported.name == "Exported"
-    assert imported.project_id == other.id
-    assert imported.id != model.id
+        run.list_files()
+    assert transcript_errors(lab.transcript) == []
 
 
-def test_events_are_typed(start_fake: StartFake) -> None:
-    engine = start_fake()
-    run = _model(engine).run().wait(timeout=30)
-    names = [e.name for e in engine.events]
-    assert {"solver://started", "solver://exited", "run://updated"} <= set(names)
-    exited = next(e for e in engine.events if e.name == "solver://exited")
-    assert exited.payload.run_id == run.id
-    assert exited.payload.outcome == "succeeded"
-
-
-def test_params_read_from_the_engine_round_trip(start_fake: StartFake) -> None:
-    engine = start_fake()
-    model = _model(engine)
-    fetched = engine.models.get(model.id)
-    updated = engine.models.update(model.id, params=fetched.params)
-    assert updated.params == fetched.params
-    run = engine.models.runs(model.id).create(params=fetched.params)
-    assert run.wait(timeout=30).status == "completed"
-
-
-def test_keys_outside_the_protocol_are_not_sent(start_fake: StartFake) -> None:
-    engine = start_fake()
-    model = _model(engine)
-    before = engine.call("fake.stats").get("models.update", 0)
-    with pytest.raises(ValueError, match="not_a_protocol_key"):
-        engine.models.update(
-            model.id, params={"beam": {"groups": [], "not_a_protocol_key": 1}}
-        )
-    with pytest.raises(TypeError):
-        engine.models.update(model.id, not_a_protocol_key=1)  # type: ignore[call-arg]  # wrong on purpose
-    assert engine.call("fake.stats").get("models.update", 0) == before
-    raw = {
-        "id": model.id,
-        "params": {"beam": {"groups": [], "not_a_protocol_key": 1}},
-    }
-    with pytest.raises(BadRequestError, match="not_a_protocol_key"):
-        engine.call("models.update", raw)
-
-
-def test_built_in_templates_are_read_only(start_fake: StartFake) -> None:
-    engine = start_fake()
-    template = engine.models.list_templates()[0]
-    with pytest.raises(BadRequestError, match="clone"):
-        engine.models.update(template.id, name="mine")
-    with pytest.raises(BadRequestError, match="clone"):
-        template.run()
-    assert engine.models.get(template.id).name == template.name
-
-
-def _beam() -> Beam:
-    def source(mass_amu: float) -> Distribution:
-        return Distribution(
-            species=Species(mass_amu=mass_amu, charge_number=1),
-            n_particles=100,
-            frame=Frame(origin=[0.0, -0.015], axis=[0.0, 1.0]),
-            transverse=Separable(position=Point(), direction=Parallel()),
-            energy=FixedEnergy(value_ev=1000.0),
-            time=FixedTime(t_s=0.0),
-        )
-
-    return Beam(
-        [
-            BeamGroup(id="ar", name="Ar+", source=source(39.948)),
-            BeamGroup(id="kr", name="Kr+", source=source(83.798)),
-        ]
-    )
-
-
-def test_a_beam_builder_goes_to_a_model_and_to_a_run(start_fake: StartFake) -> None:
-    engine = start_fake()
-    model = _model(engine)
-    beam = _beam()
-    updated = engine.models.update(model.id, params={"beam": beam})
-    assert updated.params["beam"] == beam.to_model()
-    assert [g["source"]["seed"] for g in updated.params["beam"]["groups"]] == [0, 1]
-    assert Beam.from_model(updated.params["beam"]).to_model() == beam.to_model()
-
-    one = Beam([beam.groups[1]])
-    run = updated.run(params={"beam": one}).wait(timeout=30)
-    assert run.params["beam"] == one.to_model()
-    created = engine.models.create(
-        project_id=model.project_id or "", name="M", params={"beam": beam}
-    )
-    assert created.params == {"beam": beam.to_model()}
-    assert engine.models.get(model.id).params["beam"] == beam.to_model()
-
-
-def test_a_beam_without_group_ids_is_refused_before_the_call(
-    start_fake: StartFake,
+def test_an_export_into_the_library_or_over_a_file_is_refused(
+    make_lab: Callable[..., Lab],
 ) -> None:
-    engine = start_fake()
-    model = _model(engine)
-    before = engine.call("fake.stats").get("models.update", 0)
-    group = BeamGroup(name="no id", source=_beam().groups[0].source)
-    with pytest.raises(BeamError) as info:
-        engine.models.update(model.id, params={"beam": Beam([group])})
-    assert info.value.path == "groups[0].id"
-    assert engine.call("fake.stats").get("models.update", 0) == before
-
-
-def test_a_sparse_beam_override_is_refused_before_the_call(
-    start_fake: StartFake,
-) -> None:
-    engine = start_fake()
-    model = _model(engine)
-    before = engine.call("fake.stats").get("models.runs.create", 0)
-    with pytest.raises(ValidationError, match="groups"):
-        model.run(params={"beam": {"n_particles": 7}})
-    partial = _group()
-    del partial["source"]["seed"]
-    with pytest.raises(ValidationError, match="seed"):
-        model.run(params={"beam": {"groups": [partial]}})
-    assert engine.call("fake.stats").get("models.runs.create", 0) == before
-    with pytest.raises(BadRequestError, match="n_particles"):
-        engine.call(
-            "models.runs.create",
-            {"modelId": model.id, "params": {"beam": {"n_particles": 7}}},
-        )
-
-
-def test_a_result_has_statistics_and_histograms_for_each_group(
-    start_fake: StartFake, transcript: Path
-) -> None:
-    engine = start_fake()
-    model = engine.models.update(_model(engine).id, params={"beam": _beam()})
-    result = model.run().wait(timeout=30).result()
-    summary = result.summary
-    assert isinstance(summary, ResultSummary)
-    assert summary.domain == "axisym"
-    assert (summary.n_launched, summary.n_transmitted) == (200, 164)
-    assert [g.name for g in summary.groups] == ["Ar+", "Kr+"]
-    for group in summary.groups:
-        assert isinstance(group, GroupSummary)
-        assert (group.n_launched, group.n_transmitted) == (100, 82)
-        assert group.transmission == pytest.approx(0.82)
-        assert group.spot_fwhm_m is not None and group.spot_std_m is not None
-        assert group.spot_fwhm_m == pytest.approx(FWHM_PER_SIGMA * group.spot_std_m)
-        assert group.termination_by_reason == {
-            "passed_detector": 82,
-            "hit_electrode": 18,
-        }
-        assert group.launched_current_a is None
-    distributions = result.distributions
-    assert distributions is not None
-    assert distributions.input_energies_ev is not None
-    assert distributions.input_energies_ev.count == 200
-    assert distributions.exit_times_s is None
-    assert [g.name for g in distributions.groups] == ["Ar+", "Kr+"]
-    for histograms in distributions.groups:
-        assert histograms.exit_positions_m is not None
-        assert histograms.exit_positions_m.count == 82
-        assert sum(histograms.exit_positions_m.bins) == 82
-        assert len(histograms.exit_positions_m.bins) == 25
-        assert histograms.exit_times_s is None
-    engine.close()
-    assert transcript_errors(transcript) == []
-
-
-def _requests(transcript: Path, path: str) -> list[dict[str, Any]]:
-    """The inputs of the calls to one procedure, as the engine read them."""
-    entries = [
-        json.loads(line) for line in transcript.read_text(encoding="utf-8").splitlines()
-    ]
-    return [e["in"]["input"] for e in entries if e.get("in", {}).get("path") == path]
-
-
-def _fan() -> ParticleFile:
-    return ray_fan(
-        origin=[0.0, 0.0, -0.015],
-        axis=[0.0, 0.0, 1.0],
-        u=[1.0, 0.0, 0.0],
-        half_angle_deg=2.0,
-        n_rays=11,
-        energy_ev=1000.0,
-        mass_amu=39.948,
-        charge_number=1,
-    )
-
-
-def test_export_particles_final_is_the_state_table(
-    start_fake: StartFake, tmp_path: Path, transcript: Path
-) -> None:
-    engine = start_fake()
-    model = engine.models.update(_model(engine).id, params={"beam": _beam()})
-    run = model.run().wait(timeout=30)
-    target = tmp_path / "final.state.csv"
-    written = run.export_particles(target, "final")
-    assert isinstance(written, RunsExportParticlesOutput)
-    assert (written.kind, written.n_particles) == ("final", 200)
-    assert written.path == str(target)
-    data = target.read_bytes()
-    assert written.sha256 == hashlib.sha256(data).hexdigest()
-    assert written.size_bytes == len(data)
-    lines = data.decode("utf-8").splitlines()
-    assert lines[:2] == ["# ionforge-particles 1", "# record: state"]
-    assert lines[3].startswith("# columns: particle_id,group,termination,transmitted,")
-    rows = [line.split(",") for line in lines[4:]]
-    assert len(rows) == 200 and all(len(row) == 16 for row in rows)
-    assert [int(row[0]) for row in rows] == list(range(200))
-    assert sum(int(row[3]) for row in rows if row[1] == "1") == 82
-
-    same = tmp_path / "state.csv"
-    run.export_result_file("state", same)
-    assert same.read_bytes() == data
-
-    with pytest.raises(ConflictError, match="overwrite: true") as taken:
-        engine.runs.export_particles(run.id, target, "final")
-    assert taken.value.data == {"particleList": {"code": "target_exists"}}
-    again = engine.runs.export_particles(run.id, target, "final", overwrite=True)
-    assert again.sha256 == written.sha256
-    with pytest.raises(BadRequestError, match="inside the library folder"):
-        run.export_particles(engine.library / "inside.csv", "final")
-    with pytest.raises(BadRequestError, match="does not exist"):
-        run.export_particles(tmp_path / "no-folder" / "x.csv", "final")
-    with pytest.raises(ValidationError, match="kind"):
-        run.export_particles(tmp_path / "x.csv", "everything")  # ty: ignore[invalid-argument-type]
-    with pytest.raises(NotFoundError):
-        engine.runs.export_particles("run-missing", tmp_path / "x.csv", "final")
-    engine.close()
-    assert _requests(transcript, "runs.exportParticles")[:2] == [
-        {"id": run.id, "kind": "final", "path": str(target), "overwrite": False},
-        {"id": run.id, "kind": "final", "path": str(target), "overwrite": False},
-    ]
-    assert transcript_errors(transcript) == []
-
-
-def test_export_particles_transmitted_and_continuation(
-    start_fake: StartFake, tmp_path: Path
-) -> None:
-    engine = start_fake()
-    model = engine.models.update(_model(engine).id, params={"beam": _beam()})
-    run = model.run().wait(timeout=30)
-    transmitted = run.export_particles(tmp_path / "t.csv", "transmitted")
-    assert (transmitted.kind, transmitted.n_particles) == ("transmitted", 164)
-    rows = [
-        line.split(",")
-        for line in (tmp_path / "t.csv").read_text("utf-8").splitlines()[4:]
-    ]
-    assert len(rows) == 164 and {row[3] for row in rows} == {"1"}
-
-    continuation = run.export_particles(tmp_path / "c.ifp.csv", "continuation")
-    assert (continuation.kind, continuation.n_particles) == ("continuation", 164)
-    particles = ParticleFile.read(tmp_path / "c.ifp.csv")
-    assert len(particles) == 164
-    assert particles[0].mass_amu == pytest.approx(39.948)
-
-
-def test_export_particles_refusals_keep_the_engine_message(
-    start_fake: StartFake, tmp_path: Path
-) -> None:
-    engine = start_fake("run-seconds=30")
-    running = _model(engine).run()
-    with pytest.raises(ConflictError, match=running.id):
-        running.export_particles(tmp_path / "early.csv", "final")
-    engine.close()
-
-
-def test_export_particles_needs_a_transmitted_particle(
-    start_fake: StartFake, tmp_path: Path
-) -> None:
-    quick = start_fake()
-    source = dataclasses.replace(_beam().groups[0].source, n_particles=1)
-    one = Beam([BeamGroup(id="one", name="one", source=source)])
-    run = _model(quick).run(params={"beam": one}).wait(timeout=30)
-    assert run.export_particles(tmp_path / "f.csv", "final").n_particles == 1
-    for kind in ("transmitted", "continuation"):
-        with pytest.raises(BadRequestError) as info:
-            run.export_particles(tmp_path / f"{kind}.csv", kind)
-        assert info.value.message == "The run has no transmitted particle to export"
-        assert not (tmp_path / f"{kind}.csv").exists()
-
-
-def test_a_list_file_is_imported_and_exported(
-    start_fake: StartFake, tmp_path: Path, transcript: Path
-) -> None:
-    engine = start_fake()
-    source = tmp_path / "ray-fan.ifp.csv"
-    fan = _fan()
-    fan.write(source)
-
-    imported = engine.particle_lists.import_file(source, name="Fan")
-    assert isinstance(imported, ParticleListsImportFileOutput)
-    assert imported.created is True
-    entry = imported.list
-    assert isinstance(entry, ParticleList)
-    assert (entry.name, entry.n_particles, entry.origin) == (
-        "Fan",
-        11,
-        "ray-fan.ifp.csv",
-    )
-    assert engine.particle_lists.get(entry.id) == entry
-    assert engine.particle_lists.list() == [entry]
-
-    again = engine.particle_lists.import_file(source, name="Other name")
-    assert again.created is False
-    assert again.list == entry
-    assert len(engine.particle_lists.list()) == 1
-
-    target = tmp_path / "out.ifp.csv"
-    written = engine.particle_lists.export_file(entry.id, target)
-    assert isinstance(written, ParticleListsExportFileOutput)
-    assert written.path == str(target)
-    data = target.read_bytes()
-    assert (written.size_bytes, written.sha256) == (
-        len(data),
-        hashlib.sha256(data).hexdigest(),
-    )
-    assert ParticleFile.read(target) == fan
-
-    with pytest.raises(ConflictError, match="overwrite: true") as taken:
-        engine.particle_lists.export_file(entry.id, target)
-    assert taken.value.data == {"particleList": {"code": "target_exists"}}
-    engine.particle_lists.export_file(entry.id, target, overwrite=True)
-    with pytest.raises(NotFoundError):
-        engine.particle_lists.export_file("lst-missing", tmp_path / "x.csv")
-    with pytest.raises(BadRequestError, match="inside the library folder"):
-        engine.particle_lists.export_file(entry.id, engine.library / "x.csv")
-    with pytest.raises(BadRequestError, match="does not exist"):
-        engine.particle_lists.export_file(entry.id, tmp_path / "none" / "x.csv")
-    engine.close()
-    assert _requests(transcript, "particleLists.importFile") == [
-        {"path": str(source), "name": "Fan"},
-        {"path": str(source), "name": "Other name"},
-    ]
-    assert _requests(transcript, "particleLists.exportFile")[0] == {
-        "id": entry.id,
-        "path": str(target),
-        "overwrite": False,
-    }
-    assert transcript_errors(transcript) == []
-
-
-def test_a_list_file_without_a_name_or_species_columns(
-    start_fake: StartFake, tmp_path: Path, transcript: Path
-) -> None:
-    engine = start_fake()
-    bare = tmp_path / "bare.ifp.csv"
-    bare.write_text(
-        "# ionforge-particles 1\n# record: source\n# units: m, m/s, s\n"
-        "# columns: x,y,z,vx,vy,vz,t\n0,0,0,0,0,1,0\n1,0,0,0,0,1,0\n",
-        encoding="utf-8",
-    )
-    with pytest.raises(BadRequestError, match="no species columns") as missing:
-        engine.particle_lists.import_file(bare)
-    assert missing.value.data == {
-        "particleList": {"code": "species_missing", "part": "species"}
-    }
-    species = Species(mass_amu=4.002602, charge_number=1)
-    imported = engine.particle_lists.import_file(bare, species=species)
-    assert (imported.list.name, imported.list.n_particles) == ("bare", 2)
-    as_mapping = engine.particle_lists.import_file(
-        bare, species={"mass_amu": 4.002602, "charge_number": 1}
-    )
-    assert as_mapping.created is False
-    with pytest.raises(ValidationError, match="mass_amu"):
-        engine.particle_lists.import_file(bare, species={"mass_amu": 0})
-    engine.close()
-    assert _requests(transcript, "particleLists.importFile")[1] == {
-        "path": str(bare),
-        "species": {"mass_amu": 4.002602, "charge_number": 1},
-    }
-
-
-def test_a_relative_path_is_made_absolute_before_the_call(
-    start_fake: StartFake,
-    tmp_path: Path,
-    transcript: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    engine = start_fake()
-    _fan().write(tmp_path / "fan.ifp.csv")
-    monkeypatch.chdir(tmp_path)
-    entry = engine.particle_lists.import_file("fan.ifp.csv").list
-    engine.particle_lists.export_file(entry.id, "copy.ifp.csv")
-    run = _model(engine).run().wait(timeout=30)
-    run.export_particles("next.ifp.csv", "continuation")
-    engine.close()
-    folder = os.path.abspath(".")
-    for procedure, name in (
-        ("particleLists.importFile", "fan.ifp.csv"),
-        ("particleLists.exportFile", "copy.ifp.csv"),
-        ("runs.exportParticles", "next.ifp.csv"),
-    ):
-        assert _requests(transcript, procedure)[0]["path"] == os.path.join(folder, name)
-
-
-def test_list_file_refusals_come_through_with_message_and_data(
-    start_fake: StartFake, tmp_path: Path
-) -> None:
-    engine = start_fake()
-    with pytest.raises(BadRequestError) as none:
-        engine.particle_lists.import_file(tmp_path / "none.ifp.csv")
-    assert none.value.message == f"No file at {tmp_path / 'none.ifp.csv'}"
-
-    not_a_list = tmp_path / "notes.txt"
-    not_a_list.write_text("hello\n", encoding="utf-8")
-    with pytest.raises(BadRequestError, match="line 1, header") as bad:
-        engine.particle_lists.import_file(not_a_list)
-    assert bad.value.data == {
-        "particleList": {"code": "bad_format", "line": 1, "part": "header"}
-    }
-
-    run = _model(engine).run().wait(timeout=30)
-    state = run.export_particles(tmp_path / "state.csv", "final")
-    with pytest.raises(BadRequestError, match="state table") as table:
-        engine.particle_lists.import_file(state.path)
-    assert table.value.data is not None
-    assert table.value.data["particleList"]["code"] == "state_record"
-
-    _fan().write(tmp_path / "fan.ifp.csv")
-    with pytest.raises(BadRequestError, match="states its own species"):
-        engine.particle_lists.import_file(
-            tmp_path / "fan.ifp.csv", species=Species(mass_amu=1, charge_number=1)
-        )
-    with pytest.raises(BadRequestError, match="inside the library folder"):
-        engine.particle_lists.import_file(engine.library / "fan.ifp.csv")
-    assert engine.particle_lists.list() == []
-
-
-@pytest.mark.parametrize("name", [" Fan", "Fan ", "a/b", "a\\b", "two\nlines", ""])
-def test_a_list_name_the_app_refuses_gives_its_message(
-    start_fake: StartFake, tmp_path: Path, name: str
-) -> None:
-    """The SDK sends the name as it is: the app decides."""
-    engine = start_fake()
-    _fan().write(tmp_path / "fan.ifp.csv")
-    with pytest.raises(BadRequestError) as info:
-        engine.particle_lists.import_file(tmp_path / "fan.ifp.csv", name=name)
-    assert info.value.code == "BAD_REQUEST"
-    assert info.value.message == (
-        "name: expected one line of text with no space at either end, "
-        'no control character, "/" or "\\"'
-    )
-    assert engine.particle_lists.list() == []
-
-
-def test_a_list_goes_through_two_runs(start_fake: StartFake, tmp_path: Path) -> None:
-    """Build, write, import, run, export continuation, import, run again."""
-    engine = start_fake()
-    _fan().write(tmp_path / "fan.ifp.csv")
-    first = engine.particle_lists.import_file(tmp_path / "fan.ifp.csv", name="Fan")
-
-    def launch(entry: ParticleList) -> Beam:
-        source = ParticleListSource(asset=Asset.of(entry))
-        return Beam([BeamGroup(id="list", name=entry.name, source=source)])
-
-    model = _model(engine)
-    run = model.run(params={"beam": launch(first.list)}).wait(timeout=30)
-    summary = run.result().summary
-    assert summary is not None
-    assert (summary.n_launched, summary.n_transmitted) == (11, 9)
-
-    written = run.export_particles(tmp_path / "stage-2.ifp.csv", "continuation")
-    assert written.n_particles == 9
-    second = engine.particle_lists.import_file(written.path, name="Stage 2")
-    assert second.created is True
-    assert second.list.n_particles == 9
-    assert second.list.sha256 != first.list.sha256
-    next_run = model.run(params={"beam": launch(second.list)}).wait(timeout=30)
-    next_summary = next_run.result().summary
-    assert next_summary is not None
-    assert [(g.name, g.n_launched) for g in next_summary.groups] == [("Stage 2", 9)]
-
-
-def test_particle_lists_are_listed_and_feed_a_group(
-    start_fake: StartFake, transcript: Path
-) -> None:
-    engine = start_fake("lists")
-    entries = engine.particle_lists.list()
-    assert [(e.name, e.n_particles) for e in entries] == [
-        ("Ray fan", 11),
-        ("Measured beam", 2000),
-    ]
-    assert isinstance(entries[0], ParticleList)
-    one = engine.particle_lists.get(entries[0].id)
-    assert one == entries[0]
-    with pytest.raises(NotFoundError):
-        engine.particle_lists.get("lst-missing")
-
-    listed = BeamGroup(
-        id="fan", name=one.name, source=ParticleListSource(asset=Asset.of(one))
-    )
-    model = _model(engine)
-    run = model.run(params={"beam": Beam([listed])}).wait(timeout=30)
-    summary = run.result().summary
-    assert summary is not None
-    assert [(g.name, g.n_launched) for g in summary.groups] == [("Ray fan", 11)]
-
-    missing = BeamGroup(
-        id="gone",
-        name="gone",
-        source=ParticleListSource(asset=Asset(sha256="cd" * 32, n_particles=11)),
-    )
-    with pytest.raises(BadRequestError, match="gone"):
-        model.run(params={"beam": Beam([missing])})
-    engine.close()
-    assert transcript_errors(transcript) == []
-
-
-def test_an_empty_library_has_no_particle_lists(start_fake: StartFake) -> None:
-    assert start_fake().particle_lists.list() == []
-
-
-def test_a_group_colour_is_stored_and_read_back(start_fake: StartFake) -> None:
-    engine = start_fake()
-    model = _model(engine)
-    stored = Beam.from_model(model.params["beam"])
-    coloured = Beam(
-        [dataclasses.replace(stored.groups[0], colour="sky_blue"), *stored.groups[1:]]
-    )
-    updated = model.update(params={**model.params, "beam": coloured})
-    assert updated.params["beam"]["groups"][0]["colour"] == "sky_blue"
-    read = engine.models.get(model.id)
-    assert Beam.from_model(read.params["beam"]).groups[0].colour == "sky_blue"
+    lab = make_lab()
+    with pytest.raises(InvalidError) as inside:
+        lab.run.export_result(lab.engine.library / "r.json")
+    assert inside.value.reason == "input.invalid.path"
+    taken = lab.file("taken.json", "{}")
+    with pytest.raises(ConflictError) as exists:
+        lab.run.export_result(taken)
+    assert exists.value.reason == "path.exists"
+    assert lab.run.export_result(taken, overwrite=True).size_bytes > 2
+    assert transcript_errors(lab.transcript) == []
