@@ -49,7 +49,8 @@ def main() -> int:
         run = model.run(expected_revision=model.revision).wait(timeout=600)
         run.raise_for_status()
 
-        # result() raises UnusableResult when the verdict is not usable.
+        # result() returns for any verdict; reading result.summary raises
+        # UnusableResult when the verdict is not usable.
         result = run.result()
         print(f"verdict: {result.verdict.state}")
         summary = result.summary

@@ -19,7 +19,7 @@ This page is for a user of `ionforge` 0.9 who has scripts for the IonForge deskt
 4. Read results through the verdict (see [Results and the verdict](#results-and-the-verdict)).
 5. Catch the new exception names, and read `reason` (see [Errors](#errors)).
 
-The engine refuses an old key and names it, such as `Unknown key: params.integrator.t_max`. The SDK raises this as `InvalidError` with the reason `input.unknown_key`.
+An old key is refused before anything is sent. The SDK raises a pydantic `ValidationError` (a `ValueError`) that names the key, such as `params.integrator.t_max` with `Extra inputs are not permitted`. Only a raw `engine.call` reaches the engine with the key: the engine then refuses it with an `InvalidError` with the reason `input.unknown_key`.
 
 ## 0.9 to 0.10
 
@@ -280,8 +280,8 @@ def start(model):
     try:
         return model.run(expected_revision=model.revision)
     except InvalidError as exc:
-        if exc.matches("input.unknown_key"):
-            print("unknown key at", exc.path, exc.data.get("nearest"))
+        if exc.matches("model.check_failed"):
+            print("the model cannot run:", exc.reason, exc.message)
         raise
     except ConflictError as exc:
         if exc.matches("model.revision_conflict"):
@@ -326,7 +326,7 @@ def report(run):
 
 - **A geometry belongs to one model.** There is no `engine.geometries`. Give the geometry to `models.create(geometry=...)`, read it with `model.get_geometry()`, replace it with `model.set_geometry(geometry)` and read a file with `models.import_geometry`. A model made with `models.copy` has its own geometry. The geometry JSON format of `ionforge.geometry` did not change: the SDK writes it in the engine's form when it sends it.
 - **Voltages are in the geometry.** `model.set_voltage(electrode_name, voltage_v)` changes this model only. `model.get_geometry().geometry.electrodes` gives each electrode with its `voltage_v`, as the model has it now.
-- **A script cannot read the voltages a run used.** `runs.get_inputs`, `runs.get_log` and `runs.get_changes` are not open to scripts, and the SDK does not wrap them. To keep the voltage of each run of a scan, record it beside the run id when you start the run.
+- **A script cannot read the voltages a run used.** A script also cannot read the run log or the record of what changed in each run. To keep the voltage of each run of a scan, record it beside the run id when you start the run.
 - **`update` is a patch.** `model.update(params=...)` changes only the keys you send. An object merges key by key. A list, such as `beam.groups`, replaces the stored list. `None` clears a key, sets it back to its default, or is refused: the `patches` section of the protocol file (`engine.get_protocol()["patches"]`) gives the rule for each key. To replace all of `params`, use `model.set_params(params)`.
 - **`description=None` and `note=None` clear the value.** Leave the argument out to keep the value.
 - **The solver.** `params["solver"]["kind"]` is `"bem"` or `"fd"`. The geometry's `symmetry` (`axisymmetric`, `planar` or `none`) picks the form of the solver. Fast Adjust is gone: `params["solver"]["unit_fields"] = True` solves one field per electrode.

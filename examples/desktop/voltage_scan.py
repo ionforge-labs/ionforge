@@ -4,9 +4,9 @@ One run per voltage, one after another: the app runs one simulation at a
 time and queues the rest, so waiting for each run before starting the next
 keeps the table in order and costs nothing. Prints voltage, transmission and
 spot size (the FWHM of the beam at the exit plane, ``spot_fwhm_gaussian_m``)
-and writes the same table to a CSV file, in SI units. ``run.result()`` raises
-``UnusableResult`` for a run whose verdict is not usable, so every number in
-the table comes from a usable result.
+and writes the same table to a CSV file, in SI units. Reading ``result.summary``
+raises ``UnusableResult`` for a run whose verdict is not usable, so every
+number in the table comes from a usable result.
 
 Needs the IonForge desktop app installed. Run::
 

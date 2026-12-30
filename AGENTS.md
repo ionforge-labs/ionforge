@@ -87,8 +87,8 @@ the subpackages:
   and runs carry methods (`update`, `set_params`, `set_voltage`,
   `get_geometry`, `set_geometry`, `check`, `run`, `export_file`, `wait`,
   `cancel`, `result`, `raise_for_status`, `export_result`, `export_field`,
-  `export_particles`, `export_scene`). `run.result()` returns a `Result` that
-  raises `UnusableResult` when its verdict is not usable. Beam builders are in
+  `export_particles`, `export_scene`). `run.result()` returns a `Result` whose
+  numbers raise `UnusableResult` when its verdict is not usable. Beam builders are in
   `ionforge.desktop.beam`; the generated reply models are in
   `ionforge.desktop.types`. Standard library, pydantic and numpy only. The
   models in `ionforge/desktop/_generated.py` are generated from the vendored

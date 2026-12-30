@@ -66,8 +66,8 @@ from ionforge.desktop import deg, mm
 ### Names
 
 - Every key is snake_case, such as `space_charge`, `max_time_s` and `current_a`.
-- The engine refuses a key that it does not know, at any depth, and names it: `Unknown key: params.integrator.tmax`. With the SDK this is an `InvalidError` with the reason `input.unknown_key`. A key in a list item is named with its index, such as `params.rf_drives[0].phase`.
-- A missing required key fails with `Input validation failed at <path>. Missing: <key>`. A value of the wrong type or out of range fails with `Input validation failed at <path>`, with no `Missing:` part.
+- A key that is not in this reference is refused, at any depth. The SDK checks `params` before it sends them and raises a pydantic `ValidationError` (a `ValueError`) that names the key, such as `params.integrator.tmax` with `Extra inputs are not permitted`. Nothing is sent. Only a raw `engine.call` reaches the engine with such a key: the engine then refuses it with an `InvalidError`, reason `input.unknown_key`, message `Unknown key: params.integrator.tmax`. A key in a list item is named with its index, such as `params.rf_drives.0.phase` from the SDK and `params.rf_drives[0].phase` from the engine.
+- A value of the wrong type or out of range, and a missing required key in what you send, also raise a pydantic `ValidationError` from the SDK, before anything is sent. The engine checks `params` again with the patch applied: a required key that the stored model and the patch both lack fails with an `InvalidError`, `Input validation failed at <path>. Missing: <key>`.
 - An object with a `kind` is one of a set of forms. The `kind` picks the form, and each form has its own keys. A kind as a plain string, such as `"outer_boundary": "grounded_tube"`, is refused.
 
 ### Axes, origin, and the bounding box
@@ -249,7 +249,7 @@ The particle source. `beam` is `{"groups": [...]}`, a list of beam groups. Build
 | --- | --- | --- | --- | --- | --- | --- |
 | `groups` | list of objects | - | yes | at most 64 items | - | `refused` |
 
-`beam` has one key, `groups`, and the list is always sent whole. To change one value of a group, such as `n_particles`, read the model's `beam`, change the value, and send every group. `{"beam": {"n_particles": 7}}` is refused with `Unknown key: params.beam.n_particles`.
+`beam` has one key, `groups`, and the list is always sent whole. To change one value of a group, such as `n_particles`, read the model's `beam`, change the value, and send every group. `{"beam": {"n_particles": 7}}` is refused: the SDK raises a pydantic `ValidationError` for `params.beam.n_particles` before anything is sent.
 
 ### A beam group
 
@@ -552,7 +552,7 @@ An electrode with `"ideal_grid": true` in the geometry is an ideal grid. It hold
 
 ## From 0.9
 
-The keys of 0.9 have new names, and the engine refuses each old name. A script that takes a new name and keeps an old number gets a wrong result and no error, so check the unit of each value. The renamed keys that a 0.9 script is most likely to use:
+The keys of 0.9 have new names, and each old name is refused: the SDK raises a pydantic `ValidationError` before anything is sent. A script that takes a new name and keeps an old number gets a wrong result and no error, so check the unit of each value. The renamed keys that a 0.9 script is most likely to use:
 
 | 0.9 key | Key now | Note |
 | --- | --- | --- |
