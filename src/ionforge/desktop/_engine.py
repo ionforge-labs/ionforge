@@ -28,7 +28,7 @@ from ._generated import (
     EXIT_CODES,
     PROCEDURES,
     PROTOCOL,
-    PROTOCOL_SHA256,
+    PROTOCOL_MINOR,
     EngineHelloOutput,
 )
 from ._timeouts import DEFAULT, TimeoutArg, _Default
@@ -45,7 +45,11 @@ class EngineInfo:
     """What the engine reported in ``engine.hello``."""
 
     protocol: int
-    """The protocol number the engine speaks."""
+    """The protocol major the engine speaks."""
+    protocol_minor: int
+    """The protocol minor the engine speaks."""
+    capabilities: frozenset[str]
+    """The procedures this engine answers for a script."""
     protocol_sha256: str
     """The SHA-256 of the engine's protocol file, as 64 hex characters."""
     app_version: str
@@ -59,22 +63,6 @@ def _sdk_version() -> str | None:
         return version("ionforge")
     except PackageNotFoundError:
         return None
-
-
-def _undeclared(value: Any, at: str = "") -> list[str]:
-    """Keys anywhere in a validated input model that its schema does not declare."""
-    found: list[str] = []
-    if isinstance(value, BaseModel):
-        found += [f"{at}{key}" for key in value.model_extra or {}]
-        for name in type(value).model_fields:
-            found += _undeclared(getattr(value, name), f"{at}{name}.")
-    elif isinstance(value, list | tuple):
-        for index, item in enumerate(value):
-            found += _undeclared(item, f"{at}{index}.")
-    elif isinstance(value, dict):
-        for key, item in value.items():
-            found += _undeclared(item, f"{at}{key}.")
-    return found
 
 
 def engine_command(executable: Path, library: Path) -> list[str]:
@@ -114,9 +102,8 @@ class Engine:
     :raises EngineNotFound: when no executable is found.
     :raises LibraryBusy: when another IonForge process has the library open.
     :raises EngineExited: when the engine refuses to start or exits early.
-    :raises ProtocolMismatch: when the app speaks a protocol number this SDK
-        does not support, or was built from another protocol file than this
-        SDK (the SHA-256 in ``engine.hello`` differs or is missing).
+    :raises ProtocolMismatch: when the app speaks another protocol major, or a
+        protocol minor below the SDK's. The message says which side to update.
     """
 
     def __init__(
@@ -160,12 +147,10 @@ class Engine:
             self._finalizer()
             raise
 
-        from ._resources import Geometries, Models, ParticleLists, Projects, Runs
+        from ._resources import Models, ParticleLists, Projects, Runs
 
         self.projects = Projects(self)
         """Projects in the library."""
-        self.geometries = Geometries(self)
-        """Geometries in the library."""
         self.models = Models(self)
         """Models in the library."""
         self.runs = Runs(self)
@@ -189,24 +174,29 @@ class Engine:
             raise
         reply = value if isinstance(value, dict) else {}
         protocol = reply.get("protocol")
-        digest = reply.get("protocolSha256")
-        if isinstance(protocol, int) and not isinstance(protocol, bool):
-            app_version = reply.get("appVersion")
-            if protocol not in SUPPORTED_PROTOCOLS or digest != PROTOCOL_SHA256:
-                raise ProtocolMismatch(
-                    protocol,
-                    SUPPORTED_PROTOCOLS,
-                    app_version=app_version if isinstance(app_version, str) else None,
-                    sdk_version=_sdk_version(),
-                    engine_sha256=digest if isinstance(digest, str) else None,
-                    sdk_sha256=PROTOCOL_SHA256,
-                )
+        minor = reply.get("protocol_minor")
+        if type(minor) is not int:
+            minor = None
+        if type(protocol) is int and (
+            protocol != PROTOCOL or (minor is not None and minor < PROTOCOL_MINOR)
+        ):
+            app_version = reply.get("app_version", reply.get("appVersion"))
+            raise ProtocolMismatch(
+                protocol,
+                SUPPORTED_PROTOCOLS,
+                minor=minor,
+                required_minor=PROTOCOL_MINOR,
+                sdk_version=_sdk_version(),
+                app_version=app_version if isinstance(app_version, str) else None,
+            )
         try:
-            hello = EngineHelloOutput.model_validate(value)
+            hello = EngineHelloOutput.model_validate(value, strict=True)
         except ValidationError as exc:
             raise ProtocolError("engine.hello", short_reason(exc)) from exc
         return EngineInfo(
             protocol=hello.protocol,
+            protocol_minor=hello.protocol_minor,
+            capabilities=frozenset(hello.capabilities),
             protocol_sha256=hello.protocol_sha256,
             app_version=hello.app_version,
             solver=hello.solver,
@@ -226,8 +216,10 @@ class Engine:
         This is the low-level call every resource method uses. It is
         unchecked: it sends *input* as given (a model is dumped with its wire
         names), keys the protocol does not declare included, and returns the
-        reply's JSON value without parsing it. Safe to call from several
-        threads at once.
+        reply's JSON value without parsing it. It does not check the verdict
+        of a result: a script that reads ``runs.get_result`` this way must
+        check ``verdict.state`` itself. Safe to call from several threads at
+        once.
 
         :param path: The procedure path, for example ``projects.list``.
         :param input: The input object. ``None`` sends ``{}``.
@@ -250,14 +242,30 @@ class Engine:
         self, path: str, fields: Mapping[str, Any], timeout: TimeoutArg = DEFAULT
     ) -> Any:
         input_model, _ = PROCEDURES[path]
-        checked = input_model.model_validate(dict(fields))
-        unknown = _undeclared(checked)
-        if unknown:
-            raise ValueError(f"{path}: not in the protocol: {', '.join(unknown)}")
-        return self.call(path, checked, timeout=timeout)
+        checked = input_model.model_validate(dict(fields), strict=True)
+        return self._conn.call(
+            path,
+            checked.model_dump(mode="json", by_alias=True, exclude_unset=True),
+            self._timeout(timeout),
+        )
 
     def _timeout(self, timeout: TimeoutArg) -> float | None:
         return self.timeout if isinstance(timeout, _Default) else timeout
+
+    def supports(self, procedure: str) -> bool:
+        """Return whether this engine answers *procedure* for a script.
+
+        Check this before a call to a procedure that a later protocol minor
+        added: an older app of the same protocol major does not have it.
+        """
+        return procedure in self.info.capabilities
+
+    def get_protocol(self) -> dict[str, Any]:
+        """Return the protocol file of the running engine, as a JSON object."""
+        value = self._invoke("engine.get_protocol", {})
+        if not isinstance(value, dict):
+            raise ProtocolError("engine.get_protocol", "expected a JSON object")
+        return value
 
     # -- Bundles -------------------------------------------------------------
 
@@ -271,12 +279,13 @@ class Engine:
         """Import a ``.ionforge`` file into a project and return the new model.
 
         The file is one the desktop app exported (**File**, **Export Model**)
-        or one written by :meth:`Model.export`.
+        or one written by :meth:`Model.export_file`.
 
         :param path: The file. It must be outside the library folder.
         :param project_id: The project to import into.
         """
-        return self.models.import_from(path, project_id=project_id, timeout=timeout)
+        reply = self.models.import_file(path, project_id=project_id, timeout=timeout)
+        return self.models.get(reply.imported.model_id)
 
     # -- State ---------------------------------------------------------------
 

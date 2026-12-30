@@ -3,7 +3,7 @@
 The desktop app runs as an *engine*: a child process on one library folder
 that answers calls over its standard input and output. :class:`Engine` starts
 and stops it and exposes the library through ``engine.projects``,
-``engine.geometries``, ``engine.models``, ``engine.runs`` and
+``engine.models``, ``engine.runs`` and
 ``engine.particle_lists``::
 
     from ionforge.desktop import Engine
@@ -11,16 +11,20 @@ and stops it and exposes the library through ``engine.projects``,
     with Engine("/path/to/library") as engine:
         project = engine.projects.create(name="Lens study")
 
-The beam of a model is built with :mod:`ionforge.desktop.beam`. The generated
-data models of every engine procedure are in :mod:`ionforge.desktop.types`.
-This module needs no extra dependencies.
+Every value is SI: metres, radians, volts, electronvolts, seconds. The
+constants ``mm``, ``um``, ``deg`` and ``mrad`` make a value readable
+(``5 * mm``). The beam of a model is built with :mod:`ionforge.desktop.beam`.
+The generated data models of every engine procedure are in
+:mod:`ionforge.desktop.types`. This module needs no extra dependencies.
+
+This version speaks engine protocol 2: it needs IonForge desktop
+0.2.0-pre.12 or later.
 """
 
 from ._connection import EngineEvent
 from ._discovery import ENV_VAR, default_locations, find_engine
 from ._engine import SUPPORTED_PROTOCOLS, Engine, EngineInfo
 from ._exceptions import (
-    BadRequestError,
     ConflictError,
     EngineCallError,
     EngineError,
@@ -28,33 +32,37 @@ from ._exceptions import (
     EngineNotFound,
     EngineTimeout,
     ForbiddenError,
-    InternalServerError,
+    InternalError,
+    InvalidError,
     LibraryBusy,
     NotFoundError,
     ProtocolError,
     ProtocolMismatch,
+    ResultDeleted,
+    ResultMissing,
+    ResultNotRequested,
     RevisionConflict,
     RunFailed,
+    UnusableResult,
 )
 from ._handles import (
+    USABLE_STATES,
     Model,
     ModelWithCounts,
+    Result,
     Run,
     RunDetail,
     RunListEntry,
-    RunListItem,
 )
 from ._resources import (
-    Geometries,
-    ModelRuns,
     Models,
     Page,
     ParticleLists,
     Projects,
-    RunResults,
     Runs,
 )
 from ._timeouts import DEFAULT
+from .units import deg, mm, mrad, um
 
 __all__ = [
     # Engine
@@ -68,20 +76,23 @@ __all__ = [
     "default_locations",
     # Resources
     "Projects",
-    "Geometries",
     "Models",
-    "ModelRuns",
     "Runs",
-    "RunResults",
     "ParticleLists",
     "Page",
-    # Models and runs with methods
+    # Models, runs and results with methods
     "Model",
     "ModelWithCounts",
     "Run",
     "RunDetail",
     "RunListEntry",
-    "RunListItem",
+    "Result",
+    "USABLE_STATES",
+    # Unit constants
+    "mm",
+    "um",
+    "deg",
+    "mrad",
     # Exceptions
     "EngineError",
     "EngineNotFound",
@@ -91,11 +102,15 @@ __all__ = [
     "ProtocolMismatch",
     "EngineTimeout",
     "RunFailed",
+    "UnusableResult",
     "EngineCallError",
-    "BadRequestError",
-    "ForbiddenError",
+    "InvalidError",
     "NotFoundError",
     "ConflictError",
+    "ForbiddenError",
+    "InternalError",
     "RevisionConflict",
-    "InternalServerError",
+    "ResultNotRequested",
+    "ResultDeleted",
+    "ResultMissing",
 ]
