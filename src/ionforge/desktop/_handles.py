@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal, Self
 
-from pydantic import PrivateAttr
+from pydantic import PrivateAttr, SerializerFunctionWrapHandler, model_serializer
 
 from . import _generated as gen
 from ._exceptions import EngineTimeout, RunFailed, UnusableResult
@@ -527,20 +527,57 @@ class RunListEntry(gen.RunsListItem, _RunActions):
     Reading them raises :class:`UnusableResult` when ``verdict_state`` is
     not ``usable`` or ``usable_with_warnings``, unless the list was read
     with ``allow_unusable=True``. They are ``None`` for a run with no result.
+    In that state they are also left out of ``repr``, iteration, equality
+    and ``model_dump``.
     """
 
     _engine: Engine = PrivateAttr()
     _allow_unusable: bool = PrivateAttr(default=False)
 
+    def _counts_blocked(self) -> bool:
+        get = super().__getattribute__
+        state = get("verdict_state")
+        private = get("__pydantic_private__") or {}
+        return (
+            state is not None
+            and state not in USABLE_STATES
+            and not private.get("_allow_unusable", False)
+        )
+
     def __getattribute__(self, name: str) -> Any:
-        if name in _RESULT_COUNTS:
+        if name in _RESULT_COUNTS and self._counts_blocked():
             get = super().__getattribute__
-            state = get("verdict_state")
-            blocked = state is not None and state not in USABLE_STATES
-            private = get("__pydantic_private__") or {}
-            if blocked and not private.get("_allow_unusable", False):
-                raise UnusableResult(get("id"), state, [], get("warning_summary"))
+            raise UnusableResult(
+                get("id"), get("verdict_state"), [], get("warning_summary")
+            )
         return super().__getattribute__(name)
+
+    def __repr_args__(self) -> Any:
+        blocked = self._counts_blocked()
+        for name, value in super().__repr_args__():
+            if not (blocked and name in _RESULT_COUNTS):
+                yield name, value
+
+    def __iter__(self) -> Any:
+        blocked = self._counts_blocked()
+        for name, value in super().__iter__():
+            if not (blocked and name in _RESULT_COUNTS):
+                yield name, value
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, RunListEntry):
+            return super().__eq__(other)
+        if not (self._counts_blocked() or other._counts_blocked()):
+            return super().__eq__(other)
+        return type(self) is type(other) and self.model_dump() == other.model_dump()
+
+    @model_serializer(mode="wrap")
+    def _hide_blocked_counts(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        if self._counts_blocked() and isinstance(data, dict):
+            for name in _RESULT_COUNTS:
+                data.pop(name, None)
+        return data
 
 
 def wait_for_run(

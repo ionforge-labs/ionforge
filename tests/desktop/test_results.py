@@ -205,6 +205,57 @@ def test_a_list_entry_with_no_result_reads_its_counts_as_none() -> None:
     assert entry.n_transmitted is None
 
 
+SHOW_PATHS = {
+    "repr": repr,
+    "str": str,
+    "model_dump": lambda entry: str(entry.model_dump()),
+    "model_dump_json": lambda entry: entry.model_dump_json(),
+    "dict": lambda entry: str(dict(entry)),
+    "iteration": lambda entry: str(list(entry)),
+}
+
+
+@pytest.mark.parametrize("path", sorted(SHOW_PATHS))
+@pytest.mark.parametrize("state", ["not_usable", "future_state"])
+def test_an_unusable_list_entry_shows_no_counts(state: str, path: str) -> None:
+    shown = SHOW_PATHS[path](list_entry(state))
+    assert "n_launched" not in shown
+    assert "n_transmitted" not in shown
+    assert state in shown
+
+
+@pytest.mark.parametrize("path", sorted(SHOW_PATHS))
+@pytest.mark.parametrize("state", ["usable", "usable_with_warnings"])
+def test_a_usable_list_entry_shows_its_counts(state: str, path: str) -> None:
+    shown = SHOW_PATHS[path](list_entry(state))
+    assert "n_launched" in shown
+    assert "n_transmitted" in shown
+
+
+@pytest.mark.parametrize("path", sorted(SHOW_PATHS))
+def test_an_unusable_list_entry_shows_its_counts_when_allowed(path: str) -> None:
+    entry = list_entry("not_usable")
+    entry._allow_unusable = True
+    shown = SHOW_PATHS[path](entry)
+    assert "n_launched" in shown
+    assert "n_transmitted" in shown
+
+
+def test_unusable_list_entries_do_not_compare_their_counts() -> None:
+    first = list_entry("not_usable")
+    second = list_entry("not_usable")
+    second.__dict__["n_transmitted"] = 81
+    assert first == second
+
+
+def test_usable_list_entries_compare_their_counts() -> None:
+    first = list_entry("usable")
+    second = list_entry("usable")
+    assert first == second
+    second.__dict__["n_transmitted"] = 81
+    assert first != second
+
+
 DETAIL = {
     **RUN,
     "symmetry": None,

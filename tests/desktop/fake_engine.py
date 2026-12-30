@@ -1113,13 +1113,13 @@ def check_parent(m: dict[str, Any], parent_id: str) -> None:
     if parent["model_id"] != m["id"]:
         raise refusal(
             "parent_other_model",
-            "Parent solve run belongs to another model - cannot reuse its bundle.",
+            "The parent run belongs to another model: its field cannot be reused.",
         )
     if parent["status"] != "completed":
         raise refusal(
             "parent_not_completed",
-            f"Parent solve run is {parent['status']}, not completed - cannot "
-            "reuse its bundle.",
+            f"The parent run is {parent['status']}, not completed: its field "
+            "cannot be reused.",
         )
 
 
@@ -1546,7 +1546,9 @@ def models_export_file(inp: dict[str, Any]) -> Any:
     m = LIB.get(LIB.models, "model", inp["model_id"])
     include = inp.get("include", [])
     if "field" in include and "runs" not in include:
-        raise Fail("invalid", "input.invalid", "bundle.bin is only exported with runs")
+        raise Fail(
+            "invalid", "input.invalid", "The field is only exported with the runs."
+        )
     dest = dest_path(inp)
     body = {"fake_model_file": 1, "model": m}
     written = write_file(dest, base64.b64encode(json.dumps(body).encode("utf-8")))

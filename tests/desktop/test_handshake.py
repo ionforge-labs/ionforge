@@ -94,7 +94,7 @@ def test_supports_names_the_listed_procedures(start_fake: StartFake) -> None:
     engine = start_fake(_flag("app-matching"))
     assert engine.supports("runs.start")
     assert engine.supports("models.set_voltage")
-    assert not engine.supports("runs.get_inputs")
+    assert not engine.supports("models.does_not_exist")
     assert not engine.supports("models.later_procedure")
 
 

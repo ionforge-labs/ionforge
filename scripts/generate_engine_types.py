@@ -69,10 +69,6 @@ _GENERIC_TITLES = frozenset({"Input", "Output", "Page"})
 # first choice: a clash with a different schema falls back to the path name.
 _OUTPUT_NAMES = {
     "projects.get": "ProjectWithCounts",
-    "geometries.get": "GeometryWithData",
-    "runs.exportResultFile": "ExportedResultFile",
-    "models.exportFile": "ExportedModelFile",
-    "models.importFile": "ImportedModelFile",
 }
 _REF_PREFIX = "#/$defs/"
 
