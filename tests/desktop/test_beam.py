@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from ionforge.desktop import deg
 from ionforge.desktop.beam import (
     FWHM_PER_SIGMA,
     Asset,
@@ -130,13 +131,13 @@ def test_schema_checker_accepts_every_accepted_case_and_refuses_shape_errors() -
 
 # Builders that make the accepted cases ------------------------------------
 
-AR = Species(mass_amu=39.948, charge_number=1)
-AXIS_Z = Frame(origin=[0.0, 0.0, -0.015], axis=[0.0, 0.0, 1.0], u=[1.0, 0.0, 0.0])
+AR = Species(mass_u=39.948, charge_number=1)
+AXIS_Z = Frame(origin_m=[0.0, 0.0, -0.015], axis=[0.0, 0.0, 1.0], u=[1.0, 0.0, 0.0])
 DISK_GAUSSIAN = Separable(
-    position=Disk(radius=0.0005), direction=GaussianDirection(sigma_slope=0.0148)
+    position=Disk(radius_m=0.0005), direction=GaussianDirection(slope_std=0.0148)
 )
-NARROW = GaussianEnergy(centre_ev=1000.0, fwhm_ev=0.5)
-AT_ZERO = FixedTime(t_s=0.0)
+NARROW = GaussianEnergy(center_ev=1000.0, fwhm_ev=0.5)
+AT_ZERO = FixedTime(value_s=0.0)
 SHA = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
 
 
@@ -155,7 +156,9 @@ def dist(**changes: Any) -> Distribution:
 
 
 def listed(sha: str = SHA, n: int = 5000, max_rows: int | None = None) -> Any:
-    return ParticleListSource(asset=Asset(sha256=sha, n_particles=n), max_rows=max_rows)
+    return ParticleListSource(
+        particle_list=Asset(sha256=sha, n_particles=n), max_rows=max_rows
+    )
 
 
 def separable(position: Any, direction: Any) -> Separable:
@@ -168,9 +171,9 @@ def ar_he_list() -> list[Group]:
         Group(
             name="He+",
             source=dist(
-                species=Species(mass_amu=4.0026, charge_number=1),
+                species=Species(mass_u=4.0026, charge_number=1),
                 seed=7,
-                transverse=separable(Point(), UniformCone(half_angle_deg=2.0)),
+                transverse=separable(Point(), UniformCone(half_angle_rad=2.0 * deg)),
                 energy=UniformEnergy(min_ev=900.0, max_ev=1100.0),
             ),
         ),
@@ -186,7 +189,7 @@ def boundaries() -> list[Group]:
             source=dist(
                 n_particles=each,
                 seed=2**53 - 1,
-                transverse=separable(Point(), GaussianDirection(sigma_slope=1.0)),
+                transverse=separable(Point(), GaussianDirection(slope_std=1.0)),
             ),
         ),
         Group(
@@ -194,7 +197,7 @@ def boundaries() -> list[Group]:
             source=dist(
                 n_particles=each,
                 seed=1,
-                transverse=separable(Point(), UniformCone(half_angle_deg=90.0)),
+                transverse=separable(Point(), UniformCone(half_angle_rad=90.0 * deg)),
             ),
         ),
         Group(
@@ -203,19 +206,22 @@ def boundaries() -> list[Group]:
                 n_particles=each,
                 seed=2,
                 frame=Frame(
-                    origin=[0, 0, -0.015], axis=[0, 0, 1], u=[1.000000000001e-06, 0, 1]
+                    origin_m=[0, 0, -0.015],
+                    axis=[0, 0, 1],
+                    u=[1.000000000001e-06, 0, 1],
                 ),
             ),
         ),
         Group(
-            name="g03", source=dist(n_particles=each, seed=3, time=FixedTime(t_s=1000))
+            name="g03",
+            source=dist(n_particles=each, seed=3, time=FixedTime(value_s=1000)),
         ),
         Group(
             name="g04",
             source=dist(
                 n_particles=each,
                 seed=4,
-                time=GaussianTime(centre_s=-600.0, fwhm_s=100.0),
+                time=GaussianTime(center_s=-600.0, fwhm_s=100.0),
             ),
         ),
         Group(
@@ -226,7 +232,7 @@ def boundaries() -> list[Group]:
                 time=UniformTime(start_s=-1000.0, end_s=1000.0),
             ),
         ),
-        Group(name="list at its asset", source=listed(n=each, max_rows=each)),
+        Group(name="list at its particle_list", source=listed(n=each, max_rows=each)),
         Group(name="g07", source=dist(n_particles=each, seed=7, current_a=0.0)),
     ]
     groups += [
@@ -241,10 +247,12 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
         Group(
             name="beam",
             source=dist(
-                species=Species(mass_amu=40, charge_number=1),
+                species=Species(mass_u=40, charge_number=1),
                 n_particles=50,
-                frame=Frame(origin=[0.0005, 0, -0.015], axis=[0, 0, 1], u=[1, 0, 0]),
-                transverse=separable(Point(), GaussianDirection.from_fwhm_deg(2.0)),
+                frame=Frame(origin_m=[0.0005, 0, -0.015], axis=[0, 0, 1], u=[1, 0, 0]),
+                transverse=separable(
+                    Point(), GaussianDirection.from_fwhm_rad(2.0 * deg)
+                ),
                 energy=FixedEnergy(value_ev=1000),
             ),
         )
@@ -254,10 +262,10 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
         Group(
             name="Ar2+",
             source=dist(
-                species=Species(mass_amu=39.948, charge_number=2),
-                frame=Frame(origin=[0, 0, -0.015], axis=[0, 0, 1], u=[0, 1, 0]),
+                species=Species(mass_u=39.948, charge_number=2),
+                frame=Frame(origin_m=[0, 0, -0.015], axis=[0, 0, 1], u=[0, 1, 0]),
                 transverse=separable(
-                    Line(half_extent_uvw=(0.001, 0.0, 0.0002)), Parallel()
+                    Line(half_extent_m=(0.001, 0.0, 0.0002)), Parallel()
                 ),
                 energy=FixedEnergy(value_ev=1000),
             ),
@@ -268,13 +276,13 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
             name="slab",
             source=dist(
                 frame=Frame(
-                    origin=[0.001, -0.002, -0.01],
+                    origin_m=[0.001, -0.002, -0.01],
                     axis=[0.3, -0.2, 2.0],
                     u=[1.5, 0.4, 0.1],
                 ),
                 transverse=separable(
-                    Rectangle(half_width_u=0.002, half_width_v=0.0005),
-                    GaussianDirection(sigma_slope=0.01),
+                    Rectangle(half_width_u_m=0.002, half_width_v_m=0.0005),
+                    GaussianDirection(slope_std=0.01),
                 ),
             ),
         )
@@ -284,7 +292,7 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
             name="blob",
             source=dist(
                 transverse=separable(
-                    GaussianPosition(sigma_u=0.0003, sigma_v=0.0002, sigma_w=0.0001),
+                    GaussianPosition(std_u_m=0.0003, std_v_m=0.0002, std_w_m=0.0001),
                     Parallel(),
                 )
             ),
@@ -294,7 +302,7 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
             source=dist(
                 seed=43,
                 transverse=separable(
-                    GaussianPosition(sigma_u=0.0003, sigma_v=0.0), Parallel()
+                    GaussianPosition(std_u_m=0.0003, std_v_m=0.0), Parallel()
                 ),
             ),
         ),
@@ -304,8 +312,8 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
             name="annulus",
             source=dist(
                 transverse=separable(
-                    Disk(radius=0.0005, inner_radius=0.0002),
-                    UniformCone(half_angle_deg=5),
+                    Disk(radius_m=0.0005, inner_radius_m=0.0002),
+                    UniformCone(half_angle_rad=5 * deg),
                 )
             ),
         ),
@@ -313,7 +321,7 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
             name="thin cone",
             source=dist(
                 seed=43,
-                transverse=separable(Point(), UniformCone(half_angle_deg=1e-7)),
+                transverse=separable(Point(), UniformCone(half_angle_rad=1e-7 * deg)),
             ),
         ),
     ],
@@ -323,8 +331,8 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
             source=dist(
                 transverse=Twiss(
                     profile="gaussian",
-                    u=TwissPlane(alpha=0.5, beta_m=0.2, emittance_rms=1e-6),
-                    v=TwissPlane(alpha=0.5, beta_m=0.2, emittance_rms=1e-6),
+                    u=TwissPlane(alpha=0.5, beta_m=0.2, emittance_rms_m_rad=1e-6),
+                    v=TwissPlane(alpha=0.5, beta_m=0.2, emittance_rms_m_rad=1e-6),
                 )
             ),
         )
@@ -335,8 +343,10 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
             source=dist(
                 transverse=Twiss(
                     profile="kv",
-                    u=TwissPlane.from_edge(alpha=1.2, beta_m=0.5, emittance_edge=8e-6),
-                    v=TwissPlane(alpha=-0.3, beta_m=0.1, emittance_rms=5e-7),
+                    u=TwissPlane.from_edge(
+                        alpha=1.2, beta_m=0.5, emittance_edge_m_rad=8e-6
+                    ),
+                    v=TwissPlane(alpha=-0.3, beta_m=0.1, emittance_rms_m_rad=5e-7),
                 )
             ),
         )
@@ -345,7 +355,9 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
         Group(
             name="ring",
             source=dist(
-                frame=Frame(origin=[0.001, 0, -0.015], axis=[0, 0.05, 1], u=[1, 0, 0]),
+                frame=Frame(
+                    origin_m=[0.001, 0, -0.015], axis=[0, 0.05, 1], u=[1, 0, 0]
+                ),
                 revolve=True,
                 transverse=separable(Point(), Parallel()),
                 energy=FixedEnergy(value_ev=1000),
@@ -359,7 +371,7 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
         Group(name="window", source=dist(time=UniformTime(start_s=-1e-6, end_s=1e-6))),
         Group(
             name="early",
-            source=dist(seed=43, time=GaussianTime(centre_s=-2e-6, fwhm_s=1e-7)),
+            source=dist(seed=43, time=GaussianTime(center_s=-2e-6, fwhm_s=1e-7)),
         ),
     ],
     "13-defaults-absent": lambda: [
@@ -368,10 +380,10 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
             source=dist(
                 n_particles=10,
                 seed=None,
-                frame=Frame(origin=[-0.0, 0, -0.015], axis=[0, 0, 1], u=[1, 0, 0]),
-                transverse=separable(Disk(radius=0.0005), Parallel()),
+                frame=Frame(origin_m=[-0.0, 0, -0.015], axis=[0, 0, 1], u=[1, 0, 0]),
+                transverse=separable(Disk(radius_m=0.0005), Parallel()),
                 energy=FixedEnergy(value_ev=1000),
-                time=FixedTime(t_s=-0.0),
+                time=FixedTime(value_s=-0.0),
             ),
         ),
         Group(
@@ -380,7 +392,7 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
                 n_particles=10,
                 seed=None,
                 transverse=separable(
-                    GaussianPosition(sigma_u=0.0001, sigma_v=0.0001), Parallel()
+                    GaussianPosition(std_u_m=0.0001, std_v_m=0.0001), Parallel()
                 ),
                 energy=FixedEnergy(value_ev=1000),
             ),
@@ -394,11 +406,11 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
         Group(name="beam", source=dist(n_particles=996)),
         Group(name="list", source=listed(max_rows=4)),
     ],
-    "14d-asset-max": lambda: [Group(name="list", source=listed(n=1_000_000))],
+    "14d-particle_list-max": lambda: [Group(name="list", source=listed(n=1_000_000))],
     "15-spot-normal-planar": lambda: [
         Group(
             name="beam",
-            source=dist(frame=Frame(origin=[0, 0, 0], axis=[1, 0, 0], u=[0, 1, 0])),
+            source=dist(frame=Frame(origin_m=[0, 0, 0], axis=[1, 0, 0], u=[0, 1, 0])),
         )
     ],
     "16-sc-currents": lambda: [
@@ -409,17 +421,17 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
     "17-charge-ends": lambda: [
         Group(
             name="max",
-            source=dist(species=Species(mass_amu=1, charge_number=2**31 - 1)),
+            source=dist(species=Species(mass_u=1, charge_number=2**31 - 1)),
         ),
         Group(
             name="min",
-            source=dist(seed=7, species=Species(mass_amu=1, charge_number=-(2**31))),
+            source=dist(seed=7, species=Species(mass_u=1, charge_number=-(2**31))),
         ),
         Group(
             name="electron",
             source=dist(
                 seed=8,
-                species=Species(mass_amu=0.000548579909065, charge_number=-1),
+                species=Species(mass_u=0.000548579909065, charge_number=-1),
             ),
         ),
     ],
@@ -436,7 +448,7 @@ REBUILD: dict[str, Callable[[], list[Group]]] = {
         ),
     ],
     "19-time-negative-end": lambda: [
-        Group(name="early", source=dist(time=FixedTime(t_s=-1000)))
+        Group(name="early", source=dist(time=FixedTime(value_s=-1000)))
     ],
 }
 
@@ -487,34 +499,34 @@ def test_from_wire_refuses_each_refused_case_at_its_path(case: dict[str, Any]) -
 def test_every_kind_validates_against_the_schema() -> None:
     positions = [
         Point(),
-        Line(half_extent_uvw=[0.001, 0, 0]),
-        Disk(radius=1e-3, inner_radius=2e-4),
-        Rectangle(half_width_u=1e-3, half_width_v=2e-3),
-        GaussianPosition(sigma_u=1e-4, sigma_v=2e-4, sigma_w=3e-4),
+        Line(half_extent_m=[0.001, 0, 0]),
+        Disk(radius_m=1e-3, inner_radius_m=2e-4),
+        Rectangle(half_width_u_m=1e-3, half_width_v_m=2e-3),
+        GaussianPosition(std_u_m=1e-4, std_v_m=2e-4, std_w_m=3e-4),
     ]
     directions = [
         Parallel(),
-        GaussianDirection(sigma_slope=0.01),
-        UniformCone(half_angle_deg=3),
+        GaussianDirection(slope_std=0.01),
+        UniformCone(half_angle_rad=3 * deg),
     ]
     energies = [
         FixedEnergy(value_ev=100),
         UniformEnergy(min_ev=90, max_ev=110),
-        GaussianEnergy(centre_ev=100, fwhm_ev=1),
+        GaussianEnergy(center_ev=100, fwhm_ev=1),
     ]
     times = [
-        FixedTime(t_s=0),
+        FixedTime(value_s=0),
         UniformTime(start_s=0, end_s=1e-6),
-        GaussianTime(centre_s=0, fwhm_s=1e-9),
+        GaussianTime(center_s=0, fwhm_s=1e-9),
     ]
-    plane = TwissPlane(alpha=0.0, beta_m=1.0, emittance_rms=1e-6)
+    plane = TwissPlane(alpha=0.0, beta_m=1.0, emittance_rms_m_rad=1e-6)
     transverses: list[Any] = [
         separable(p, d) for p in positions for d in directions
     ] + [
         Twiss(profile="gaussian", u=plane, v=plane),
         Twiss(
             profile="kv",
-            u=TwissPlane.from_edge(alpha=1, beta_m=1, emittance_edge=4e-6),
+            u=TwissPlane.from_edge(alpha=1, beta_m=1, emittance_edge_m_rad=4e-6),
             v=plane,
         ),
     ]
@@ -557,14 +569,15 @@ def test_defaults_are_written_and_unset_keys_are_left_out() -> None:
             Group(
                 name="a",
                 source=dist(
-                    transverse=separable(Disk(radius=1e-3), Parallel()), current_a=None
+                    transverse=separable(Disk(radius_m=1e-3), Parallel()),
+                    current_a=None,
                 ),
             ),
             Group(
                 name="b",
                 source=dist(
                     transverse=separable(
-                        GaussianPosition(sigma_u=1e-4, sigma_v=1e-4), Parallel()
+                        GaussianPosition(std_u_m=1e-4, std_v_m=1e-4), Parallel()
                     )
                 ),
             ),
@@ -573,8 +586,8 @@ def test_defaults_are_written_and_unset_keys_are_left_out() -> None:
     ).to_wire()
     a, b, c = (g["source"] for g in wire["groups"])
     assert a["revolve"] is False
-    assert a["transverse"]["position"]["inner_radius"] == 0.0
-    assert b["transverse"]["position"]["sigma_w"] == 0.0
+    assert a["transverse"]["position"]["inner_radius_m"] == 0.0
+    assert b["transverse"]["position"]["std_w_m"] == 0.0
     assert "current_a" not in a
     assert "max_rows" not in c
     assert "null" not in json.dumps(wire)
@@ -587,8 +600,8 @@ def test_a_current_of_zero_is_written() -> None:
 
 def test_none_is_refused_where_a_key_cannot_be_unset() -> None:
     with pytest.raises(BeamError) as info:
-        Disk(radius=1e-3, inner_radius=None)  # type: ignore[arg-type]
-    assert info.value.path == "inner_radius"
+        Disk(radius_m=1e-3, inner_radius_m=None)  # type: ignore[arg-type]
+    assert info.value.path == "inner_radius_m"
     with pytest.raises(BeamError) as info:
         dist(revolve=None)
     assert info.value.path == "revolve"
@@ -598,7 +611,7 @@ def test_integers_refuse_floats_and_booleans() -> None:
     with pytest.raises(BeamError, match="n_particles"):
         dist(n_particles=10.0)
     with pytest.raises(BeamError, match="charge_number"):
-        Species(mass_amu=1, charge_number=True)
+        Species(mass_u=1, charge_number=True)
     with pytest.raises(BeamError, match="seed"):
         dist(seed=1.0)
 
@@ -606,12 +619,12 @@ def test_integers_refuse_floats_and_booleans() -> None:
 # Range refusals ------------------------------------------------------------
 
 REFUSALS: list[tuple[str, Callable[[], Any], str]] = [
-    ("mass zero", lambda: Species(mass_amu=0, charge_number=1), "mass_amu"),
-    ("charge zero", lambda: Species(mass_amu=1, charge_number=0), "charge_number"),
-    ("charge 2^31", lambda: Species(mass_amu=1, charge_number=2**31), "charge_number"),
+    ("mass zero", lambda: Species(mass_u=0, charge_number=1), "mass_u"),
+    ("charge zero", lambda: Species(mass_u=1, charge_number=0), "charge_number"),
+    ("charge 2^31", lambda: Species(mass_u=1, charge_number=2**31), "charge_number"),
     (
         "charge below",
-        lambda: Species(mass_amu=1, charge_number=-(2**31) - 1),
+        lambda: Species(mass_u=1, charge_number=-(2**31) - 1),
         "charge_number",
     ),
     ("n zero", lambda: dist(n_particles=0), "n_particles"),
@@ -621,64 +634,88 @@ REFUSALS: list[tuple[str, Callable[[], Any], str]] = [
     ("current negative", lambda: dist(current_a=-1e-9), "current_a"),
     ("current nan", lambda: dist(current_a=math.nan), "current_a"),
     ("current per m negative", lambda: dist(current_a_per_m=-1.0), "current_a_per_m"),
-    ("axis zero", lambda: Frame(origin=[0, 0, 0], axis=[0, 0, 0], u=[1, 0, 0]), "axis"),
-    ("u zero", lambda: Frame(origin=[0, 0, 0], axis=[0, 0, 1], u=[0, 0, 0]), "u"),
+    (
+        "axis zero",
+        lambda: Frame(origin_m=[0, 0, 0], axis=[0, 0, 0], u=[1, 0, 0]),
+        "axis",
+    ),
+    ("u zero", lambda: Frame(origin_m=[0, 0, 0], axis=[0, 0, 1], u=[0, 0, 0]), "u"),
     (
         "u collinear",
-        lambda: Frame(origin=[0, 0, 0], axis=[0, 0, 1], u=[0.9999999e-6, 0, 1]),
+        lambda: Frame(origin_m=[0, 0, 0], axis=[0, 0, 1], u=[0.9999999e-6, 0, 1]),
         "u",
     ),
-    ("u missing", lambda: Frame(origin=[0, 0, 0], axis=[0, 0, 1]), ""),
-    ("u with 2 numbers", lambda: Frame(origin=[0, 0], axis=[0, 1], u=[1, 0, 0]), "u"),
-    ("axis length", lambda: Frame(origin=[0, 0, 0], axis=[0, 1], u=[1, 0, 0]), "axis"),
-    ("origin length", lambda: Frame(origin=[0], axis=[0, 1]), "origin"),
-    ("origin inf", lambda: Frame(origin=[math.inf, 0], axis=[0, 1]), "origin[0]"),
-    ("line zero", lambda: Line(half_extent_uvw=[0, 0, 0]).to_wire(), "half_extent_uvw"),
-    ("line two", lambda: Line(half_extent_uvw=[1, 0]), "half_extent_uvw"),
-    ("disk radius", lambda: Disk(radius=0).to_wire(), "radius"),
-    ("disk inner negative", lambda: Disk(radius=1, inner_radius=-1), "inner_radius"),
-    ("disk ring", lambda: Disk(radius=1, inner_radius=1), "inner_radius"),
+    ("u missing", lambda: Frame(origin_m=[0, 0, 0], axis=[0, 0, 1]), ""),
+    ("u with 2 numbers", lambda: Frame(origin_m=[0, 0], axis=[0, 1], u=[1, 0, 0]), "u"),
+    (
+        "axis length",
+        lambda: Frame(origin_m=[0, 0, 0], axis=[0, 1], u=[1, 0, 0]),
+        "axis",
+    ),
+    ("origin_m length", lambda: Frame(origin_m=[0], axis=[0, 1]), "origin_m"),
+    ("origin_m inf", lambda: Frame(origin_m=[math.inf, 0], axis=[0, 1]), "origin_m[0]"),
+    ("line zero", lambda: Line(half_extent_m=[0, 0, 0]).to_wire(), "half_extent_m"),
+    ("line two", lambda: Line(half_extent_m=[1, 0]), "half_extent_m"),
+    ("disk radius_m", lambda: Disk(radius_m=0).to_wire(), "radius_m"),
+    (
+        "disk inner negative",
+        lambda: Disk(radius_m=1, inner_radius_m=-1),
+        "inner_radius_m",
+    ),
+    ("disk ring", lambda: Disk(radius_m=1, inner_radius_m=1), "inner_radius_m"),
     (
         "rect u",
-        lambda: Rectangle(half_width_u=0, half_width_v=1).to_wire(),
-        "half_width_u",
+        lambda: Rectangle(half_width_u_m=0, half_width_v_m=1).to_wire(),
+        "half_width_u_m",
     ),
     (
         "rect v",
-        lambda: Rectangle(half_width_u=1, half_width_v=0).to_wire(),
-        "half_width_v",
+        lambda: Rectangle(half_width_u_m=1, half_width_v_m=0).to_wire(),
+        "half_width_v_m",
     ),
-    ("gauss negative", lambda: GaussianPosition(sigma_u=1, sigma_v=-1), "sigma_v"),
-    ("gauss zero", lambda: GaussianPosition(sigma_u=0, sigma_v=0).to_wire(), ""),
-    ("slope zero", lambda: GaussianDirection(sigma_slope=0).to_wire(), "sigma_slope"),
-    ("slope above 1", lambda: GaussianDirection(sigma_slope=1.0000001), "sigma_slope"),
-    ("fwhm zero", lambda: GaussianDirection.from_fwhm_deg(0).to_wire(), "sigma_slope"),
-    ("cone zero", lambda: UniformCone(half_angle_deg=0).to_wire(), "half_angle_deg"),
-    ("cone above 90", lambda: UniformCone(half_angle_deg=90.001), "half_angle_deg"),
+    ("gauss negative", lambda: GaussianPosition(std_u_m=1, std_v_m=-1), "std_v_m"),
+    ("gauss zero", lambda: GaussianPosition(std_u_m=0, std_v_m=0).to_wire(), ""),
+    ("slope zero", lambda: GaussianDirection(slope_std=0).to_wire(), "slope_std"),
+    ("slope above 1", lambda: GaussianDirection(slope_std=1.0000001), "slope_std"),
+    (
+        "fwhm zero",
+        lambda: GaussianDirection.from_fwhm_rad(0 * deg).to_wire(),
+        "slope_std",
+    ),
+    (
+        "cone zero",
+        lambda: UniformCone(half_angle_rad=0 * deg).to_wire(),
+        "half_angle_rad",
+    ),
+    (
+        "cone above 90",
+        lambda: UniformCone(half_angle_rad=90.001 * deg),
+        "half_angle_rad",
+    ),
     (
         "beta zero",
-        lambda: TwissPlane(alpha=0, beta_m=0, emittance_rms=1e-6),
+        lambda: TwissPlane(alpha=0, beta_m=0, emittance_rms_m_rad=1e-6),
         "beta_m",
     ),
     (
         "emittance zero",
-        lambda: TwissPlane(alpha=0, beta_m=1, emittance_rms=0),
-        "emittance_rms",
+        lambda: TwissPlane(alpha=0, beta_m=1, emittance_rms_m_rad=0),
+        "emittance_rms_m_rad",
     ),
     (
         "alpha inf",
-        lambda: TwissPlane(alpha=math.inf, beta_m=1, emittance_rms=1e-6),
+        lambda: TwissPlane(alpha=math.inf, beta_m=1, emittance_rms_m_rad=1e-6),
         "alpha",
     ),
     (
         "edge zero",
-        lambda: TwissPlane.from_edge(alpha=0, beta_m=1, emittance_edge=0),
-        "emittance_edge",
+        lambda: TwissPlane.from_edge(alpha=0, beta_m=1, emittance_edge_m_rad=0),
+        "emittance_edge_m_rad",
     ),
     (
         "normalised without beta gamma",
         lambda: TwissPlane.from_normalised(
-            alpha=0, beta_m=1, emittance_normalised_rms=1e-6, beta_gamma=0
+            alpha=0, beta_m=1, emittance_normalised_rms_m_rad=1e-6, beta_gamma=0
         ),
         "beta_gamma",
     ),
@@ -686,23 +723,27 @@ REFUSALS: list[tuple[str, Callable[[], Any], str]] = [
     ("energy zero", lambda: FixedEnergy(value_ev=0), "value_ev"),
     ("uniform min", lambda: UniformEnergy(min_ev=0, max_ev=1), "min_ev"),
     ("uniform equal", lambda: UniformEnergy(min_ev=1, max_ev=1).to_wire(), "max_ev"),
-    ("gauss centre", lambda: GaussianEnergy(centre_ev=0, fwhm_ev=1), "centre_ev"),
-    ("gauss fwhm", lambda: GaussianEnergy(centre_ev=1, fwhm_ev=0).to_wire(), "fwhm_ev"),
-    ("time above", lambda: FixedTime(t_s=1000.0000000000001), "t_s"),
-    ("time below", lambda: FixedTime(t_s=-1000.0000000000001), "t_s"),
+    ("gauss centre", lambda: GaussianEnergy(center_ev=0, fwhm_ev=1), "center_ev"),
+    ("gauss fwhm", lambda: GaussianEnergy(center_ev=1, fwhm_ev=0).to_wire(), "fwhm_ev"),
+    ("time above", lambda: FixedTime(value_s=1000.0000000000001), "value_s"),
+    ("time below", lambda: FixedTime(value_s=-1000.0000000000001), "value_s"),
     ("uniform time start", lambda: UniformTime(start_s=-1001, end_s=0), "start_s"),
     ("uniform time end", lambda: UniformTime(start_s=0, end_s=1001), "end_s"),
     ("uniform time equal", lambda: UniformTime(start_s=1, end_s=1).to_wire(), "end_s"),
-    ("gauss time fwhm", lambda: GaussianTime(centre_s=0, fwhm_s=0).to_wire(), "fwhm_s"),
+    ("gauss time fwhm", lambda: GaussianTime(center_s=0, fwhm_s=0).to_wire(), "fwhm_s"),
     (
         "gauss time reach",
-        lambda: GaussianTime(centre_s=-600, fwhm_s=100.00000000001),
+        lambda: GaussianTime(center_s=-600, fwhm_s=100.00000000001),
         "fwhm_s",
     ),
     ("sha short", lambda: Asset(sha256="ab", n_particles=1), "sha256"),
     ("sha upper", lambda: Asset(sha256=SHA.upper(), n_particles=1), "sha256"),
-    ("asset zero", lambda: Asset(sha256=SHA, n_particles=0), "n_particles"),
-    ("asset above", lambda: Asset(sha256=SHA, n_particles=1_000_001), "n_particles"),
+    ("particle_list zero", lambda: Asset(sha256=SHA, n_particles=0), "n_particles"),
+    (
+        "particle_list above",
+        lambda: Asset(sha256=SHA, n_particles=1_000_001),
+        "n_particles",
+    ),
     ("max rows zero", lambda: listed(n=5, max_rows=0), "max_rows"),
     ("max rows above", lambda: listed(n=5, max_rows=6), "max_rows"),
     ("name empty", lambda: Group(name="", source=listed()), "name"),
@@ -740,7 +781,7 @@ REFUSALS: list[tuple[str, Callable[[], Any], str]] = [
     ("frequency", lambda: uniform_over_period(0), "frequency_hz"),
     ("period too late", lambda: uniform_over_period(9e-4), "end_s"),
 ]
-PLANE = TwissPlane(alpha=0, beta_m=1, emittance_rms=1e-6)
+PLANE = TwissPlane(alpha=0, beta_m=1, emittance_rms_m_rad=1e-6)
 
 
 @pytest.mark.parametrize(
@@ -756,22 +797,22 @@ def test_each_range_is_refused_with_the_field_name(
 
 
 def test_accepted_ends_of_each_range() -> None:
-    Species(mass_amu=5e-324, charge_number=-(2**31))
+    Species(mass_u=5e-324, charge_number=-(2**31))
     dist(seed=0)
     dist(seed=2**53 - 1)
-    Frame(origin=[0, 0, 0], axis=[0, 0, 1], u=[1.000000000001e-6, 0, 1])
-    GaussianDirection(sigma_slope=1)
-    UniformCone(half_angle_deg=90)
-    FixedTime(t_s=1000)
-    GaussianTime(centre_s=-600, fwhm_s=100)
+    Frame(origin_m=[0, 0, 0], axis=[0, 0, 1], u=[1.000000000001e-6, 0, 1])
+    GaussianDirection(slope_std=1)
+    UniformCone(half_angle_rad=90 * deg)
+    FixedTime(value_s=1000)
+    GaussianTime(center_s=-600, fwhm_s=100)
     UniformTime(start_s=-1000, end_s=1000)
     listed(n=5, max_rows=5)
     Group(name="x" * 64, source=listed())
 
 
 def test_a_gaussian_twiss_refuses_an_edge_emittance() -> None:
-    edge = TwissPlane.from_edge(alpha=0, beta_m=1, emittance_edge=4e-6)
-    assert edge.emittance_rms == 1e-6
+    edge = TwissPlane.from_edge(alpha=0, beta_m=1, emittance_edge_m_rad=4e-6)
+    assert edge.emittance_rms_m_rad == 1e-6
     with pytest.raises(BeamError) as info:
         Twiss(profile="gaussian", u=PLANE, v=edge)
     assert info.value.path == "v"
@@ -780,26 +821,26 @@ def test_a_gaussian_twiss_refuses_an_edge_emittance() -> None:
 def test_normalised_emittance_divides_by_beta_gamma() -> None:
     bg = beta_gamma(1000.0, 39.948)
     plane = TwissPlane.from_normalised(
-        alpha=0, beta_m=1, emittance_normalised_rms=1e-6, beta_gamma=bg
+        alpha=0, beta_m=1, emittance_normalised_rms_m_rad=1e-6, beta_gamma=bg
     )
-    assert plane.emittance_rms == pytest.approx(1e-6 / bg, rel=1e-15)
-    assert plane.to_wire()["emittance_m_rad"] == plane.emittance_rms
+    assert plane.emittance_rms_m_rad == pytest.approx(1e-6 / bg, rel=1e-15)
+    assert plane.to_wire()["emittance_rms_m_rad"] == plane.emittance_rms_m_rad
 
 
 def test_small_angle_fwhm_converts_to_sigma_slope() -> None:
     assert FWHM_PER_SIGMA == 2.3548200450309493
-    direction = GaussianDirection.from_fwhm_deg(2.0)
-    assert direction.sigma_slope == 0.014823461823991656
+    direction = GaussianDirection.from_fwhm_rad(2.0 * deg)
+    assert direction.slope_std == 0.014823461823991656
 
 
 def test_a_two_number_frame_is_a_model_form_only() -> None:
-    frame = Frame(origin=[0.0, -0.015], axis=[0.0, 1.0])
+    frame = Frame(origin_m=[0.0, -0.015], axis=[0.0, 1.0])
     group = Group(name="g", id="g1", source=dist(frame=frame))
     with pytest.raises(BeamError) as info:
         group.to_wire()
     assert info.value.path == "source.frame"
     model = group.to_model()
-    assert model["source"]["frame"] == {"origin": [0.0, -0.015], "axis": [0.0, 1.0]}
+    assert model["source"]["frame"] == {"origin_m": [0.0, -0.015], "axis": [0.0, 1.0]}
     assert model["id"] == "g1"
     assert model["enabled"] is True
 
@@ -811,7 +852,7 @@ def test_a_model_group_has_no_max_rows() -> None:
     assert info.value.path == "source.max_rows"
     assert Group(name="g", id="g1", source=listed()).to_model()["source"] == {
         "kind": "particle_list",
-        "asset": {"sha256": SHA, "n_particles": 5000},
+        "particle_list": {"sha256": SHA, "n_particles": 5000},
     }
 
 
@@ -950,13 +991,13 @@ def test_speed_from_energy() -> None:
 
 def test_ray_fan_spaces_rays_evenly_in_angle() -> None:
     fan = ray_fan(
-        origin=[0, 0, -0.015],
+        origin_m=[0, 0, -0.015],
         axis=[0, 0, 2],
         u=[1, 0, 0],
-        half_angle_deg=10,
+        half_angle_rad=10 * deg,
         n_rays=5,
         energy_ev=1000,
-        mass_amu=39.948,
+        mass_u=39.948,
         charge_number=1,
         current_a=1e-9,
     )
@@ -969,13 +1010,13 @@ def test_ray_fan_spaces_rays_evenly_in_angle() -> None:
         assert math.hypot(p.vx, p.vy, p.vz) == pytest.approx(speed, rel=1e-15)
         assert (p.mass_amu, p.charge_number, p.current_a, p.t) == (39.948, 1, 1e-9, 0)
     one = ray_fan(
-        origin=[0, 0, 0],
+        origin_m=[0, 0, 0],
         axis=[1, 0, 0],
         u=[0, 1, 0],
-        half_angle_deg=5,
+        half_angle_rad=5 * deg,
         n_rays=1,
         energy_ev=10,
-        mass_amu=1,
+        mass_u=1,
         charge_number=1,
     )
     assert len(one) == 1

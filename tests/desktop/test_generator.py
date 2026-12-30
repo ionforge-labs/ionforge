@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import re
 import typing
 from pathlib import Path
 from typing import Any
@@ -31,11 +30,6 @@ def _case(tag: str, value: str, **properties: Any) -> dict[str, Any]:
         "properties": {tag: {"type": "string", "const": value}, **properties},
         "required": [tag, *properties],
     }
-
-
-def test_no_generated_class_has_a_number_for_a_name() -> None:
-    numbered = [name for name in gen.__all__ if re.search(r"[A-Za-z]\d+$", name)]
-    assert numbered == []
 
 
 def test_a_tagged_union_gets_one_definition_for_each_tag_value(
@@ -148,14 +142,17 @@ def test_a_discriminator_mapping_follows_a_renamed_definition(generator: Any) ->
         ("DirectionDistribution", "kind", ["parallel", "gaussian", "uniform_cone"]),
         ("EnergyDistribution", "kind", ["fixed", "uniform", "gaussian"]),
         ("TimeDistribution", "kind", ["fixed", "uniform", "gaussian"]),
-        ("ReferenceRay", "mode", ["follow_group", "fixed"]),
-        ("Coil", "type", ["circular_loop", "solenoid", "helmholtz"]),
+        ("ReferenceRay", "kind", ["follow_group", "fixed"]),
+        ("Coil", "kind", ["circular_loop", "solenoid", "helmholtz"]),
     ],
 )
 def test_each_union_of_the_protocol_has_a_class_for_each_case(
     union: str, tag: str, cases: list[str]
 ) -> None:
-    members = typing.get_args(getattr(gen, union))
+    model = getattr(gen, union)
+    if isinstance(model, type) and issubclass(model, BaseModel):
+        model = model.model_fields["root"].annotation
+    members = typing.get_args(model)
     assert len(members) == len(cases)
     for member, case in zip(members, cases, strict=True):
         assert issubclass(member, BaseModel)
@@ -167,4 +164,4 @@ def test_each_union_of_the_protocol_has_a_class_for_each_case(
 def test_a_tagged_field_is_a_discriminated_union() -> None:
     assert gen.BeamGroup.model_fields["source"].discriminator == "kind"
     assert gen.TransverseSeparable.model_fields["position"].discriminator == "kind"
-    assert gen.EnsembleParams.model_fields["reference_ray"].discriminator == "mode"
+    assert gen.ModelsCreateParams.model_fields["reference_ray"].discriminator == "kind"

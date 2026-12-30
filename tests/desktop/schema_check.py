@@ -20,7 +20,17 @@ PROTOCOL_FILE = (
     / "src/ionforge/desktop/_protocol/engine-protocol.json"
 )
 
-_IGNORED = {"title", "format", "default", "contentEncoding", "$defs", "$schema"}
+_IGNORED = {
+    "x-null",
+    "x-tag",
+    "x-patch",
+    "title",
+    "format",
+    "default",
+    "contentEncoding",
+    "$defs",
+    "$schema",
+}
 KNOWN_KEYWORDS = _IGNORED | {
     "$ref",
     "type",
@@ -181,7 +191,11 @@ def undeclared_keys(
         return set()
     if "$ref" in schema:
         return undeclared_keys(instance, _resolve(root, schema["$ref"]), root, at)
-    branches = schema.get("anyOf", []) + schema.get("oneOf", [])
+    branches = [
+        b
+        for b in schema.get("anyOf", []) + schema.get("oneOf", [])
+        if not isinstance(b, dict) or "type" not in b or _type_ok(instance, b["type"])
+    ]
     if branches:
         found = [undeclared_keys(instance, b, root, at) for b in branches]
         return set.intersection(*found)

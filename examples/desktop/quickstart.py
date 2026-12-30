@@ -36,23 +36,29 @@ def main() -> int:
     with Engine(args.library, executable=args.engine) as engine:
         print(f"IonForge {engine.info.app_version}, library {engine.library}")
         project = engine.projects.create(name="Quickstart")
-        templates = {t.name: t for t in engine.models.list_templates()}
-        template = templates.get("Einzel Lens")
+        templates = engine.models.list_autopaginate(template=True)
+        template = next((t for t in templates if t.name == "Einzel Lens"), None)
         if template is None:
-            raise SystemExit(f"no Einzel Lens template among {sorted(templates)}")
-        model = engine.models.clone(
+            raise SystemExit("this app has no Einzel Lens template")
+        model = engine.models.copy(
             template_id=template.id, project_id=project.id, name="Einzel"
         )
-        model.set_voltage("Focus Electrode", -1500.0)  # volts
-
-        run = model.run().wait(timeout=600)
+        # The snapshot keeps the revision this write made, so the run starts
+        # only if nobody changed the model in between.
+        model.set_voltage("Focus Electrode", -1500.0)  # V
+        run = model.run(expected_revision=model.revision).wait(timeout=600)
         run.raise_for_status()
-        summary = run.result().summary
+
+        # result() returns for any verdict; reading result.summary raises
+        # UnusableResult when the verdict is not usable.
+        result = run.result()
+        print(f"verdict: {result.verdict.state}")
+        summary = result.summary
         if summary is None:
             raise SystemExit(f"run {run.id} has no summary")
         print(f"transmission: {summary.transmission:.3f}")
 
-        run.export_result_file("field", field_file, overwrite=True)
+        run.export_field(field_file, overwrite=True)
 
     print(f"field file: {field_file}")
     with np.load(field_file) as field:

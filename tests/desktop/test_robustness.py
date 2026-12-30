@@ -7,6 +7,7 @@ import signal
 import threading
 import time
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from pydantic import ValidationError
@@ -103,7 +104,7 @@ def test_a_byte_order_mark_on_the_first_line_is_ignored(
 ) -> None:
     started = time.monotonic()
     engine = start_fake("bom", start_timeout=5)
-    assert engine.info.protocol == 1
+    assert engine.info.protocol == 2
     assert time.monotonic() - started < 4
     assert engine.call("fake.echo", {"a": 1}) == {"a": 1}
 
@@ -113,7 +114,7 @@ def test_a_malformed_hello_raises_protocol_error(
 ) -> None:
     with pytest.raises(ProtocolError) as info:
         start_fake("bad-reply=engine.hello")
-    assert info.value.path == "engine.hello"
+    assert info.value.procedure == "engine.hello"
     assert isinstance(info.value.__cause__, ValidationError)
 
 
@@ -124,23 +125,32 @@ def test_a_malformed_reply_raises_protocol_error(start_fake: StartFake) -> None:
         engine.projects.get(project.id)
     assert isinstance(info.value, EngineError)
     assert not isinstance(info.value, ValueError)
-    assert info.value.path == "projects.get"
+    assert info.value.procedure == "projects.get"
     assert "id" in info.value.reason
     assert isinstance(info.value.__cause__, ValidationError)
 
 
-def test_bad_input_raises_value_error_before_the_call(start_fake: StartFake) -> None:
+def test_bad_input_raises_value_error_before_the_call(
+    start_fake: StartFake, tmp_path: Path
+) -> None:
     engine = start_fake()
     project = engine.projects.create(name="P")
-    model = engine.models.clone(
+    model = engine.models.copy(
         template_id="template-einzel", project_id=project.id, name="M"
     )
-    before = engine.call("fake.stats").get("models.runs.create", 0)
-    with pytest.raises(ValueError, match="groups"):
+    before = engine.call("fake.stats")
+    with pytest.raises(ValueError, match="n_particles"):
         model.run(params={"beam": {"n_particles": 7}})
+    with pytest.raises(ValueError, match="tmax"):
+        model.run(params={"integrator": {"tmax": 1e-6}})
+    bogus = cast(Any, "bogus")
     with pytest.raises(ValueError):
-        engine.runs.export_result_file("r", "bogus", "/tmp/x")  # type: ignore[arg-type]  # wrong on purpose
-    assert engine.call("fake.stats").get("models.runs.create", 0) == before
+        engine.runs.export_particles(
+            "r", tmp_path / "x.csv", bogus, allow_unusable=True
+        )
+    after = engine.call("fake.stats")
+    for path in ("runs.start", "runs.export_particles"):
+        assert after.get(path, 0) == before.get(path, 0), path
 
 
 def test_an_app_bundle_stands_for_its_executable(tmp_path: Path) -> None:

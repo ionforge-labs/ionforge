@@ -23,11 +23,10 @@ Needs the IonForge desktop app installed. Run::
 from __future__ import annotations
 
 import argparse
-import copy
 import sys
 from pathlib import Path
 
-from ionforge.desktop import Engine, EngineError
+from ionforge.desktop import Engine, EngineError, deg, mm
 from ionforge.desktop.beam import Asset, Beam, Group, ParticleListSource, ray_fan
 from ionforge.desktop.types import ParticleList as ParticleListEntry
 from ionforge.particles import ParticleList
@@ -35,7 +34,7 @@ from ionforge.particles import ParticleList
 
 def launch(entry: ParticleListEntry) -> Beam:
     """A beam of one group that launches every particle of a stored list."""
-    source = ParticleListSource(asset=Asset.of(entry))
+    source = ParticleListSource(particle_list=Asset.of(entry))
     return Beam([Group(id="list", name=entry.name, source=source)])
 
 
@@ -52,13 +51,13 @@ def main() -> int:
 
     # 11 argon ions of 1 keV from one point, from -2 to +2 degrees about +z.
     fan = ray_fan(
-        origin=[0.0, 0.0, -0.015],  # m
+        origin_m=[0.0, 0.0, -15 * mm],
         axis=[0.0, 0.0, 1.0],
         u=[1.0, 0.0, 0.0],
-        half_angle_deg=2.0,
+        half_angle_rad=2.0 * deg,
         n_rays=11,
         energy_ev=1000.0,
-        mass_amu=39.948,
+        mass_u=39.948,
         charge_number=1,
     )
     fan.write(fan_file)
@@ -71,26 +70,31 @@ def main() -> int:
         # created is False when the library already has these particles.
         imported = engine.particle_lists.import_file(fan_file, name="Ray fan")
         word = "imported" if imported.created else "already in the library"
-        print(f"{imported.list.name}: {imported.list.n_particles} particles, {word}")
+        entry = imported.particle_list
+        print(f"{entry.name}: {entry.n_particles} particles, {word}")
 
         project = engine.projects.create(name="Particle lists")
-        templates = {t.name: t for t in engine.models.list_templates()}
-        model = engine.models.clone(
+        templates = {t.name: t for t in engine.models.list_autopaginate(template=True)}
+        model = engine.models.copy(
             template_id=templates["Einzel Lens"].id, project_id=project.id, name="E"
         )
-        params = copy.deepcopy(model.params)
-        params["beam"] = launch(imported.list)
         # A list has no axis for the exit plane to follow: pin the ray, (r, z).
-        params.setdefault("ensemble", {})["reference_ray"] = {
-            "mode": "fixed",
-            "origin": [0.0, -0.015],
-            "direction": [0.0, 1.0],
-        }
-        model = model.update(params=params)
+        model = model.update(
+            params={
+                "beam": launch(entry),
+                "reference_ray": {
+                    "kind": "fixed",
+                    "origin_m": [0.0, -15 * mm],
+                    "direction": [0.0, 1.0],
+                },
+            }
+        )
 
         run = model.run().wait(timeout=600)
         run.raise_for_status()
         summary = run.result().summary
+        if summary is None:
+            raise SystemExit(f"run {run.id} has no summary")
         print(f"run 1: {summary.n_transmitted} of {summary.n_launched} transmitted")
 
         written = run.export_particles(next_file, "continuation", overwrite=True)
@@ -99,10 +103,15 @@ def main() -> int:
         print(f"  first particle: z = {at_exit[0].z:.4f} m, t = {at_exit[0].t:.3e} s")
 
         stage = engine.particle_lists.import_file(next_file, name="Einzel exit")
-        again = model.run(params={"beam": launch(stage.list)}).wait(timeout=600)
+        again = model.run(params={"beam": launch(stage.particle_list)}).wait(
+            timeout=600
+        )
         again.raise_for_status()
         summary = again.result().summary
-        print(f"run 2: {summary.n_launched} launched: {summary.termination_by_reason}")
+        if summary is None:
+            raise SystemExit(f"run {again.id} has no summary")
+        ends = summary.n_particles_by_termination
+        print(f"run 2: {summary.n_launched} launched: {ends}")
     return 0
 
 

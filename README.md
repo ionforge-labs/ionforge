@@ -2,7 +2,7 @@
 
 Open-source charged particle optics toolkit.
 
-The SDK provides parametric geometry primitives for building simulation meshes, Pydantic v2 serialization models, STL mesh import/export with quality metrics, a client for the IonForge cloud API, and a module that drives the IonForge desktop app from Python.
+The SDK provides parametric geometry primitives for building simulation meshes, Pydantic v2 serialization models, STL mesh import/export with quality metrics, and a module that drives the IonForge desktop app from Python.
 
 ## Installation
 
@@ -10,13 +10,14 @@ The SDK provides parametric geometry primitives for building simulation meshes, 
 uv add ionforge
 ```
 
-To drive the desktop app, install the SDK version made for your app version. For the desktop app 0.2.0-pre.11:
+Python 3.11 or later is required.
 
-```bash
-pip install "ionforge==0.9.1"
-```
+To drive the desktop app, install the SDK version made for your app version:
 
-Then go to [Drive the desktop app from Python](#drive-the-desktop-app-from-python).
+- `ionforge` 0.10.0 needs IonForge desktop 0.2.0-pre.12 or later. It speaks engine protocol 2.
+- `ionforge` 0.9.1 is the last version for IonForge desktop 0.2.0-pre.11: `pip install "ionforge==0.9.1"`.
+
+0.10.0 removes the cloud API client (`ionforge.client` and `ionforge.results`). To update a script from 0.9, read [Upgrading to ionforge 0.10](docs/upgrading-to-0.10.md). The changes are in the [changelog](CHANGELOG.md). Then go to [Drive the desktop app from Python](#drive-the-desktop-app-from-python).
 
 ## Quick Start
 
@@ -45,7 +46,12 @@ uv run python examples/<name>.py
 
 Build geometry using `Cylinder`, `AnnularDisk`, `Cone`, and `Sphere` primitives. Each primitive takes a `voltage`, `name`, and `n_segments` (default 32) for mesh resolution.
 
-Primitives extrude along the z axis (the optical axis) and are centred on it in x/y; lengths and positions are in metres. The axes, origin, and bounding-box conventions are documented in [`docs/parameters.md`](docs/parameters.md#axes-origin-and-the-bounding-box).
+Lengths and positions are in metres. The builder works in absolute coordinates:
+
+- **z is the optical axis.** `Cylinder` and `Cone` extrude along +z: `geo.add(prim, z=z0)` places the base at `z = z0`. An `AnnularDisk` lies flat in the plane `z = z0`. A `Sphere` is centred at `z = z0`.
+- **x and y are transverse.** Primitives are centred on the z axis.
+- **The origin is fixed at (0, 0, 0).** The builder does not recentre geometry to fit the bounding box. Position every primitive with the `z=` argument.
+- **The bounding box is the full size of the domain.** Give x and y the full diameter. The desktop engine reads it as a box centred on the origin.
 
 ```python
 from ionforge.geometry import Geometry, Cylinder, AnnularDisk, Cone, Sphere
@@ -164,9 +170,9 @@ uv add ionforge --extra viz           # all visualization deps
 
 Per-backend examples:
 
-- [`examples/viz_matplotlib.py`](examples/viz_matplotlib.py) — static 3-D plot (no extra deps)
-- [`examples/viz_plotly.py`](examples/viz_plotly.py) — interactive HTML widget
-- [`examples/viz_pyvista.py`](examples/viz_pyvista.py) — full VTK 3-D window
+- [`examples/viz_matplotlib.py`](examples/viz_matplotlib.py) - static 3-D plot (no extra deps)
+- [`examples/viz_plotly.py`](examples/viz_plotly.py) - interactive HTML widget
+- [`examples/viz_pyvista.py`](examples/viz_pyvista.py) - full VTK 3-D window
 
 See also [`examples/visualize_geometry.py`](examples/visualize_geometry.py) for a CLI version with `--backend` and `--color-by` flags.
 
@@ -251,150 +257,109 @@ geo = SerializedGeometry(
 errors = geo.validate_consistency()  # [] if valid
 ```
 
-## API client
-
-The SDK ships an optional client for the IonForge cloud API. Install it with the `client` extra:
-
-```bash
-uv add "ionforge[client]"
-```
-
-Authenticate with an API key. The client reads `IONFORGE_API_KEY` from the environment (or pass `api_key=` explicitly), and an optional `IONFORGE_BASE_URL` overrides the API endpoint:
-
-```bash
-export IONFORGE_API_KEY="ifk_..."
-```
-
-The workflow is geometry -> model -> run. Build a geometry locally, upload it, launch a simulation run, and pull down the results:
-
-```python
-from ionforge.client import IonForge
-from ionforge.geometry import Geometry, Cylinder
-
-with IonForge() as client:  # reads IONFORGE_API_KEY
-    project = client.projects.create(name="Einzel lens study")
-
-    geo = Geometry(bounding_box=(0.1, 0.1, 0.2))
-    geo.add(Cylinder(r=0.01, length=0.05, voltage=100, name="tube"))
-    geometry = client.upload_geometry(project.id, "lens-v1", geo)
-
-    # Creates a model, launches a run, and waits for it to finish
-    run = client.run_simulation(
-        project_id=project.id,
-        name="baseline",
-        geometry_id=geometry.id,
-    )
-
-    paths = client.download_results(run.id, output_dir="results/")
-```
-
-An `AsyncIonForge` client with the same surface is available for asyncio code.
-
-### Analysing results with pandas
-
-Install the `pandas` extra (`uv add "ionforge[pandas]"`) to pull sweep and run results straight into a DataFrame for analysis and plotting. Sweep results give one row per point, with each swept parameter flattened to its own `param.`-prefixed dot-path column (`param.beam.E_nominal`) alongside the objective and per-point status:
-
-```python
-with IonForge() as client:
-    # One row per sweep point; auto-paginates across result cursors.
-    results = client.sweeps.list_results(sweep.id, mode="full")
-    df = results.to_dataframe()
-
-    # e.g. transmission vs beam energy
-    df.plot.scatter(x="param.beam.E_nominal", y="summary.transmission")
-
-    # A tabular view of every run in a project
-    runs_df = client.runs.to_dataframe(project_id=project.id)
-```
-
-In `full` mode, per-point result-summary metrics appear as `summary.*` columns; `table` mode returns just the objective and status. Pass `max_rows=` to cap large pulls.
-
-Downloaded result files parse into numpy arrays and DataFrames with `load_result`. Each result file carries the scalar run metrics (transmission, energy resolution, point spread), the per-particle exit and input arrays, and -- when the run stored them -- per-particle trajectories:
-
-```python
-from ionforge.client import IonForge, load_result
-
-with IonForge() as client:
-    paths = client.download_results(run.id, output_dir="results/")
-    data = load_result(paths[0])
-
-    if data.summary.transmission is not None:
-        print(f"transmission: {data.summary.transmission:.1%}")
-    eres = data.summary.energy_resolution
-    if eres is not None and eres.fwhm_eV is not None:
-        print(f"energy resolution FWHM: {eres.fwhm_eV:.3f} eV")
-
-    # Per-particle numbers as numpy arrays.
-    exit_energy_spread = data.exit_energies.std()
-
-    # Stable per-particle frames: one row per launched particle, and one row
-    # per transmitted particle. Their shapes don't flip when particles are lost.
-    particles = data.particles_dataframe()  # column: input_energy
-    exits = data.exits_dataframe()  # columns: exit_energy, exit_position
-
-    # The energy-transmission curve, when present.
-    curve = data.transmission_curve_dataframe()
-```
-
-`client.load_results(run.id, output_dir="results/")` downloads and parses in one call, returning a `RunResultData` per file.
-
-Cloud simulation runs are configured with `ModelParams` (beam, solver, integrator, and more). Every field, with its units, defaults, and conventions, is documented in [`docs/parameters.md`](docs/parameters.md). Those names are for the cloud API only. The desktop app uses other run settings, and refuses the cloud names: see [Run settings](#run-settings).
-
-See [`examples/run_simulation.py`](examples/run_simulation.py) for a complete, runnable end-to-end workflow that builds an einzel lens, uploads it, runs a simulation, and downloads the results.
-
 ## Drive the desktop app from Python
 
-`ionforge.desktop` runs the installed IonForge desktop app without its window, as an *engine* on a library folder, and drives it from Python. It needs no extra dependencies and no network.
+`ionforge.desktop` runs the installed IonForge desktop app without its window, as an *engine* on a library folder, and drives it from Python. It needs no extra dependencies and no network. This version speaks engine protocol 2: it needs IonForge desktop 0.2.0-pre.12 or later.
+
+The SDK computes no physics. Every number of a result comes from the engine.
 
 ```python
 from pathlib import Path
 
-from ionforge.desktop import Engine
+from ionforge.desktop import Engine, mm
 
 library = Path("ionforge-library")  # a folder of its own for scripts
 library.mkdir(exist_ok=True)
 
 with Engine(library) as engine:  # finds the installed app, or set IONFORGE_ENGINE
     project = engine.projects.create(name="Lens study")
-    template = next(
-        t for t in engine.models.list_templates() if t.name == "Einzel Lens"
-    )
-    model = engine.models.clone(
-        template_id=template.id, project_id=project.id, name="Einzel"
+    model = engine.models.copy(
+        template_id="tpl-einzel-lens", project_id=project.id, name="Einzel"
     )
 
-    model.set_voltage("Focus Electrode", -1500.0)  # volts
-    run = model.run().wait(timeout=600)
+    change = model.set_voltage("Focus Electrode", -1500.0)  # volts
+    run = model.run(expected_revision=change.revision).wait(timeout=600)
     run.raise_for_status()  # raises RunFailed with the reason if it failed
 
-    summary = run.result().summary
+    result = run.result()
+    print("verdict:", result.verdict.state, result.warnings)
+    summary = result.summary  # raises UnusableResult if the verdict is not usable
     print("transmission:", summary.transmission)
+    if summary.spot_fwhm_gaussian_m is not None:
+        print("spot FWHM (mm):", summary.spot_fwhm_gaussian_m / mm)
     for group in summary.groups:  # one entry for each beam group
-        print(group.name, group.transmission, group.spot_fwhm_m)
-    run.export_result_file("field", "einzel-field.npz", overwrite=True)
+        print(group.name, group.transmission, group.spot_fwhm_gaussian_m)
+    run.export_field("einzel-field.npz", overwrite=True)
 ```
 
-`Engine` finds the app in this order: the `executable=` argument, the `IONFORGE_ENGINE` environment variable, then the default install location (`%LOCALAPPDATA%\IonForge\ionforge-desktop.exe` on Windows, `IonForge.app` in `/Applications` or `~/Applications` on macOS, `ionforge-desktop` on `PATH` on Linux). Leaving the `with` block stops the engine: it answers every call it has read, stops its unfinished runs (they are marked interrupted) and exits.
+`Engine` finds the app in this order: the `executable=` argument, the `IONFORGE_ENGINE` environment variable, then the default install location (`%LOCALAPPDATA%\IonForge\ionforge-desktop.exe` on Windows, `IonForge.app` in `/Applications` or `~/Applications` on macOS, `ionforge-desktop` on `PATH` on Linux). Leaving the `with` block stops the engine: it answers every call it has read, stops its unfinished runs and exits.
 
+- **Units.** Every value is SI: metres, seconds, volts, electronvolts, amperes. Angles are in radians. Mass is in u (`mass_u`). Every key that has a unit ends in that unit, such as `max_time_s` or `voltage_v`. The SDK converts no value. The constants `mm`, `um`, `deg` and `mrad` make a value readable: `5 * mm` is 0.005, `2 * deg` is 0.0349..., and `value / mm` reads a length in millimetres.
 - **One process per library.** A library folder is open in one IonForge process at a time: the app window or one engine. A second one on the same folder raises `LibraryBusy`. Use a folder of its own for scripts; the engine refuses the app's own data folder.
-- **Resources.** `engine.projects`, `engine.geometries`, `engine.models`, `engine.runs` and `engine.particle_lists` use the same method names as the cloud client (`create`, `list`, `get`, `update`, `delete`, `clone`, `list_templates`). `engine.call(path, input)` calls any engine procedure directly; it sends the input unchecked.
-- **Files.** `run.result_files()` lists a run's files: `result` (JSON), `field` (the solved field as a NumPy `.npz`) and `state` (the final state of every launched particle, as a text table). `run.export_result_file(name, path)` writes one to a path outside the library; `run.export_particles(path, kind)` writes the particles of a run: `"final"` (the `state` table), `"transmitted"` (the same table with the transmitted particles only) or `"continuation"` (the transmitted particles as a particle list file, to launch in a next run). A relative path is made absolute from the current folder before the call; an existing file raises `ConflictError` unless `overwrite=True`. `model.export(path)` writes a `.ionforge` file that the app opens with **File**, **Import Model**; `engine.import_model(path, project_id=...)` reads one.
-- **Voltages.** `model.set_voltage(group, volts)` changes the geometry, which every model that uses that geometry shares. A model made with `models.clone` gets its own copy of the geometry.
-- **Two writers.** Another writer can change a model or geometry between your read and your write, for example another thread of the same script. Each model and geometry has a `revision`. `model.update(...)` sends the revision of the snapshot it is called on, and `model.set_voltage` sends the revision of the geometry it read, so the engine refuses a write when another writer changed the item in between: `RevisionConflict` (a `ConflictError`), and nothing was saved. Read the item again, then make the change. `force=True` skips the check, so the last write wins. `engine.models.update(id, ...)` and `engine.geometries.update(id, ...)` check only when you pass `expected_revision=`. The model `revision` changes with its name, description, params or geometry id; a change of the geometry's data, such as a voltage, changes the geometry `revision`.
-- **Changing params.** `model.update(params=...)` replaces the model's whole `params`: a section you leave out is removed, and a field you leave out gets its default. Send `{**model.params, "<section>": ...}`. `model.run(params=...)` changes one run only: each value you send replaces the model's value, and the rest stays.
-- **Waiting.** `run.wait(timeout=...)` wakes on the engine's run events, with a slow polling fallback. A failed run gives its reason in `run.error_message`.
-- **Results.** `run.result().summary` has the statistics of all particles (`transmission`, `spot_fwhm_m`, `exit_energy_mean_ev`, ...) and `summary.groups`, the same statistics for each beam group. `summary` is an object: read `summary.transmission`, not `summary["transmission"]`. `transmission` is the fraction of launched particles that were transmitted, 0 to 1. Lengths are in m and energies in eV. `run.result().distributions` has the histograms, also for each group. A statistic with too few samples is `None`. A width named FWHM is 2.3548200450309493 times the standard deviation.
-- **Types.** Replies are Pydantic models generated from the engine's protocol file; fields the SDK does not know yet are kept in `model_extra`. All generated models are in `ionforge.desktop.types`.
+- **Resources.** `engine.projects`, `engine.models`, `engine.runs` and `engine.particle_lists`. Each method calls one engine procedure. `.list()` returns one `Page` (`items`, `total`, `next_offset`), and `.list_autopaginate()` reads every page. `engine.models.list(template=True)` lists the built-in templates. Copy one with `engine.models.copy(...)` before you change or run it. `engine.call(path, input)` calls any engine procedure directly; it sends the input unchecked and returns the raw reply.
+- **The protocol.** At start, the SDK checks that the app speaks protocol major 2, with a protocol minor at or above its own. Otherwise it raises `ProtocolMismatch`, and the message says which side to update. `engine.supports("<procedure>")` says whether the engine answers a procedure; check it before you call a procedure that a later minor added. `engine.get_protocol()` returns the engine's protocol file.
+- **Geometry and voltages.** A geometry belongs to one model. `models.create(geometry=...)` takes a `Geometry`, a `SerializedGeometry` or the engine's geometry mapping. `model.get_geometry()` reads it, with each electrode's `voltage_v`. `model.set_geometry(geometry)` replaces it. `model.set_voltage(electrode_name, voltage_v)` changes one voltage of this model only. A run takes its voltages from the model's geometry.
+- **Changing params.** `model.update(params=...)` sends a patch. The engine changes only the keys you send: an object merges key by key, a key you leave out keeps its value, and a list (such as `beam.groups`) replaces the stored list. `model.set_params(params)` replaces all of `params`. `model.run(params=...)` applies a patch to one run only; the model keeps its own `params`. `description=None` and `note=None` clear the value.
+- **Two writers.** Another writer can change a model between your read and your write, for example another thread of the same script. Each model has one `revision`. It changes with the name, the description, `params` or the geometry, a voltage included. `model.update`, `model.set_params`, `model.set_geometry` and `model.set_voltage` send the revision of the snapshot. The engine then refuses a write when another writer changed the model in between: `RevisionConflict` (a `ConflictError`), and nothing was saved. Read the model again with `engine.models.get(id)`, then make the change. `model.set_voltage` updates `model.revision` to the new revision. `model.run(expected_revision=...)` and `model.check(expected_revision=...)` start or check only the model as you read it.
+- **Check before a run.** `model.check()` says whether a run would start, without starting it. `check.refusal` is `None` when the run can start, else the error that `runs.start` would give. `check.checks` lists problems that do not stop the run.
+- **Notices.** An update of the app can change a stored model. `model.notices` lists each change. A `removed_setting` notice stops the model from running until you dismiss it with `model.update(notices=[])`.
+- **Waiting.** `run.wait(timeout=...)` wakes on the engine's run events, with a slow polling fallback. `run.raise_for_status()` raises `RunFailed` unless the run is `completed`. A failed run gives its error in `run.error`, with a `reason` such as `run.failed.time_limit`.
+- **Results and the verdict.** `run.result()` returns a `Result`. `result.verdict` (`state` and `reasons`) and `result.warnings` can always be read. The numbers (`summary`, `distributions` and the rest) raise `UnusableResult` when the verdict state is not `usable` or `usable_with_warnings`; a state the SDK does not know counts as not usable. Pass `allow_unusable=True` to read them for inspection. A completed run can have a result that is not usable. The same rule applies to `n_launched` and `n_transmitted` of a `runs.list` entry and to the run exports.
+- **The summary.** `summary` is an object: read `summary.transmission`, not `summary["transmission"]`. `transmission` is the fraction of launched particles that were transmitted, 0 to 1. `spot_fwhm_gaussian_m` is 2.3548200450309493 times the standard deviation of the exit positions along the spot axis. `summary.groups` has the same statistics for each beam group. A statistic with too few particles is `None`.
+- **Voltages of a run.** A script cannot read the voltages a run used. `model.get_geometry()` gives the voltages the model has now. In a scan, record each voltage beside the run id when you start the run.
+- **Files.** `run.list_files()` lists a run's files: `result` (JSON), `field` (the solved field as a NumPy `.npz`) and `state` (the final state of every launched particle, as a text table). `run.export_result(path)` and `run.export_field(path)` write them to a path outside the library. `run.export_particles(path, kind)` writes the particles of a run: `"final"` (the `state` table), `"exit"` (the same table with the transmitted particles only) or `"continuation"` (the transmitted particles as a particle list file, to launch in a next run). `run.export_scene(path)` and `model.export_scene(path)` write a `.glb` 3D scene. A relative path is made absolute from the current folder before the call. An existing file raises `ConflictError` unless `overwrite=True`.
+- **Model files.** `model.export_file(path, include=["runs", "field"])` writes a `.ionforge` file that the app opens with **File**, **Import Model**. Without `include`, the file holds the model and its geometry only. `engine.import_model(path, project_id=...)` reads one and returns the model.
+- **Types.** Replies are Pydantic models generated from the engine's protocol file. Fields the SDK does not know yet are kept in `model_extra`. All generated models are in `ionforge.desktop.types`.
 
 ### Run settings
 
-A model's `params` holds its run settings: `beam`, `solver`, `integrator`, `ensemble`, `spaceCharge`, `magneticField`, `callbacks` and others. Three names are camelCase (`spaceCharge`, `magneticField`, `symmetry.mirrorMode`); every other key is snake_case. A key that ends in a unit is in that unit (`value_ev`, `current_a`, `t_s`); other lengths are in m and times in s. The engine refuses a key it does not know and names it, such as `Unknown key: params.integrator.tmax`. The desktop app's scripting guide (`scripting.md`, beside each app release) lists every key, the space-charge and outer-boundary settings, and the engine's error messages.
+A model keeps its run settings in `params`. The sections are `beam`, `solver`, `integrator`, `detector`, `reference_ray`, `space_charge`, `magnetic_field`, `drag`, `rf_drives` and `radial_aperture`. Every key is snake_case. A key that is not in the reference is refused before anything is sent: the SDK raises a pydantic `ValidationError` (a `ValueError`) that names it, such as `params.integrator.tmax`. [`docs/parameters.md`](docs/parameters.md) is the reference of every key.
 
-Space charge is off unless `params` has a `spaceCharge` section. To turn it on, give each beam group a current (`current_a` in an axisymmetric model, `current_a_per_m` in a planar model) and run with `{"spaceCharge": {"model": {"kind": "mean_field"}}}`. In an axisymmetric model the current-bearing source must be round about the z axis (on the axis along z, or `revolve=True`), at least 5 radial grid cells wide, and have `FixedTime`. The outcome is in the run's result: `engine.runs.results(run.id).list().items[0].space_charge` is `None`, or has `status` `within_tolerance` or `not_within_tolerance` and a `reason`. A `not_within_tolerance` result is a diagnostic: `run.result()` raises `RunFailed` for it.
+- `params["solver"]["kind"]` is `"bem"` or `"fd"`. The geometry's `symmetry` (`axisymmetric`, `planar` or `none`) picks the form of the solver. `params["solver"]["unit_fields"] = True` solves one field per electrode, so a voltage change re-traces without a new solve.
+- Space charge is off unless `params` has a `space_charge` section. To turn it on, give each beam group a current (`current_a` in an axisymmetric model, `current_a_per_m` in a planar model) and send `{"space_charge": {"model": {"kind": "mean_field"}}}`. A run whose space-charge field does not reach its tolerance is `completed`, and its result's verdict is `not_usable` with the reason `result.not_within_tolerance.space_charge`.
+- Particles that reach `integrator.max_time_s` before the exit count as not transmitted, and the result has the warning `unfinished_particles`. Set `max_time_s` above the time of flight.
+
+```python
+from ionforge.desktop import mm
+
+model = model.update(params={"integrator": {"max_time_s": 2e-6}})
+model = model.update(params={"detector": {"plane_position_m": 10 * mm}})
+check = model.check(expected_revision=model.revision)
+if check.refusal is not None:
+    print(check.refusal.reason, check.refusal.message)
+```
+
+### Build a geometry and run it
+
+An axisymmetric model needs R-Z primitives. This builds an Einzel lens from three `RzRect` rings and runs it with the settings of the Einzel Lens template:
+
+```python
+from ionforge.desktop import Engine
+from ionforge.geometry import Geometry, RzRect
+
+geo = Geometry(bounding_box=(0.04, 0.04, 0.06), symmetry="axisymmetric")
+for name, z0, volts in [("entry", -0.011, 0.0), ("focus", -0.003, -700.0), ("exit", 0.005, 0.0)]:
+    geo.add(RzRect(r=(0.005, 0.015), z=(z0, z0 + 0.005), voltage=volts, name=name))
+
+with Engine("ionforge-library") as engine:
+    project = engine.projects.create(name="Built in Python")
+    template = next(
+        t for t in engine.models.list_autopaginate(template=True) if t.name == "Einzel Lens"
+    )
+    params = dict(template.params)
+    params["integrator"] = {**params["integrator"], "max_time_s": 2e-6}  # s
+    model = engine.models.create(
+        project_id=project.id, name="Einzel (R-Z)", geometry=geo, params=params
+    )
+    run = model.run().wait(timeout=600).raise_for_status()
+    print(run.result().summary.transmission)
+```
+
+The engine takes no domain voltage: the SDK raises `ValueError` for a geometry whose `bounding_box_voltage` is not 0. Choose what lies past the field grid with `params["solver"]["outer_boundary"]`.
 
 ### The state table
 
-The `state` file, and the `"final"` and `"transmitted"` exports of `run.export_particles`, are a comma-separated table with four `#` header lines. The third line gives the units and the fourth the column names, so a reader can check both:
+The `state` file, and the `"final"` and `"exit"` exports of `run.export_particles`, are a comma-separated table with four `#` header lines. The third line gives the units and the fourth the column names, so a reader can check both:
 
 ```text
 # ionforge-particles 1
@@ -407,60 +372,64 @@ The `state` file, and the `"final"` and `"transmitted"` exports of `run.export_p
 - `termination`: why it stopped, as text (such as `passed_detector`). `transmitted`: 1 or 0.
 - `x`, `y`, `z` (m) and `vx`, `vy`, `vz` (m/s): its last position and velocity, in the 3D world frame of the result. In an axisymmetric model z is the axis, and a model point `(r, z)` is `(r, 0, z)`.
 - `t`, `t_birth`, `elapsed` (s): the time of its last state, its birth time and its flight time.
-- `mass_amu`, `charge_number` (elementary charges) and `current_a` (A; empty when its group states no current).
+- `mass_amu` (u), `charge_number` (elementary charges) and `current_a` (A; empty when its group states no current).
+- A run with space charge writes version 2 of the table (`# ionforge-particles 2`), with two more columns at the end: `current_a_per_m` (A/m) and `represented_charge_c` (C).
 
-`termination` is text, so load the table with `numpy.genfromtxt(path, delimiter=",", comments="#", dtype=str)`, not with `numpy.loadtxt`. `ParticleList` reads particle lists, not this table: it refuses a `state` file.
+The table keeps the column names of its format: `elapsed` is the time of flight, and `mass_amu` is the mass in u. `termination` is text, so load the table with `numpy.genfromtxt(path, delimiter=",", comments="#", dtype=str)`, not with `numpy.loadtxt`. `ParticleList` reads particle lists, not this table: it refuses a `state` file.
 
 ### Beams
 
-The beam of a model is a list of groups. Each group has an `id`, a `name` and one source: a distribution that the app samples, or a stored particle list. `ionforge.desktop.beam` has a builder for each kind; a builder checks its values when it is made and raises `BeamError`, which names the field.
+The beam of a model is a list of groups. Each group has an `id`, a `name` and one source: a distribution that the engine samples, or a stored particle list. `ionforge.desktop.beam` has a builder for each kind. A builder checks its values when it is made and raises `BeamError`, which names the field.
 
 ```python
+from ionforge.desktop import deg
 from ionforge.desktop.beam import (
     Beam, Disk, Distribution, FixedTime, Frame, GaussianDirection,
     GaussianEnergy, Group, Separable, Species,
 )
 
-def ions(group_id: str, name: str, mass_amu: float) -> Group:
+def ions(group_id: str, name: str, mass_u: float) -> Group:
     return Group(
         id=group_id,
         name=name,
         source=Distribution(
-            species=Species(mass_amu=mass_amu, charge_number=1),
+            species=Species(mass_u=mass_u, charge_number=1),
             n_particles=1000,
-            frame=Frame(origin=[0.0, -0.015], axis=[0.0, 1.0]),  # (r, z), m
+            frame=Frame(origin_m=[0.0, -0.015], axis=[0.0, 1.0]),  # (r, z)
             transverse=Separable(
-                position=Disk(radius=0.5e-3),  # m
-                direction=GaussianDirection.from_fwhm_deg(2.0),
+                position=Disk(radius_m=0.5e-3),
+                direction=GaussianDirection.from_fwhm_rad(2 * deg),
             ),
-            energy=GaussianEnergy(centre_ev=1000.0, fwhm_ev=0.5),
-            time=FixedTime(t_s=0.0),
+            energy=GaussianEnergy(center_ev=1000.0, fwhm_ev=0.5),
+            time=FixedTime(value_s=0.0),
         ),
     )
 
 beam = Beam([ions("ar", "Ar+", 39.948), ions("kr", "Kr+", 83.798)])
-model = model.update(params={**model.params, "beam": beam})
+model = model.update(
+    params={"beam": beam, "reference_ray": {"kind": "follow_group", "beam_group_id": "ar"}}
+)
 ```
 
-- **Units.** SI: lengths in m, times in s, currents in A. Energies are in eV and masses in atomic mass units.
 - **Frames.** An axisymmetric or planar model takes two numbers per vector, `(r, z)` or `(x, y)`. A 3D model takes three numbers and a reference direction `u`.
-- **Kinds.** Position: `Point`, `Line`, `Disk`, `Rectangle`, `GaussianPosition`. Direction: `Parallel`, `GaussianDirection`, `UniformCone`. Or `Twiss` in place of both, with the emittance given by name (`emittance_rms`, `TwissPlane.from_edge`, `TwissPlane.from_normalised`). Energy: `FixedEnergy`, `UniformEnergy`, `GaussianEnergy`. Birth time: `FixedTime`, `UniformTime`, `GaussianTime`.
-- **Colours.** `Group(..., colour="sky_blue")` sets the colour of the group's rays and results in the app: `orange`, `sky_blue`, `green`, `yellow`, `blue`, `vermilion` or `pink`. Without it the colour is automatic, from the group's place in the beam. The model stores it; a run does not use it.
+- **Kinds.** Position: `Point`, `Line`, `Disk`, `Rectangle`, `GaussianPosition`. Direction: `Parallel`, `GaussianDirection`, `UniformCone`. Or `Twiss` in place of both, with the emittance given by name (`emittance_rms_m_rad`, `TwissPlane.from_edge`, `TwissPlane.from_normalised`). Energy: `FixedEnergy`, `UniformEnergy`, `GaussianEnergy`. Birth time: `FixedTime`, `UniformTime`, `GaussianTime`.
+- **Colors.** `Group(..., color="sky_blue")` sets the color of the group's rays and results in the app: `orange`, `sky_blue`, `green`, `yellow`, `blue`, `vermilion` or `pink`. Without it the color is automatic. The model stores it; a run does not use it.
 - **Seeds.** A group made without a seed gets one that no other group of its beam uses, the same one each time the script runs.
-- **A beam is sent whole.** `models.update` and a run override (`model.run(params={"beam": ...})`) replace every group. The engine refuses a partial beam such as `{"beam": {"n_particles": 100}}`. To change one group, read `model.params["beam"]["groups"]`, change it and send the list, or use `replace_group`.
-- **Reference ray.** `params["ensemble"]["reference_ray"]` places the exit plane. `{"mode": "follow_group", "group_id": "ar"}` follows a group; a beam that removes the followed group needs a new reference ray in the same call. A particle list has no axis to follow: for a list group, pin the ray with `{"mode": "fixed", "origin": [...], "direction": [...]}`.
-- **Particle lists.** `ionforge.particles.ParticleList` reads and writes the `ionforge-particles 1` text format (one row for each particle: position, velocity, birth time, species, current), with numpy and pandas conversion; `ray_fan` builds a list of rays. `engine.particle_lists.import_file(path, name=...)` puts a list file into the library and returns `list` (the library entry) and `created` (`False` when the library already has a list with the same particles; the name is then not used). `ParticleListSource(asset=Asset.of(entry))` launches the list from a group. `engine.particle_lists.list()` and `get(id)` read the library, and `export_file(id, path)` writes a stored list to a file. With `run.export_particles(path, "continuation")` a script launches the transmitted particles of one run in a next run.
-- **List names.** The app refuses a list name with a space at either end, a control character, a path separator or an invisible format character. The SDK does not check the name: the app's refusal is a `BadRequestError` with the app's message.
+- **A beam is sent whole.** `beam.groups` is a list, so a patch replaces every group. A partial beam such as `{"beam": {"n_particles": 100}}` is refused: the SDK raises a pydantic `ValidationError` before anything is sent. To change one group, read `model.params["beam"]["groups"]`, change it and send the list, or use `replace_group`.
+- **Reference ray.** `params["reference_ray"]` places the exit plane. `{"kind": "follow_group", "beam_group_id": "ar"}` follows a group. A particle list has no axis to follow: for a list group, pin the ray with `{"kind": "fixed", "origin_m": [...], "direction": [...]}`.
+- **Particle lists.** `ionforge.particles.ParticleList` reads and writes the `ionforge-particles 1` text format (one row for each particle: position, velocity, birth time, species, current), with numpy and pandas conversion. `ray_fan` builds a list of rays. `engine.particle_lists.import_file(path, name=...)` puts a list file into the library and returns `particle_list` (the library entry) and `created` (`False` when the library already has a list with the same particles; the name is then not used). `ParticleListSource(particle_list=Asset.of(entry))` launches the list from a group. `engine.particle_lists.list()` and `get(id)` read the library, and `export_file(id, path)` writes a stored list to a file. With `run.export_particles(path, "continuation")` a script launches the transmitted particles of one run in a next run. A particle list file and the `species` mapping of `import_file` keep the name `mass_amu`, in u.
 
 Examples in [`examples/desktop/`](examples/desktop/), each a single file you can copy. Each takes the library folder as its first argument and `--engine PATH`:
 
-- [`quickstart.py`](examples/desktop/quickstart.py): the flow above, plus the exported field's arrays.
+- [`quickstart.py`](examples/desktop/quickstart.py): copy the Einzel Lens template, run it, and read the exported field's arrays.
 - [`build_geometry.py`](examples/desktop/build_geometry.py): an Einzel lens built from `RzRect` rings, created and run.
 - [`voltage_scan.py`](examples/desktop/voltage_scan.py): transmission and spot size over a list of focus voltages, written to CSV.
 - [`voltage_search.py`](examples/desktop/voltage_search.py): a golden-section search for the focus voltage with the smallest spot.
 - [`handle_errors.py`](examples/desktop/handle_errors.py): `LibraryBusy`, a timed-out wait and `cancel`, `RunFailed`, and a refused export.
 - [`two_species.py`](examples/desktop/two_species.py): a beam of two ion species built with the beam builders, the result of each group, and the final state table.
 - [`particle_list_round_trip.py`](examples/desktop/particle_list_round_trip.py): a ray fan written to a particle list file, imported and launched, then the transmitted particles of that run exported, imported and launched in a second run.
+
+### Errors
 
 Errors from the engine or the process are subclasses of `EngineError`. Input that does not fit the protocol (for example a group with `n_particles: 0`) raises `ValueError` before anything is sent: a pydantic `ValidationError`, which is a `ValueError`.
 
@@ -469,20 +438,37 @@ Errors from the engine or the process are subclasses of `EngineError`. Input tha
 | `EngineNotFound` | No app executable was found. |
 | `EngineExited` | The engine exited, or refused to start; has `exit_code` and `stderr_tail`. |
 | `LibraryBusy` | The library is open in another IonForge process (an `EngineExited`). |
-| `ProtocolMismatch` | The app speaks a protocol number this SDK does not support, or was built from another protocol file. The message says which side to update. |
-| `ProtocolError` | The engine sent a reply that does not match this SDK's protocol file; has `path` and `reason`. |
+| `ProtocolMismatch` | The app speaks another protocol major, or a protocol minor below the SDK's. The message says which side to update. |
+| `ProtocolError` | The engine sent a reply that does not match this SDK's protocol file; has `procedure` and `reason`. |
 | `EngineTimeout` | A call or a wait passed its timeout (also a `TimeoutError`). |
-| `RunFailed` | `raise_for_status()` or `result()` on a run that did not complete, a run that ended `not_within_tolerance` included. |
-| `EngineCallError` | The engine answered with an error; has `code`, `status`, `message`, `data`. Subclasses: `BadRequestError`, `ForbiddenError`, `NotFoundError`, `ConflictError`, `InternalServerError`. |
-| `RevisionConflict` | A `ConflictError`: another writer changed the model or geometry since it was read, so the write saved nothing. Read it again, then make the change. |
+| `RunFailed` | `raise_for_status()` or `result()` on a run that is not `completed`; has `status`, `error` and `reason`. |
+| `UnusableResult` | The numbers of a result were read, and its verdict is not usable; has `state`, `reasons` and `warnings`. |
+| `EngineCallError` | The engine answered with an error; has `procedure`, `code`, `reason`, `message`, `hint`, `path`, `data` and `also`. Subclasses by code: `InvalidError`, `NotFoundError`, `ConflictError`, `ForbiddenError`, `InternalError`. |
+| `RevisionConflict` | A `ConflictError`: another writer changed the model since it was read, so the write saved nothing. Read it again, then make the change. |
+| `ResultNotRequested`, `ResultDeleted`, `ResultMissing` | A `ConflictError`: a completed run has no result to read. |
+
+Branch on the class and on `reason`, not on `message`: the message is for a person and can change. `error.matches("run.wrong_state")` matches a reason and its children, by whole dot segment. `path` is the input key the error is about.
+
+```python
+from ionforge.desktop import ConflictError
+
+try:
+    run.export_result("result.json")
+except ConflictError as exc:
+    if exc.matches("path.exists"):
+        run.export_result("result.json", overwrite=True)
+    else:
+        raise
+```
 
 Limits:
 
-- This version of `ionforge.desktop` needs the IonForge desktop app 0.2.0-pre.11; earlier builds of the app are refused. An SDK release matches one engine protocol file: at start, the SDK compares the protocol number (1) and the SHA-256 of the app's protocol file with its own, and raises `ProtocolMismatch` on a difference.
-- The engine protocol is not stable yet: when you update the app, update the SDK too.
+- This version of `ionforge.desktop` needs IonForge desktop 0.2.0-pre.12 or later. For 0.2.0-pre.11, install `ionforge` 0.9.1.
+- The engine protocol is not stable yet: when you update the app, check that the SDK supports it.
 - The desktop app must be installed; the SDK does not download or install it.
-- Built-in templates are read-only: clone one with `models.clone` before you change or run it.
+- Built-in templates are read-only: copy one with `models.copy` before you change or run it.
 - One process per library: the app must not have the same library folder open while a script uses it.
+- A script cannot read the voltages a run used, its log or its input record.
 - On macOS and Linux, if the engine crashes, is killed or has to be terminated, the processes it started are stopped too. On Windows, terminating the engine ends it at once, and the app ends its own solver processes when the engine process ends.
 - Each engine reply is one line in memory; a very large reply needs as much memory as its size.
 

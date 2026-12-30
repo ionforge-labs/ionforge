@@ -1,88 +1,210 @@
-"""Engine replies for models and runs, with methods that act on them.
-
-Each class here is the generated model of a reply plus methods. A reply is a
-snapshot: a method that changes the item returns a new object.
-"""
+"""Models and runs with methods, and the result of a run."""
 
 from __future__ import annotations
 
+import builtins
 import os
 import time
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, Self
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, Literal, Self
 
-from pydantic import PrivateAttr
+from pydantic import PrivateAttr, SerializerFunctionWrapHandler, model_serializer
 
 from . import _generated as gen
-from ._exceptions import EngineTimeout, NotFoundError, RunFailed
-from ._timeouts import DEFAULT, TimeoutArg
+from ._exceptions import EngineTimeout, RunFailed, UnusableResult
+from ._timeouts import DEFAULT, TimeoutArg, _Default
 
 if TYPE_CHECKING:
     from ._engine import Engine
-    from ._generated import (
-        GeometriesUpdateOutput,
-        ModelsExportFileOutput,
-        ModelsRunsCreateKind,
-        ModelsRunsCreateParams,
-        ResultsListItem,
-        RunsExportResultFileName,
-        RunsExportResultFileOutput,
-        RunsResultFilesItem,
-    )
 
 ACTIVE_STATUSES = frozenset({"queued", "running"})
-"""Run statuses that have not settled yet; every other status is final."""
-
+USABLE_STATES = frozenset({"usable", "usable_with_warnings"})
+"""The verdict states whose numbers can be used. Any other state is not usable."""
 _DEFAULT_POLL = 2.0
+_RESULT_COUNTS = frozenset({"n_launched", "n_transmitted"})
+
+
+class Result:
+    """The result of one run, with its verdict.
+
+    :attr:`verdict` and :attr:`warnings` can always be read. Every other
+    accessor is a number of the run, and raises :class:`UnusableResult` when
+    the verdict state is not ``usable`` or ``usable_with_warnings``. A state
+    this SDK does not know counts as not usable. To read the numbers of such
+    a result for inspection, get it with ``allow_unusable=True``.
+    """
+
+    def __init__(self, item: gen.RunsGetResultItem, *, allow_unusable: bool) -> None:
+        self._item = item
+        self._allow_unusable = allow_unusable
+
+    @property
+    def usable(self) -> bool:
+        """Whether the verdict state is ``usable`` or ``usable_with_warnings``."""
+        return self._item.verdict.state in USABLE_STATES
+
+    @property
+    def _numbers(self) -> gen.RunsGetResultItem:
+        if not (self.usable or self._allow_unusable):
+            verdict = self._item.verdict
+            raise UnusableResult(
+                self._item.run_id, verdict.state, verdict.reasons, self._item.warnings
+            )
+        return self._item
+
+    @property
+    def id(self) -> str:
+        """The id of the result."""
+        return self._item.id
+
+    @property
+    def run_id(self) -> str:
+        """The id of the run."""
+        return self._item.run_id
+
+    @property
+    def created_at(self) -> datetime:
+        """When the result was stored."""
+        return self._item.created_at
+
+    @property
+    def verdict(self) -> gen.RunsGetResultItemVerdict:
+        """Whether the numbers can be used: ``state`` and ``reasons``."""
+        return self._item.verdict
+
+    @property
+    def warnings(self) -> list[gen.RunsGetResultItemWarnings]:
+        """The problems that limit the result, each with a reason and a message."""
+        return self._item.warnings
+
+    @property
+    def summary(self) -> gen.RunsGetResultItemSummary | None:
+        """The statistics of the run, such as ``transmission``.
+
+        A statistic with too few particles is ``None``. ``summary.groups``
+        has the same statistics for each beam group.
+        """
+        return self._numbers.summary
+
+    @property
+    def distributions(self) -> gen.RunsGetResultItemDistributions | None:
+        """A histogram of each per-particle value, for all particles and per group."""
+        return self._numbers.distributions
+
+    @property
+    def quantities(self) -> gen.RunsGetResultItemQuantities | None:
+        """The quantities of the result, each with its label, unit and definition."""
+        return self._numbers.quantities
+
+    @property
+    def termination_counts(self) -> gen.RunsGetResultItemTerminationCounts | None:
+        """How many particles stopped for each reason."""
+        return self._numbers.termination_counts
+
+    @property
+    def particle_ends(self) -> gen.RunsGetResultItemParticleEnds:
+        """Where the particles ended."""
+        return self._numbers.particle_ends
+
+    @property
+    def detector(self) -> gen.RunsGetResultItemDetector | None:
+        """The rule that counted a particle as transmitted, when recorded."""
+        return self._numbers.detector
+
+    @property
+    def layout(self) -> gen.RunsGetResultItemLayout | None:
+        """The layout of the run that the result belongs to."""
+        return self._numbers.layout
+
+    @property
+    def solver_metadata(self) -> Any:
+        """What the solver recorded about the run."""
+        return self._numbers.solver_metadata
+
+    @property
+    def size_bytes(self) -> int | None:
+        """The size of the result file in bytes."""
+        return self._numbers.size_bytes
+
+    def __repr__(self) -> str:
+        return f"Result(run_id={self.run_id!r}, verdict={self.verdict.state!r})"
 
 
 class _ModelActions:
     if TYPE_CHECKING:
         id: str
-        geometry_id: str | None
         revision: str
         _engine: Engine
 
     def run(
         self,
         *,
-        params: ModelsRunsCreateParams | dict[str, Any] | None = None,
-        kind: ModelsRunsCreateKind | None = None,
+        params: Mapping[str, Any] | None = None,
+        kind: gen.RunsStartKind | None = None,
         parent_run_id: str | None = None,
+        reproduce_run_id: str | None = None,
+        expected_revision: str | None = None,
+        client_request_id: str | None = None,
     ) -> Run:
         """Start a run of this model and return it without waiting.
 
-        :param params: Parameter overrides for this run only. By default the
-            run uses the model's parameters. A ``beam`` here replaces the
-            whole beam for this run: see :meth:`ModelRuns.create`.
-        :param kind: The run kind; the engine's default is a full simulation.
-        :param parent_run_id: A completed run of this model. With
-            ``kind="trace_only"``, the run re-traces particles on that run's
-            solved field instead of solving the field again.
+        See :meth:`Runs.start` for the parameters. To start the run only if
+        the model is still as this snapshot read it, pass
+        ``expected_revision=model.revision``.
         """
-        return self._engine.models.runs(self.id).create(
-            params=params, kind=kind, parent_run_id=parent_run_id
+        return self._engine.runs.start(
+            self.id,
+            params=params,
+            kind=kind,
+            parent_run_id=parent_run_id,
+            reproduce_run_id=reproduce_run_id,
+            expected_revision=expected_revision,
+            client_request_id=client_request_id,
+        )
+
+    def check(
+        self,
+        *,
+        kind: gen.ModelsCheckKind | None = None,
+        parent_run_id: str | None = None,
+        params: Mapping[str, Any] | None = None,
+        draft: Mapping[str, Any] | None = None,
+        expected_revision: str | None = None,
+    ) -> gen.ModelsCheckOutput:
+        """Ask whether a run of this model would start, without starting it.
+
+        See :meth:`Models.check` for the parameters and the reply.
+        """
+        return self._engine.models.check(
+            self.id,
+            kind=kind,
+            parent_run_id=parent_run_id,
+            params=params,
+            draft=draft,
+            expected_revision=expected_revision,
         )
 
     def update(
         self,
         *,
         name: str | None = None,
-        description: str | None = None,
-        geometry_id: str | None = None,
-        params: ModelsRunsCreateParams | Mapping[str, Any] | None = None,
+        description: str | None | _Default = DEFAULT,
+        params: Mapping[str, Any] | None = None,
+        notices: builtins.list[Mapping[str, Any]] | None = None,
         force: bool = False,
     ) -> Model:
         """Change this model and return its new state.
 
+        *params* is a patch: the engine changes only the keys you send. See
+        :meth:`Models.update`. To replace all of ``params``, use
+        :meth:`set_params`.
+
         Sends the ``revision`` of this snapshot, so the engine refuses the
         change when another writer changed the model since it was read. An
-        argument left as ``None`` is not sent.
+        argument left out is not sent.
 
-        Warning: *params* replaces the model's whole ``params``, so a
-        section you leave out is removed. To change one value, send
-        ``{**self.params, "<section>": ...}``; see :meth:`Models.update`.
-
+        :param description: The new description. ``None`` clears it.
         :param force: Save without the revision check: the last write wins.
         :raises RevisionConflict: when the model changed since this snapshot
             was read. Nothing was saved: read the model again with
@@ -92,96 +214,125 @@ class _ModelActions:
             self.id,
             name=name,
             description=description,
-            geometry_id=geometry_id,
             params=params,
+            notices=notices,
             expected_revision=None if force else self.revision,
         )
 
-    def set_voltage(
-        self, group: str, voltage: float | None, *, force: bool = False
-    ) -> GeometriesUpdateOutput:
-        """Set the voltage of an electrode group of this model's geometry.
+    def set_params(self, params: Mapping[str, Any]) -> Model:
+        """Replace all of this model's ``params`` and return its new state.
 
-        *group* matches a group's name or id; every group that matches is set.
-        The change is saved on the geometry, which every model that uses that
-        geometry shares. A model made with ``models.clone`` gets its own copy
-        of the geometry.
-
-        Reads the geometry, changes the voltage and saves the geometry with
-        the revision it read, so a change that another writer saves in
-        between is not lost.
-
-        :param group: The group name or id.
-        :param voltage: The voltage in volts, or ``None`` for no voltage.
-        :param force: Save without the revision check: the last write wins.
-        :returns: The updated geometry.
-        :raises ValueError: when the model has no geometry.
-        :raises KeyError: when no group matches.
-        :raises RevisionConflict: when another writer changed the geometry
-            between the read and the save. Nothing was saved: call
-            ``set_voltage`` again.
+        A section you leave out of *params* is removed from the model. Sends
+        the ``revision`` of this snapshot: see :meth:`Models.set_params`.
         """
-        if self.geometry_id is None:
-            raise ValueError(f"model {self.id} has no geometry")
-        engine = self._engine
-        geometry = engine.geometries.get(self.geometry_id, include_data=True)
-        if geometry.geometry_data is None:
-            raise ValueError(f"geometry {self.geometry_id} has no data")
-        data = geometry.geometry_data.model_dump(
-            mode="json", by_alias=True, exclude_unset=True
-        )
-        groups = data.get("groups", [])
-        matched = [g for g in groups if group in (g.get("id"), g.get("name"))]
-        if not matched:
-            names = ", ".join(repr(g.get("name")) for g in groups)
-            raise KeyError(
-                f"no group {group!r} in the model's geometry; groups: {names}"
-            )
-        for item in matched:
-            item["voltage"] = voltage
-        return engine.geometries.update(
-            self.geometry_id,
-            geometry_data=data,
-            expected_revision=None if force else geometry.revision,
+        return self._engine.models.set_params(
+            self.id, params=params, expected_revision=self.revision
         )
 
-    def export(
+    def get_geometry(self) -> gen.ModelsGetGeometryOutput:
+        """Read the geometry this model has now, with the model's revision."""
+        return self._engine.models.get_geometry(self.id)
+
+    def set_geometry(
+        self, geometry: Any, *, params: Mapping[str, Any] | None = None
+    ) -> Model:
+        """Replace this model's geometry and return the model's new state.
+
+        Sends the ``revision`` of this snapshot: see
+        :meth:`Models.set_geometry`.
+        """
+        return self._engine.models.set_geometry(
+            self.id, geometry=geometry, params=params, expected_revision=self.revision
+        )
+
+    def set_voltage(
+        self,
+        electrode_name: str | None,
+        voltage_v: float | None,
+        *,
+        electrode_id: str | None = None,
+        force: bool = False,
+    ) -> gen.ModelsSetVoltageOutput:
+        """Set the voltage of one electrode of this model's geometry.
+
+        Sends the ``revision`` of this snapshot, and then sets the snapshot's
+        ``revision`` to the one the engine answers. So several changes through
+        one snapshot work, and ``model.revision`` names the model as this
+        script last wrote it.
+
+        :param electrode_name: The electrode's name, or ``None`` with
+            *electrode_id*.
+        :param voltage_v: The voltage in volts, or ``None`` for no voltage.
+        :param electrode_id: The electrode's id, in place of its name.
+        :param force: Save without the revision check: the last write wins.
+        :returns: The model's new ``revision``, and the names of the
+            electrodes that have no voltage.
+        :raises RevisionConflict: when the model changed since this snapshot
+            was read. Nothing was saved.
+        """
+        reply = self._engine.models.set_voltage(
+            self.id,
+            electrode_name=electrode_name,
+            electrode_id=electrode_id,
+            voltage_v=voltage_v,
+            expected_revision=None if force else self.revision,
+        )
+        self.revision = reply.revision
+        return reply
+
+    def export_file(
         self,
         path: str | os.PathLike[str],
         *,
-        include_runs: bool = True,
-        include_fields: bool = False,
+        include: builtins.list[Literal["runs", "field"]] | None = None,
         overwrite: bool = False,
         timeout: TimeoutArg = DEFAULT,
-    ) -> ModelsExportFileOutput:
+    ) -> gen.ModelsExportFileOutput:
         """Export this model to a ``.ionforge`` file the desktop app can open.
 
-        See :meth:`Models.export` for the parameters.
+        See :meth:`Models.export_file` for the parameters.
         """
-        return self._engine.models.export(
+        return self._engine.models.export_file(
+            self.id, path, include=include, overwrite=overwrite, timeout=timeout
+        )
+
+    def export_scene(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        overwrite: bool = False,
+        n_segments: int | None = None,
+        sweep_rad: float | None = None,
+        depth_m: float | None = None,
+        timeout: TimeoutArg = DEFAULT,
+    ) -> gen.ModelsExportSceneOutput:
+        """Write this model's geometry as a 3D scene (``.glb``).
+
+        See :meth:`Models.export_scene` for the parameters.
+        """
+        return self._engine.models.export_scene(
             self.id,
             path,
-            include_runs=include_runs,
-            include_fields=include_fields,
             overwrite=overwrite,
+            n_segments=n_segments,
+            sweep_rad=sweep_rad,
+            depth_m=depth_m,
             timeout=timeout,
         )
 
 
-class Model(gen.ModelsUpdateOutput, gen.ModelsCreateOutput, _ModelActions):
-    """A model, with methods to run, change and export it.
+class Model(gen.ModelsCreateOutput, _ModelActions):
+    """A model as the engine returned it, with methods.
 
-    ``revision`` changes when the model's name, description, params or
-    geometry id change; a change of the geometry's data, such as a voltage,
-    changes the geometry's ``revision`` instead. ``geometry_revision`` is set
-    only on the reply of :meth:`Models.update`.
+    The fields are a snapshot: they do not change when the model changes in
+    the library, except ``revision`` after :meth:`set_voltage`.
     """
 
     _engine: Engine = PrivateAttr()
 
 
 class ModelWithCounts(gen.ModelsGetOutput, _ModelActions):
-    """A model with its run count, with methods to run, change and export it."""
+    """A model as ``models.get`` returns it: with its run counts, and methods."""
 
     _engine: Engine = PrivateAttr()
 
@@ -190,7 +341,7 @@ class _RunActions:
     if TYPE_CHECKING:
         id: str
         status: str
-        error_message: str | None
+        error: Any
         _engine: Engine
 
     def refresh(self) -> RunDetail:
@@ -200,14 +351,14 @@ class _RunActions:
     def wait(
         self, timeout: float | None = None, *, poll_interval: float = _DEFAULT_POLL
     ) -> RunDetail:
-        """Wait until the run settles and return its final state.
+        """Wait until the run ends and return its final state.
 
-        Wakes on the engine's ``run://updated`` events. As a fallback for a
+        Wakes on the engine's ``run.updated`` events. As a fallback for a
         missed event, it also reads the run every *poll_interval* seconds.
 
         :param timeout: Seconds to wait. ``None`` waits without a limit.
         :param poll_interval: Seconds between fallback reads.
-        :raises EngineTimeout: when the run has not settled within *timeout*.
+        :raises EngineTimeout: when the run has not ended within *timeout*.
         :raises EngineExited: when the engine exits first.
         """
         return self._engine.runs.wait(
@@ -222,67 +373,77 @@ class _RunActions:
         """Return this run if its status is ``completed``, else raise.
 
         This checks the status in this snapshot. Call :meth:`wait` first to
-        get the final state. A run that ended ``not_within_tolerance`` raises
-        too: its space-charge field did not reach the requested tolerance.
-        Its result is kept, marked in ``space_charge``, and
-        ``engine.runs.results(run.id).list()`` still reads it.
+        get the final state. A status says how the run ended. Whether its
+        numbers can be used is the verdict of its result: see :meth:`result`.
 
-        :raises RunFailed: with the status and the engine's ``errorMessage``.
+        :raises RunFailed: with the status and the run's error.
         """
         if self.status != "completed":
-            raise RunFailed(self.id, str(self.status), self.error_message)
+            raise RunFailed(self.id, str(self.status), self.error)
         return self
 
-    def result(self) -> ResultsListItem:
+    def result(self, *, allow_unusable: bool = False) -> Result:
         """Return the result of a completed run.
 
-        ``result.summary`` has the statistics of all particles
-        (``transmission``, ``spot_fwhm_m``, ``exit_energy_mean_ev`` and so
-        on; a statistic with too few samples is ``None``) and
-        ``result.summary.groups``, one entry for each beam group in beam
-        order with the group's ``name`` and the same statistics.
-        ``result.distributions`` has a histogram of each observable for all
-        particles, and ``result.distributions.groups`` the same for each
-        group; a histogram with no sample is ``None``. A width named FWHM is
-        2.3548200450309493 times the standard deviation. The result also has
-        the warnings and the transmission rule of the run.
+        The verdict and the warnings of the result can always be read. Its
+        numbers raise :class:`UnusableResult` when the verdict is not usable,
+        unless *allow_unusable* is true. See :meth:`Runs.get_result`.
 
-        For a run that a version of the app before 0.2.0-pre.7 made,
-        ``summary.domain`` is ``None`` and both ``groups`` lists are empty.
-
-        :raises RunFailed: when this snapshot's status is not ``completed``,
-            ``not_within_tolerance`` included (see :meth:`raise_for_status`).
-        :raises NotFoundError: when the run has no result.
+        :raises RunFailed: when this snapshot's status is not ``completed``.
         """
         self.raise_for_status()
-        page = self._engine.runs.results(self.id).list(limit=1)
-        if not page.items:
-            raise NotFoundError(
-                f"run {self.id} has no result",
-                path="results.list",
-                code="NOT_FOUND",
-                status=404,
-            )
-        return page.items[0]
+        return self._engine.runs.get_result(self.id, allow_unusable=allow_unusable)
 
-    def result_files(self) -> list[RunsResultFilesItem]:
-        """List the files of this run (see :meth:`Runs.result_files`)."""
-        return self._engine.runs.result_files(self.id)
+    def list_files(self) -> list[gen.RunsListFilesItem]:
+        """List the files of this run (see :meth:`Runs.list_files`)."""
+        return self._engine.runs.list_files(self.id)
 
-    def export_result_file(
+    def update(self, *, note: str | None | _Default = DEFAULT) -> Run:
+        """Change the note of this run (see :meth:`Runs.update`)."""
+        return self._engine.runs.update(self.id, note=note)
+
+    def delete_files(self, *, include_inputs: bool = False) -> Run:
+        """Delete the files of this run (see :meth:`Runs.delete_files`)."""
+        return self._engine.runs.delete_files(self.id, include_inputs=include_inputs)
+
+    def export_result(
         self,
-        name: RunsExportResultFileName,
         path: str | os.PathLike[str],
         *,
         overwrite: bool = False,
+        allow_unusable: bool = False,
         timeout: TimeoutArg = DEFAULT,
-    ) -> RunsExportResultFileOutput:
-        """Write one result file of this run to *path*.
+    ) -> gen.RunsExportResultOutput:
+        """Write the result file of this run to *path*.
 
-        See :meth:`Runs.export_result_file` for the parameters.
+        See :meth:`Runs.export_result` for the parameters.
         """
-        return self._engine.runs.export_result_file(
-            self.id, name, path, overwrite=overwrite, timeout=timeout
+        return self._engine.runs.export_result(
+            self.id,
+            path,
+            overwrite=overwrite,
+            allow_unusable=allow_unusable,
+            timeout=timeout,
+        )
+
+    def export_field(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        overwrite: bool = False,
+        allow_unusable: bool = False,
+        timeout: TimeoutArg = DEFAULT,
+    ) -> gen.RunsExportFieldOutput:
+        """Write the solved field of this run to *path*.
+
+        See :meth:`Runs.export_field` for the parameters.
+        """
+        return self._engine.runs.export_field(
+            self.id,
+            path,
+            overwrite=overwrite,
+            allow_unusable=allow_unusable,
+            timeout=timeout,
         )
 
     def export_particles(
@@ -291,40 +452,132 @@ class _RunActions:
         kind: gen.RunsExportParticlesKind,
         *,
         overwrite: bool = False,
+        allow_unusable: bool = False,
         timeout: TimeoutArg = DEFAULT,
     ) -> gen.RunsExportParticlesOutput:
         """Write the particles of this run to *path*.
 
-        *kind* is ``"final"``, ``"transmitted"`` or ``"continuation"``. See
+        *kind* is ``"final"``, ``"exit"`` or ``"continuation"``. See
         :meth:`Runs.export_particles` for the files and the parameters.
         """
         return self._engine.runs.export_particles(
-            self.id, path, kind, overwrite=overwrite, timeout=timeout
+            self.id,
+            path,
+            kind,
+            overwrite=overwrite,
+            allow_unusable=allow_unusable,
+            timeout=timeout,
+        )
+
+    def export_scene(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        overwrite: bool = False,
+        n_segments: int | None = None,
+        sweep_rad: float | None = None,
+        depth_m: float | None = None,
+        max_trajectories: int | None = None,
+        trajectories: bool = True,
+        field: bool = False,
+        field_slice: str | None = None,
+        allow_unusable: bool = False,
+        timeout: TimeoutArg = DEFAULT,
+    ) -> gen.RunsExportSceneOutput:
+        """Write this run as a 3D scene (``.glb``).
+
+        See :meth:`Runs.export_scene` for the parameters.
+        """
+        return self._engine.runs.export_scene(
+            self.id,
+            path,
+            overwrite=overwrite,
+            n_segments=n_segments,
+            sweep_rad=sweep_rad,
+            depth_m=depth_m,
+            max_trajectories=max_trajectories,
+            trajectories=trajectories,
+            field=field,
+            field_slice=field_slice,
+            allow_unusable=allow_unusable,
+            timeout=timeout,
         )
 
 
-class Run(gen.ModelsRunsCreateOutput, _RunActions):
-    """A run, as a create, cancel or note call returns it, with methods."""
+class Run(gen.RunsStartOutput, _RunActions):
+    """A run as the engine returned it, with methods. The fields are a snapshot."""
 
     _engine: Engine = PrivateAttr()
 
 
 class RunDetail(gen.RunsGetOutput, _RunActions):
-    """A run with its full detail (``runs.get``), with methods."""
+    """A run as ``runs.get`` returns it, with methods.
+
+    It has the run's ``verdict`` and ``result_state``. The numbers of the
+    run are in its result: see :meth:`result`.
+    """
 
     _engine: Engine = PrivateAttr()
 
 
 class RunListEntry(gen.RunsListItem, _RunActions):
-    """A run as :meth:`Runs.list` returns it, with methods."""
+    """A run in a list of runs, with methods.
+
+    ``n_launched`` and ``n_transmitted`` are numbers of the run's result.
+    Reading them raises :class:`UnusableResult` when ``verdict_state`` is
+    not ``usable`` or ``usable_with_warnings``, unless the list was read
+    with ``allow_unusable=True``. They are ``None`` for a run with no result.
+    In that state they are also left out of ``repr``, iteration, equality
+    and ``model_dump``.
+    """
 
     _engine: Engine = PrivateAttr()
+    _allow_unusable: bool = PrivateAttr(default=False)
 
+    def _counts_blocked(self) -> bool:
+        get = super().__getattribute__
+        state = get("verdict_state")
+        private = get("__pydantic_private__") or {}
+        return (
+            state is not None
+            and state not in USABLE_STATES
+            and not private.get("_allow_unusable", False)
+        )
 
-class RunListItem(gen.ModelsRunsListItem, _RunActions):
-    """A run as :meth:`ModelRuns.list` returns it, with methods."""
+    def __getattribute__(self, name: str) -> Any:
+        if name in _RESULT_COUNTS and self._counts_blocked():
+            get = super().__getattribute__
+            raise UnusableResult(
+                get("id"), get("verdict_state"), [], get("warning_summary")
+            )
+        return super().__getattribute__(name)
 
-    _engine: Engine = PrivateAttr()
+    def __repr_args__(self) -> Any:
+        blocked = self._counts_blocked()
+        for name, value in super().__repr_args__():
+            if not (blocked and name in _RESULT_COUNTS):
+                yield name, value
+
+    def __iter__(self) -> Any:
+        blocked = self._counts_blocked()
+        for name, value in super().__iter__():
+            if not (blocked and name in _RESULT_COUNTS):
+                yield name, value
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, RunListEntry):
+            return super().__eq__(other)
+        if not (self._counts_blocked() or other._counts_blocked()):
+            return super().__eq__(other)
+        return type(self) is type(other) and self.model_dump() == other.model_dump()
+
+    @model_serializer(mode="wrap")
+    def _hide_blocked_counts(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        if self._counts_blocked() and isinstance(data, dict):
+            for name in _RESULT_COUNTS:
+                data.pop(name, None)
+        return data
 
 
 def wait_for_run(
@@ -334,7 +587,7 @@ def wait_for_run(
     timeout: float | None,
     poll_interval: float,
 ) -> RunDetail:
-    """Wait on ``run://updated`` events, with a slow polling fallback."""
+    """Wait on ``run.updated`` events, with a slow polling fallback."""
     if poll_interval <= 0:
         raise ValueError("poll_interval must be > 0")
     conn = engine._conn

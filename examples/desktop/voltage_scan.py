@@ -3,8 +3,10 @@
 One run per voltage, one after another: the app runs one simulation at a
 time and queues the rest, so waiting for each run before starting the next
 keeps the table in order and costs nothing. Prints voltage, transmission and
-spot size (the FWHM of the beam at the exit plane, ``spot_fwhm_m``) and writes
-the same table to a CSV file.
+spot size (the FWHM of the beam at the exit plane, ``spot_fwhm_gaussian_m``)
+and writes the same table to a CSV file, in SI units. Reading ``result.summary``
+raises ``UnusableResult`` for a run whose verdict is not usable, so every
+number in the table comes from a usable result.
 
 Needs the IonForge desktop app installed. Run::
 
@@ -19,7 +21,7 @@ import csv
 import sys
 from pathlib import Path
 
-from ionforge.desktop import Engine, EngineError
+from ionforge.desktop import Engine, EngineError, um
 
 DEFAULT_VOLTAGES = "-4000,-8000,-12000,-14000,-16000,-20000"
 
@@ -39,8 +41,8 @@ def main() -> int:
     rows: list[tuple[float, float, float | None]] = []
     with Engine(args.library, executable=args.engine) as engine:
         project = engine.projects.create(name="Voltage scan")
-        templates = {t.name: t for t in engine.models.list_templates()}
-        model = engine.models.clone(
+        templates = {t.name: t for t in engine.models.list_autopaginate(template=True)}
+        model = engine.models.copy(
             template_id=templates["Einzel Lens"].id,
             project_id=project.id,
             name="Einzel scan",
@@ -48,19 +50,19 @@ def main() -> int:
         print(f"{'focus (V)':>10} {'transmission':>13} {'spot FWHM (um)':>15}")
         for volts in voltages:
             model.set_voltage("Focus Electrode", volts)
-            run = model.run().wait(timeout=600)
+            run = model.run(expected_revision=model.revision).wait(timeout=600)
             run.raise_for_status()
             summary = run.result().summary
             if summary is None:
                 raise SystemExit(f"run {run.id} has no summary")
-            spot = summary.spot_fwhm_m
+            spot = summary.spot_fwhm_gaussian_m
             rows.append((volts, summary.transmission, spot))
-            shown = "-" if spot is None else f"{spot * 1e6:.1f}"
+            shown = "-" if spot is None else f"{spot / um:.1f}"
             print(f"{volts:>10.0f} {summary.transmission:>13.3f} {shown:>15}")
 
     with open(args.csv, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["focus_voltage_v", "transmission", "spot_fwhm_m"])
+        writer.writerow(["focus_voltage_v", "transmission", "spot_fwhm_gaussian_m"])
         writer.writerows(rows)
     print(f"wrote {Path(args.csv).resolve()}")
     return 0

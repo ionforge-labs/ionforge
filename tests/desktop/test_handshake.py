@@ -1,4 +1,4 @@
-"""The handshake at engine start: protocol number and protocol file hash.
+"""The handshake at engine start: protocol major and protocol minor.
 
 ``data/handshake`` holds ``engine.hello`` replies of different app builds.
 The fake engine answers with one of them, so each test runs the real start
@@ -9,131 +9,170 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from ionforge.desktop import SUPPORTED_PROTOCOLS, ProtocolMismatch
+from ionforge.desktop import SUPPORTED_PROTOCOLS, ProtocolError, ProtocolMismatch
 from ionforge.desktop import _engine as engine_module
 from ionforge.desktop import _generated as gen
 
-from .conftest import StartFake
+from .conftest import StartFake, gone_within
 
 HELLO = Path(__file__).with_name("data") / "handshake"
+UPDATE_APP = (
+    "Update the IonForge desktop app to 0.2.0-pre.12 or later. "
+    "For IonForge desktop 0.2.0-pre.11, install ionforge 0.9.1."
+)
+UPDATE_SDK = "Update the SDK: pip install --upgrade ionforge."
 
 
-def _hello(name: str) -> dict:
+def _hello(name: str) -> dict[str, Any]:
     return json.loads((HELLO / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def _flag(name: str) -> str:
+    return f"hello-file={HELLO / f'{name}.json'}"
 
 
 def _refusal(start_fake: StartFake, name: str) -> ProtocolMismatch:
     with pytest.raises(ProtocolMismatch) as info:
-        start_fake(f"hello-file={HELLO / f'{name}.json'}")
+        start_fake(_flag(name))
     return info.value
 
 
-def test_this_sdk_supports_the_protocol_number_of_its_protocol_file() -> None:
-    assert SUPPORTED_PROTOCOLS == (gen.PROTOCOL,) == (1,)
+def test_this_sdk_speaks_the_protocol_of_its_protocol_file() -> None:
+    assert SUPPORTED_PROTOCOLS == (gen.PROTOCOL,) == (2,)
+    assert gen.PROTOCOL_MINOR == 0
 
 
 def test_the_matching_fixture_names_the_vendored_protocol_file() -> None:
     hello = _hello("app-matching")
-    assert hello["protocolSha256"] == gen.PROTOCOL_SHA256, (
+    assert hello["protocol"] == gen.PROTOCOL
+    assert hello["protocol_minor"] == gen.PROTOCOL_MINOR
+    assert hello["protocol_sha256"] == gen.PROTOCOL_SHA256, (
         "the protocol file changed: write its SHA-256 into app-matching.json"
     )
+    assert set(hello["capabilities"]) == {"engine.hello", *gen.PROCEDURES}
 
 
-def test_an_app_built_from_the_same_protocol_file_connects(
-    start_fake: StartFake,
-) -> None:
-    engine = start_fake(f"hello-file={HELLO / 'app-matching.json'}")
-    assert engine.info.protocol == 1
+def test_an_app_of_the_same_protocol_connects(start_fake: StartFake) -> None:
+    engine = start_fake(_flag("app-matching"))
+    hello = _hello("app-matching")
+    assert engine.info.protocol == 2
+    assert engine.info.protocol_minor == 0
+    assert engine.info.capabilities == frozenset(hello["capabilities"])
     assert engine.info.protocol_sha256 == gen.PROTOCOL_SHA256
-    assert engine.info.app_version == "0.2.0-pre.8"
+    assert engine.info.app_version == "0.2.0-pre.12"
+    assert engine.info.solver == hello["solver"]
 
 
-def test_an_older_app_is_refused_by_number_and_told_to_update_the_app(
+def test_an_app_of_a_later_minor_connects(start_fake: StartFake) -> None:
+    hello = _hello("app-later-minor")
+    assert "new_key" in hello
+    assert hello["protocol_sha256"] != gen.PROTOCOL_SHA256
+    engine = start_fake(_flag("app-later-minor"))
+    assert engine.info.protocol == 2
+    assert engine.info.protocol_minor == 3
+    assert engine.info.protocol_sha256 == hello["protocol_sha256"]
+    assert engine.info.app_version == "0.2.1"
+    assert "models.later_procedure" in engine.info.capabilities
+    assert engine.supports("models.later_procedure")
+
+
+def test_an_app_with_another_protocol_file_of_the_same_version_connects(
     start_fake: StartFake,
 ) -> None:
-    error = _refusal(start_fake, "app-before-protocol-1")
-    assert error.engine_protocol == 0
-    assert error.supported == (1,)
-    assert error.app_version == "0.2.0-pre.6"
-    assert error.engine_sha256 is None
+    hello = _hello("app-other-build")
+    assert (hello["protocol"], hello["protocol_minor"]) == (2, 0)
+    assert hello["protocol_sha256"] != gen.PROTOCOL_SHA256
+    engine = start_fake(_flag("app-other-build"))
+    assert engine.info.protocol_sha256 == hello["protocol_sha256"]
+
+
+def test_supports_names_the_listed_procedures(start_fake: StartFake) -> None:
+    engine = start_fake(_flag("app-matching"))
+    assert engine.supports("runs.start")
+    assert engine.supports("models.set_voltage")
+    assert not engine.supports("models.does_not_exist")
+    assert not engine.supports("models.later_procedure")
+
+
+def test_an_app_of_protocol_1_is_told_to_update_the_app(
+    start_fake: StartFake,
+) -> None:
+    error = _refusal(start_fake, "app-protocol-1")
+    assert error.engine_protocol == 1
+    assert error.protocol_minor is None
+    assert error.supported == (2,)
+    assert error.required_minor == 0
+    assert error.app_version == "0.2.0-pre.11"
     text = str(error)
-    assert "the desktop app 0.2.0-pre.6 speaks engine protocol 0" in text
-    assert "The app is older than this SDK: update the desktop app" in text
+    assert "IonForge desktop 0.2.0-pre.11 speaks engine protocol 1." in text
+    assert "needs protocol 2.0 or a later minor of protocol 2." in text
+    assert text.endswith(UPDATE_APP)
 
 
-def test_a_newer_app_is_refused_by_number_and_told_to_update_the_sdk(
+def test_an_app_of_a_later_major_is_told_to_update_the_sdk(
     start_fake: StartFake,
 ) -> None:
     error = _refusal(start_fake, "app-later-protocol")
+    assert error.engine_protocol == 3
+    assert error.protocol_minor == 0
+    assert error.app_version == "0.3.0"
+    text = str(error)
+    assert "IonForge desktop 0.3.0 speaks engine protocol 3.0." in text
+    assert text.endswith(UPDATE_SDK)
+
+
+def test_an_app_of_a_lower_minor_is_told_to_update_the_app(
+    start_fake: StartFake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(engine_module, "PROTOCOL_MINOR", 1)
+    error = _refusal(start_fake, "app-matching")
     assert error.engine_protocol == 2
+    assert error.protocol_minor == 0
+    assert error.required_minor == 1
     text = str(error)
-    assert "the desktop app 0.3.0 speaks engine protocol 2" in text
-    assert "The app is newer than this SDK: update the SDK" in text
-
-
-def test_a_missing_hash_is_a_difference(start_fake: StartFake) -> None:
-    error = _refusal(start_fake, "app-without-hash")
-    assert error.engine_protocol == 1
-    assert error.engine_sha256 is None
-    assert error.sdk_sha256 == gen.PROTOCOL_SHA256
-    assert "the app reports no SHA-256 of its protocol file" in str(error)
-
-
-def test_another_protocol_file_is_refused_and_both_builds_are_named(
-    start_fake: StartFake,
-) -> None:
-    error = _refusal(start_fake, "app-other-build")
-    theirs = _hello("app-other-build")["protocolSha256"]
-    assert error.engine_sha256 == theirs
-    text = str(error)
-    assert "the desktop app 0.2.0-pre.8 and ionforge SDK" in text
-    assert theirs in text and gen.PROTOCOL_SHA256 in text
-    assert "Install the SDK release that matches this version" in text
-
-
-def test_the_app_before_space_charge_is_refused(
-    start_fake: StartFake,
-) -> None:
-    """The protocol file of the app 0.2.0-pre.9: same number, older file."""
-    error = _refusal(start_fake, "app-earlier-build")
-    assert error.engine_protocol == 1
-    assert error.engine_sha256 == _hello("app-earlier-build")["protocolSha256"]
-    assert error.engine_sha256 != gen.PROTOCOL_SHA256
-    text = str(error)
-    assert "different protocol files" in text
-    assert error.engine_sha256 in text and gen.PROTOCOL_SHA256 in text
-    assert "Install the SDK release that matches this version" in text
+    assert "speaks engine protocol 2.0." in text
+    assert "needs protocol 2.1 or a later minor of protocol 2." in text
+    assert text.endswith(UPDATE_APP)
 
 
 def test_the_refusal_names_the_sdk_version(start_fake: StartFake) -> None:
-    error = _refusal(start_fake, "app-other-build")
+    error = _refusal(start_fake, "app-protocol-1")
     assert error.sdk_version is not None
-    assert f"ionforge SDK {error.sdk_version}" in str(error)
+    assert f"ionforge {error.sdk_version} needs protocol" in str(error)
 
 
-def test_an_sdk_for_protocol_0_refuses_the_new_app_by_number(
+@pytest.mark.parametrize(
+    ("name", "where"),
+    [("app-without-minor", "protocol_minor"), ("app-protocol-string", "protocol")],
+)
+def test_a_hello_that_breaks_protocol_2_is_a_protocol_error(
+    start_fake: StartFake, name: str, where: str
+) -> None:
+    with pytest.raises(ProtocolError) as info:
+        start_fake(_flag(name))
+    assert info.value.procedure == "engine.hello"
+    assert info.value.reason.startswith(where)
+
+
+def test_a_refused_engine_is_stopped(
     start_fake: StartFake, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """SDK 0.5.0 supports protocol 0 only and checks the number alone."""
-    monkeypatch.setattr(engine_module, "SUPPORTED_PROTOCOLS", (0,))
-    error = _refusal(start_fake, "app-matching")
-    assert error.engine_protocol == 1
-    assert error.supported == (0,)
-    assert "The app is newer than this SDK: update the SDK" in str(error)
+    started: list[Any] = []
+    real = engine_module.Connection
 
+    def recording(*args: Any, **kwargs: Any) -> Any:
+        conn = real(*args, **kwargs)
+        started.append(conn)
+        return conn
 
-def test_a_refused_engine_is_stopped(start_fake: StartFake) -> None:
-    _refusal(start_fake, "app-before-protocol-1")
+    monkeypatch.setattr(engine_module, "Connection", recording)
+    _refusal(start_fake, "app-protocol-1")
+    [refused] = started
+    assert gone_within(refused.proc.pid, 10)
+    assert refused.proc.poll() is not None
     # The library is free again: a second engine on the same folder starts.
-    assert start_fake().info.protocol == 1
-
-
-@pytest.mark.parametrize("flag", ["no-hash", "hash=" + "0" * 64])
-def test_the_fake_flags_give_the_same_refusal(start_fake: StartFake, flag: str) -> None:
-    with pytest.raises(ProtocolMismatch) as info:
-        start_fake(flag)
-    assert info.value.engine_protocol == 1
-    assert "different protocol files" in str(info.value)
+    assert start_fake().info.protocol == 2

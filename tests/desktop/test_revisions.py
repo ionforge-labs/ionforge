@@ -2,38 +2,113 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from ionforge.desktop import ConflictError, Model, ModelWithCounts, RevisionConflict
+from ionforge.desktop import (
+    ConflictError,
+    EngineCallError,
+    InvalidError,
+    Model,
+    ModelWithCounts,
+    RevisionConflict,
+)
 from ionforge.desktop import _generated as gen
 
-from .conftest import StartFake
+from .conftest import StartFake, transcript_errors
 from .schema_check import load_protocol
 
 TEMPLATE = "template-einzel"
+FOCUS = "Focus Electrode"
+EXIT = "Exit Electrode"
 
 
 def _model(engine: Any) -> Model:
     project = engine.projects.create(name="Scripts")
-    return engine.models.clone(template_id=TEMPLATE, project_id=project.id, name="E")
+    return engine.models.copy(template_id=TEMPLATE, project_id=project.id, name="E")
 
 
-def _focus(engine: Any, geometry_id: str) -> float | None:
-    geometry = engine.geometries.get(geometry_id)
-    return next(
-        g.voltage for g in geometry.geometry_data.groups if g.name == "Focus Electrode"
-    )
+def _voltage(engine: Any, model_id: str, name: str) -> float | None:
+    geometry = engine.models.get_geometry(model_id).geometry
+    return next(e.voltage_v for e in geometry.electrodes if e.name == name)
+
+
+def _requests(transcript: Path, path: str) -> list[dict[str, Any]]:
+    lines = transcript.read_text(encoding="utf-8").splitlines()
+    entries = [json.loads(line) for line in lines]
+    return [
+        e["in"].get("input", {})
+        for e in entries
+        if "in" in e and e["in"].get("path") == path
+    ]
+
+
+def _run_count(engine: Any, model_id: str) -> int:
+    return engine.runs.list(model_id=model_id).total
+
+
+def _assert_revision_conflict(error: RevisionConflict, procedure: str) -> None:
+    assert isinstance(error, ConflictError)
+    assert error.code == "conflict"
+    assert error.reason == "model.revision_conflict"
+    assert error.procedure == procedure
+    assert error.matches("model") and error.matches("model.revision_conflict")
+    assert not error.matches("model.rev")
+    assert str(error).startswith(f"{procedure}: ")
+    assert str(error).endswith("[model.revision_conflict]")
 
 
 def test_the_protocol_has_model_revisions() -> None:
     procedures = load_protocol()["procedures"]
     update = procedures["models.update"]
-    assert update["input"]["properties"]["expectedRevision"] == {"type": "string"}
+    assert update["input"]["properties"]["expected_revision"] == {"type": "string"}
+    assert "expected_revision" not in update["input"]["required"]
     assert "revision" in update["output"]["required"]
-    assert "revision" in procedures["models.get"]["output"]["required"]
-    assert "expectedRevision" in procedures["geometries.update"]["input"]["properties"]
+    for name in ("models.get", "models.get_geometry", "models.set_geometry"):
+        assert "revision" in procedures[name]["output"]["required"], name
+    assert "revision" in procedures["models.set_voltage"]["output"]["required"]
+    for name in (
+        "models.set_params",
+        "models.set_geometry",
+        "models.copy_run_inputs",
+        "models.import_geometry",
+    ):
+        assert "expected_revision" in procedures[name]["input"]["required"], name
+    for name in ("models.set_voltage", "runs.start", "models.check"):
+        schema = procedures[name]["input"]
+        assert "expected_revision" in schema["properties"], name
+        assert "expected_revision" not in schema["required"], name
+    assert not [name for name in procedures if name.startswith("geometries.")]
+
+
+def test_the_revision_fields_are_generated() -> None:
+    assert "revision" in gen.ModelsGetOutput.model_fields
+    assert "revision" in gen.ModelsGetGeometryOutput.model_fields
+    assert "revision" in gen.ModelsSetVoltageOutput.model_fields
+    for input_model in (
+        gen.ModelsUpdateInput,
+        gen.ModelsSetParamsInput,
+        gen.ModelsSetGeometryInput,
+        gen.ModelsSetVoltageInput,
+        gen.ModelsCopyRunInputsInput,
+        gen.ModelsImportGeometryInput,
+        gen.ModelsCheckInput,
+        gen.RunsStartInput,
+    ):
+        assert "expected_revision" in input_model.model_fields, input_model.__name__
+    assert not [name for name in vars(gen) if name.startswith("Geometries")]
+
+
+def test_the_geometry_belongs_to_the_model(start_fake: StartFake) -> None:
+    engine = start_fake()
+    assert not hasattr(engine, "geometries")
+    model = _model(engine)
+    read = engine.models.get_geometry(model.id)
+    assert read.revision == model.revision
+    assert _voltage(engine, model.id, FOCUS) is not None
 
 
 def test_every_model_reply_has_a_revision(start_fake: StartFake) -> None:
@@ -46,34 +121,58 @@ def test_every_model_reply_has_a_revision(start_fake: StartFake) -> None:
     assert [m.revision for m in listed] == [model.revision]
     renamed = model.update(name="E2")
     assert renamed.revision != model.revision
+    assert engine.models.get(model.id).revision == renamed.revision
 
 
-def test_a_voltage_changes_the_geometry_revision_not_the_model_revision(
-    start_fake: StartFake,
+def test_a_voltage_changes_the_model_revision(start_fake: StartFake) -> None:
+    engine = start_fake()
+    model = _model(engine)
+    before = model.revision
+    reply = model.set_voltage(FOCUS, -2500.0)
+    assert reply.revision != before
+    assert model.revision == reply.revision
+    assert engine.models.get(model.id).revision == reply.revision
+    assert engine.models.get_geometry(model.id).revision == reply.revision
+    assert _voltage(engine, model.id, FOCUS) == -2500.0
+
+
+def test_model_update_sends_the_revision_it_read(
+    start_fake: StartFake, transcript: Path
 ) -> None:
     engine = start_fake()
     model = _model(engine)
-    before = engine.geometries.get(model.geometry_id)
-    updated = model.set_voltage("Focus Electrode", -2500.0)
-    assert updated.revision != before.revision
-    assert engine.models.get(model.id).revision == model.revision
-
-
-def test_model_update_sends_the_revision_it_read(start_fake: StartFake) -> None:
-    engine = start_fake()
-    model = _model(engine)
-    seen: list[Any] = []
-    real_call = engine.call
-
-    def recording(path: str, input: Any = None, **kwargs: Any) -> Any:
-        if path == "models.update":
-            seen.append(input.model_dump(by_alias=True, exclude_unset=True))
-        return real_call(path, input, **kwargs)
-
-    engine.call = recording  # type: ignore[method-assign]  # record inputs
     fresh = engine.models.get(model.id)
     fresh.update(name="E3")
-    assert seen == [{"id": model.id, "name": "E3", "expectedRevision": fresh.revision}]
+    [sent] = _requests(transcript, "models.update")
+    assert sent["id"] == model.id
+    assert sent["name"] == "E3"
+    assert sent["expected_revision"] == fresh.revision
+    assert transcript_errors(transcript) == []
+
+
+def test_model_update_sends_only_the_arguments_given(
+    start_fake: StartFake, transcript: Path
+) -> None:
+    engine = start_fake()
+    model = _model(engine)
+    fresh = engine.models.get(model.id)
+    fresh.update(name="E3")
+    assert _requests(transcript, "models.update") == [
+        {"id": model.id, "name": "E3", "expected_revision": fresh.revision}
+    ]
+
+
+def test_models_update_sends_only_the_arguments_given(
+    start_fake: StartFake, transcript: Path
+) -> None:
+    engine = start_fake()
+    model = _model(engine)
+    engine.models.update(model.id, name="E4")
+    engine.models.update(model.id, description=None)
+    assert _requests(transcript, "models.update") == [
+        {"id": model.id, "name": "E4"},
+        {"id": model.id, "description": None},
+    ]
 
 
 def test_a_stale_model_write_is_refused_and_saves_nothing(
@@ -87,15 +186,8 @@ def test_a_stale_model_write_is_refused_and_saves_nothing(
     with pytest.raises(RevisionConflict) as info:
         mine.update(name="mine")
     error = info.value
-    assert isinstance(error, ConflictError)
-    assert error.code == "CONFLICT" and error.status == 409
-    assert error.path == "models.update"
-    assert "another writer" in error.message
-    assert str(error) == (
-        "models.update: CONFLICT: another writer changed the model since it "
-        "was read, so nothing was saved. Read the model again, then make the "
-        "change."
-    )
+    _assert_revision_conflict(error, "models.update")
+    assert error.path == "expected_revision"
     stored = engine.models.get(mine.id)
     assert stored.name == "E"
     assert stored.description == "changed by the other writer"
@@ -105,16 +197,20 @@ def test_a_stale_model_write_is_refused_and_saves_nothing(
     assert again.description == "changed by the other writer"
 
 
-def test_force_writes_without_the_revision_check(start_fake: StartFake) -> None:
+def test_force_writes_without_the_revision_check(
+    start_fake: StartFake, transcript: Path
+) -> None:
     engine = start_fake()
     mine = _model(engine)
     engine.models.get(mine.id).update(description="other")
     forced = mine.update(name="mine", force=True)
     assert forced.name == "mine"
+    assert forced.description == "other"
+    assert "expected_revision" not in _requests(transcript, "models.update")[-1]
 
 
 def test_models_update_sends_a_revision_only_when_given(
-    start_fake: StartFake,
+    start_fake: StartFake, transcript: Path
 ) -> None:
     engine = start_fake()
     model = _model(engine)
@@ -124,92 +220,254 @@ def test_models_update_sends_a_revision_only_when_given(
     )
     with pytest.raises(RevisionConflict):
         engine.models.update(model.id, name="x", expected_revision=model.revision)
+    assert engine.models.get(model.id).name == "last write wins"
     current = engine.models.get(model.id).revision
     assert engine.models.update(model.id, name="y", expected_revision=current)
+    sent = _requests(transcript, "models.update")
+    assert [r.get("expected_revision") for r in sent] == [
+        None,
+        None,
+        model.revision,
+        current,
+    ]
+
+
+def test_update_params_is_a_patch_and_set_params_a_replacement(
+    start_fake: StartFake,
+) -> None:
+    engine = start_fake()
+    model = _model(engine)
+    initial = model.set_params(
+        {
+            "solver": {"kind": "fd"},
+            "integrator": {"max_time_s": 1e-6, "max_steps": 100},
+        }
+    )
+    stored = engine.models.get(model.id).params
+    assert stored["solver"]["kind"] == "fd"
+    assert stored["integrator"]["max_steps"] == 100
+
+    initial.update(params={"integrator": {"max_time_s": 2e-6}})
+    patched = engine.models.get(model.id).params
+    assert patched["solver"]["kind"] == "fd"
+    assert patched["integrator"]["max_time_s"] == 2e-6
+    assert patched["integrator"]["max_steps"] == 100
+
+    current = engine.models.get(model.id)
+    current.set_params({"integrator": {"max_steps": 20}})
+    replaced = engine.models.get(model.id).params
+    assert replaced["integrator"]["max_steps"] == 20
+    assert "max_time_s" not in replaced["integrator"]
+    assert "solver" not in replaced
+
+
+def test_set_params_always_sends_the_revision(
+    start_fake: StartFake, transcript: Path
+) -> None:
+    engine = start_fake()
+    model = _model(engine)
+    engine.models.update(model.id, name="other writer")
+    with pytest.raises(RevisionConflict) as info:
+        model.set_params({"integrator": {"max_steps": 20}})
+    _assert_revision_conflict(info.value, "models.set_params")
+    stored = engine.models.get(model.id)
+    assert stored.params == model.params
+    current = stored.revision
+    engine.models.set_params(
+        model.id, params={"integrator": {"max_steps": 20}}, expected_revision=current
+    )
+    assert engine.models.get(model.id).params == {"integrator": {"max_steps": 20}}
+    sent = _requests(transcript, "models.set_params")
+    assert [r["expected_revision"] for r in sent] == [model.revision, current]
 
 
 def test_a_stale_geometry_write_is_refused(start_fake: StartFake) -> None:
     engine = start_fake()
     model = _model(engine)
-    read = engine.geometries.get(model.geometry_id)
-    model.set_voltage("Focus Electrode", -2500.0)
+    read = engine.models.get_geometry(model.id)
+    engine.models.set_voltage(model.id, electrode_name=FOCUS, voltage_v=-100.0)
     with pytest.raises(RevisionConflict) as info:
-        engine.geometries.update(read.id, name="stale", expected_revision=read.revision)
-    assert str(info.value).startswith(
-        "geometries.update: CONFLICT: another writer changed the geometry"
-    )
-    assert engine.geometries.get(read.id).name == read.name
+        model.set_geometry(read.geometry)
+    _assert_revision_conflict(info.value, "models.set_geometry")
+    assert _voltage(engine, model.id, FOCUS) == -100.0
+
+    fresh = engine.models.get(model.id)
+    saved = fresh.set_geometry(read.geometry)
+    assert saved.revision != fresh.revision
+    assert read.geometry is not None
+    original = next(e.voltage_v for e in read.geometry.electrodes if e.name == FOCUS)
+    assert _voltage(engine, model.id, FOCUS) == original
+
+
+def test_two_voltages_through_one_snapshot_both_save(
+    start_fake: StartFake, transcript: Path
+) -> None:
+    engine = start_fake()
+    model = _model(engine)
+    start = model.revision
+    first = model.set_voltage(FOCUS, -2500.0)
+    second = model.set_voltage(EXIT, 10.0)
+    assert second.revision != first.revision
+    assert model.revision == second.revision
+    assert engine.models.get(model.id).revision == second.revision
+    assert _voltage(engine, model.id, FOCUS) == -2500.0
+    assert _voltage(engine, model.id, EXIT) == 10.0
+    sent = _requests(transcript, "models.set_voltage")
+    assert sent == [
+        {
+            "id": model.id,
+            "electrode_name": FOCUS,
+            "voltage_v": -2500.0,
+            "expected_revision": start,
+        },
+        {
+            "id": model.id,
+            "electrode_name": EXIT,
+            "voltage_v": 10.0,
+            "expected_revision": first.revision,
+        },
+    ]
 
 
 def test_set_voltage_refuses_a_write_between_its_read_and_its_save(
-    start_fake: StartFake, monkeypatch: pytest.MonkeyPatch
+    start_fake: StartFake,
 ) -> None:
     engine = start_fake()
     model = _model(engine)
-    real_get = engine.geometries.get
+    other = engine.models.get(model.id)
+    other.set_voltage(EXIT, 42.0)
 
-    def get_then_other_writer(id: str, **kwargs: Any) -> Any:
-        read = real_get(id, **kwargs)
-        data = read.geometry_data.model_dump(mode="json", by_alias=True)
-        for group in data["groups"]:
-            if group["name"] == "Exit Electrode":
-                group["voltage"] = 42.0
-        engine.call("geometries.update", {"id": id, "geometryData": data})
-        return read
+    with pytest.raises(RevisionConflict) as info:
+        model.set_voltage(FOCUS, -2500.0)
+    _assert_revision_conflict(info.value, "models.set_voltage")
+    assert _voltage(engine, model.id, FOCUS) != -2500.0
+    assert _voltage(engine, model.id, EXIT) == 42.0
 
-    monkeypatch.setattr(engine.geometries, "get", get_then_other_writer)
-    with pytest.raises(RevisionConflict):
-        model.set_voltage("Focus Electrode", -2500.0)
-    monkeypatch.setattr(engine.geometries, "get", real_get)
-    assert _focus(engine, model.geometry_id) != -2500.0
-
-    model.set_voltage("Focus Electrode", -2500.0)
-    assert _focus(engine, model.geometry_id) == -2500.0
+    fresh = engine.models.get(model.id)
+    fresh.set_voltage(FOCUS, -2500.0)
+    assert _voltage(engine, model.id, FOCUS) == -2500.0
 
 
 def test_set_voltage_with_force_overwrites(
-    start_fake: StartFake, monkeypatch: pytest.MonkeyPatch
+    start_fake: StartFake, transcript: Path
 ) -> None:
     engine = start_fake()
     model = _model(engine)
-    real_get = engine.geometries.get
+    engine.models.update(model.id, name="renamed")
+    engine.models.set_voltage(model.id, electrode_name=FOCUS, voltage_v=7.0)
+    reply = model.set_voltage(FOCUS, -2500.0, force=True)
+    assert model.revision == reply.revision
+    assert _voltage(engine, model.id, FOCUS) == -2500.0
+    assert "expected_revision" not in _requests(transcript, "models.set_voltage")[-1]
 
-    def get_then_other_writer(id: str, **kwargs: Any) -> Any:
-        read = real_get(id, **kwargs)
-        engine.call("geometries.update", {"id": id, "name": "renamed"})
-        data = read.geometry_data.model_dump(mode="json", by_alias=True)
-        data["groups"][0]["voltage"] = 7.0
-        engine.call("geometries.update", {"id": id, "geometryData": data})
-        return read
 
-    monkeypatch.setattr(engine.geometries, "get", get_then_other_writer)
-    model.set_voltage("Focus Electrode", -2500.0, force=True)
-    monkeypatch.setattr(engine.geometries, "get", real_get)
-    assert _focus(engine, model.geometry_id) == -2500.0
+def test_a_stale_run_start_starts_no_run(
+    start_fake: StartFake, transcript: Path
+) -> None:
+    engine = start_fake()
+    model = _model(engine)
+    engine.models.update(model.id, name="other writer")
+    with pytest.raises(RevisionConflict) as info:
+        model.run(expected_revision=model.revision)
+    _assert_revision_conflict(info.value, "runs.start")
+    assert info.value.path == "expected_revision"
+    assert _run_count(engine, model.id) == 0
+
+    fresh = engine.models.get(model.id)
+    run = fresh.run(expected_revision=fresh.revision)
+    assert run.model_id == model.id
+    assert _run_count(engine, model.id) == 1
+    sent = _requests(transcript, "runs.start")
+    assert [r["expected_revision"] for r in sent] == [model.revision, fresh.revision]
+    run.wait(timeout=20)
+
+
+def test_a_run_without_a_revision_sends_none(
+    start_fake: StartFake, transcript: Path
+) -> None:
+    engine = start_fake()
+    model = _model(engine)
+    engine.models.update(model.id, name="other writer")
+    model.run().wait(timeout=20)
+    assert "expected_revision" not in _requests(transcript, "runs.start")[0]
+
+
+def test_a_stale_check_answers_with_the_refusal(
+    start_fake: StartFake, transcript: Path
+) -> None:
+    engine = start_fake()
+    model = _model(engine)
+    engine.models.update(model.id, name="other writer")
+    refusal = model.check(expected_revision=model.revision).refusal
+    assert refusal is not None
+    assert refusal.code == "conflict"
+    assert refusal.reason == "model.revision_conflict"
+    assert refusal.path == "expected_revision"
+    fresh = engine.models.get(model.id)
+    assert fresh.check(expected_revision=fresh.revision).refusal is None
+    sent = _requests(transcript, "models.check")
+    assert [r["expected_revision"] for r in sent] == [model.revision, fresh.revision]
+
+
+def test_copy_run_inputs_refuses_a_stale_revision(start_fake: StartFake) -> None:
+    engine = start_fake()
+    model = _model(engine)
+    run = model.run().wait(timeout=20)
+    model.set_voltage(FOCUS, -1.0)
+    stale = engine.models.get(model.id).revision
+    engine.models.update(model.id, name="other writer")
+    with pytest.raises(RevisionConflict) as info:
+        engine.models.copy_run_inputs(model.id, run.id, expected_revision=stale)
+    _assert_revision_conflict(info.value, "models.copy_run_inputs")
+    assert _voltage(engine, model.id, FOCUS) == -1.0
+
+    current = engine.models.get(model.id).revision
+    copied = engine.models.copy_run_inputs(model.id, run.id, expected_revision=current)
+    assert copied.revision != current
+    assert _voltage(engine, model.id, FOCUS) != -1.0
+
+
+def test_import_geometry_refuses_a_stale_revision(
+    start_fake: StartFake, tmp_path: Path, transcript: Path
+) -> None:
+    engine = start_fake()
+    model = _model(engine)
+    before = engine.models.get_geometry(model.id)
+    stale = model.revision
+    engine.models.update(model.id, name="other writer")
+    source = tmp_path / "lens.dxf"
+    source.write_text("0\nEOF\n", encoding="utf-8")
+    with pytest.raises(RevisionConflict) as info:
+        engine.models.import_geometry(model.id, source, expected_revision=stale)
+    _assert_revision_conflict(info.value, "models.import_geometry")
+    after = engine.models.get_geometry(model.id)
+    assert after.geometry == before.geometry
+    assert _requests(transcript, "models.import_geometry") == [
+        {"id": model.id, "path": str(source), "expected_revision": stale}
+    ]
 
 
 @pytest.mark.parametrize(
-    ("message", "cls"),
+    ("code", "reason", "cls"),
     [
+        ("conflict", "model.revision_conflict", RevisionConflict),
         (
-            "The model was changed by another writer since it was read.",
+            "conflict",
+            "model.revision_conflict.changed_during_start",
             RevisionConflict,
         ),
-        ("The geometry of the model was changed by another writer.", RevisionConflict),
-        ("run r1 is running", ConflictError),
+        ("conflict", "model.revision", ConflictError),
+        ("conflict", "run.wrong_state", ConflictError),
+        ("invalid", "model.revision_conflict", InvalidError),
     ],
 )
-def test_only_a_stale_revision_conflict_is_a_revision_conflict(
-    start_fake: StartFake, message: str, cls: type[ConflictError]
+def test_only_a_revision_conflict_is_a_revision_conflict(
+    start_fake: StartFake, code: str, reason: str, cls: type[EngineCallError]
 ) -> None:
     engine = start_fake()
-    with pytest.raises(ConflictError) as info:
-        engine.call("fake.error", {"code": "CONFLICT", "message": message})
+    message = "The model was changed by another writer since it was read."
+    with pytest.raises(EngineCallError) as info:
+        engine.call("fake.error", {"code": code, "reason": reason, "message": message})
     assert type(info.value) is cls
+    assert info.value.reason == reason
     assert info.value.message == message
-
-
-def test_the_revision_fields_are_generated() -> None:
-    assert "revision" in gen.ModelsGetOutput.model_fields
-    assert "expected_revision" in gen.ModelsUpdateInput.model_fields
-    assert "expected_revision" in gen.GeometriesUpdateInput.model_fields

@@ -92,16 +92,26 @@ def _run_example(name: str, tmp_path: Path, target: str, timeout: float) -> str:
 @pytest.mark.parametrize("name", NAMES)
 def test_example_runs_on_the_fake_engine(name: str, tmp_path: Path) -> None:
     out = _run_example(name, tmp_path, str(FAKE), timeout=120)
+    lines = out.splitlines()
+    if name == "quickstart":
+        assert "verdict: usable" in lines
+        assert "transmission: 0.820" in lines
+        assert "  unit_phi: (4, 6)" in lines
+    if name == "build_geometry":
+        assert "Einzel (R-Z): 3 electrodes" in lines
     if name == "voltage_search":
-        best = next(line for line in out.splitlines() if line.startswith("best"))
+        best = next(line for line in lines if line.startswith("best"))
         volts = float(best.split(":")[1].split()[0])
         assert abs(volts + 14_000) <= 200
     if name == "voltage_scan":
-        assert (tmp_path / "work" / "voltage_scan.csv").read_text().count("\n") == 7
-    if name == "quickstart":
-        assert "potential: (4, 6)" in out
+        table = (tmp_path / "work" / "voltage_scan.csv").read_text().splitlines()
+        assert len(table) == 7
+        assert table[4].split(",")[:2] == ["-14000.0", "0.82"]
+    if name == "handle_errors":
+        numbers = [line.split(" ", 1)[0] for line in lines if line[:1].isdigit()]
+        assert numbers == ["1.", "2.", "3.", "4."]
+        assert "4. InvalidError (invalid): " in out
     if name == "two_species":
-        lines = out.splitlines()
         assert any(line.split()[:2] == ["Ar+", "100"] for line in lines)
         assert "  Kr+: 82 particles passed" in lines
     if name == "particle_list_round_trip":

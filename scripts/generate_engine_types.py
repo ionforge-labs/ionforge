@@ -49,12 +49,17 @@ RESERVED_NAMES = frozenset(
         "EngineTimeout",
         "RunFailed",
         "EngineCallError",
-        "BadRequestError",
+        "InvalidError",
+        "Result",
+        "ResultDeleted",
+        "ResultNotRequested",
+        "ResultMissing",
+        "UnusableResult",
         "ForbiddenError",
         "NotFoundError",
         "ConflictError",
         "RevisionConflict",
-        "InternalServerError",
+        "InternalError",
     }
 )
 
@@ -64,10 +69,6 @@ _GENERIC_TITLES = frozenset({"Input", "Output", "Page"})
 # first choice: a clash with a different schema falls back to the path name.
 _OUTPUT_NAMES = {
     "projects.get": "ProjectWithCounts",
-    "geometries.get": "GeometryWithData",
-    "runs.exportResultFile": "ExportedResultFile",
-    "models.exportFile": "ExportedModelFile",
-    "models.importFile": "ImportedModelFile",
 }
 _REF_PREFIX = "#/$defs/"
 
@@ -75,7 +76,9 @@ _REF_PREFIX = "#/$defs/"
 def _pascal(path: str) -> str:
     """``models.runs.create`` -> ``ModelsRunsCreate``."""
     parts: list[str] = []
-    for segment in path.replace("://", ".").replace("/", ".").split("."):
+    for segment in (
+        path.replace("_", ".").replace("://", ".").replace("/", ".").split(".")
+    ):
         if segment:
             parts.append(segment[0].upper() + segment[1:])
     return "".join(parts)
@@ -181,7 +184,9 @@ def _merged_lengths(branches: list[Any]) -> dict[str, Any] | None:
     return rest[0] | {"minItems": lengths[0], "maxItems": lengths[-1]}
 
 
-def _name_union_branches(defs: dict[str, Any]) -> dict[str, Any]:
+def _name_union_branches(
+    defs: dict[str, Any], *, open_tags: bool = False
+) -> dict[str, Any]:
     """Give each object branch of a union definition a definition of its own.
 
     A branch is named after its union and its tag value (``GroupSource`` with
@@ -219,10 +224,61 @@ def _name_union_branches(defs: dict[str, Any]) -> dict[str, Any]:
             refs[label] = _REF_PREFIX + branch_name
         union = {k: v for k, v in schema.items() if k != keyword}
         union[keyword] = [{"$ref": ref} for ref in refs.values()]
-        if tag is not None and len(branches) > 1:
+        if tag is not None and open_tags:
+            unknown = name + "Unknown"
+            if unknown in defs or unknown in out:
+                raise ValueError(f"union branch name {unknown!r} is taken")
+            out[unknown] = {
+                "type": "object",
+                "properties": {tag: {"type": "string", "x-known-tags": labels}},
+                "required": [tag],
+            }
+            union[keyword].append({"$ref": _REF_PREFIX + unknown})
+        elif tag is not None and len(branches) > 1:
             union["discriminator"] = {"propertyName": tag, "mapping": refs}
         out[name] = union
     return out
+
+
+def _directional_schema(node: Any, *, is_input: bool) -> Any:
+    """Close input records and leave reply records and enum vocabularies open."""
+    if isinstance(node, list):
+        return [_directional_schema(item, is_input=is_input) for item in node]
+    if not isinstance(node, dict):
+        return node
+    if node.get("type") == ["array", "null"]:
+        array = {key: val for key, val in node.items() if key != "default"} | {
+            "type": "array"
+        }
+        return {
+            "anyOf": [_directional_schema(array, is_input=is_input), {"type": "null"}]
+        }
+    if (
+        not is_input
+        and ("enum" in node or "oneOf" in node or "anyOf" in node)
+        and _string_choices(node) is not None
+    ):
+        return {"type": "string"}
+    result = {
+        key: _directional_schema(value, is_input=is_input)
+        for key, value in node.items()
+    }
+    if node.get("type") == "object" and (is_input or "properties" in node):
+        if is_input and not isinstance(node.get("additionalProperties"), dict):
+            result["additionalProperties"] = False
+        elif not is_input:
+            result.pop("additionalProperties", None)
+    if is_input:
+        for key, prop in result.get("properties", {}).items():
+            if not isinstance(prop, dict) or key in result.get("required", []):
+                continue
+            types = prop.get("type", [])
+            branches = prop.get("anyOf", []) + prop.get("oneOf", [])
+            if "null" not in types and not any(
+                b.get("type") == "null" for b in branches
+            ):
+                prop["x-omit-only"] = True
+    return result
 
 
 class _Namespace:
@@ -266,7 +322,8 @@ class _Namespace:
         is_input: bool,
     ) -> str:
         """Hoist *schema*'s local ``$defs`` and store its root; return the root name."""
-        local = _name_union_branches(schema.get("$defs", {}))
+        schema = _directional_schema(schema, is_input=is_input)
+        local = _name_union_branches(schema.get("$defs", {}), open_tags=not is_input)
         mapping: dict[str, str] = {}
         for name in _topological(local):
             candidates = [name]
@@ -292,7 +349,7 @@ def build_merged_schema(
         names = [_pascal(path) + "Output"]
         # A non-object root becomes a RootModel, which codegen inlines away
         # when another schema references it, so it keeps a path-derived name.
-        if schema.get("type") == "object" and title not in _GENERIC_TITLES:
+        if title and schema.get("type") == "object" and title not in _GENERIC_TITLES:
             names.insert(0, title)
         elif path in _OUTPUT_NAMES:
             names.insert(0, _OUTPUT_NAMES[path])
@@ -322,6 +379,16 @@ def build_merged_schema(
 
     for path in sorted(procedures):
         schema = procedures[path]["input"]
+        params = schema.get("properties", {}).get("params", {})
+        if isinstance(params, dict) and params.get("x-patch") == "params":
+            schema = {
+                **schema,
+                "$defs": {**schema.get("$defs", {}), "ParamsPatch": params},
+                "properties": {
+                    **schema["properties"],
+                    "params": {"$ref": "#/$defs/ParamsPatch"},
+                },
+            }
         root = ns.add_schema(
             schema, [_pascal(path) + "Input"], scope=_pascal(path), is_input=True
         )
@@ -389,6 +456,7 @@ def _path_aliases(
         taken.add(name)
         lines.append(f"{name} = {target}")
 
+    alias("EngineErrorReply", registry["error"])
     alias("EngineHelloOutput", registry["hello"])
     for path, (inp, out) in sorted(registry["procedures"].items()):
         stem = _pascal(path)
@@ -398,8 +466,17 @@ def _path_aliases(
         item = _ref_name(items.get("items")) if items.get("type") == "array" else None
         if item is not None and item in classes:
             alias(stem + "Item", item)
+            if path == "runs.get_result":
+                for key, field in sorted(defs[item]["properties"].items()):
+                    child = (
+                        _ref_name(field.get("items", field))
+                        if isinstance(field, dict)
+                        else None
+                    )
+                    if child in classes:
+                        alias(stem + "Item" + _pascal(key), child)
         for field, prop in sorted(defs[inp].get("properties", {}).items()):
-            name = stem + field[0].upper() + field[1:]
+            name = stem + _pascal(field)
             target = _ref_name(prop)
             schema = defs[target] if target else prop
             choices = _string_choices(schema)
@@ -434,6 +511,7 @@ def _registry_source(
     lines += [
         "",
         "PROTOCOL = " + repr(protocol["protocol"]),
+        "PROTOCOL_MINOR = " + repr(protocol["protocol_minor"]),
         "PROTOCOL_SHA256 = " + repr(sha256),
         "ERROR_CODES: dict[str, int] = " + repr(protocol["errorCodes"]),
         "EXIT_CODES: dict[str, int] = " + repr(protocol["exitCodes"]),
@@ -506,6 +584,10 @@ def generate(output: Path) -> None:
                 "--enum-field-as-literal",
                 "all",
                 "--collapse-root-models",
+                "--strict-nullable",
+                "--field-extra-keys",
+                "x-omit-only",
+                "x-known-tags",
                 "--disable-timestamp",
                 "--formatters",
                 "ruff-format",
@@ -527,6 +609,7 @@ def generate(output: Path) -> None:
     source = source.replace(
         "class EngineProtocolTypes(EngineModel):\n    pass\n", "", 1
     )
+    source = source.replace('extra="forbid",', 'extra="forbid", strict=True,')
     source += _registry_source(
         registry,
         merged,

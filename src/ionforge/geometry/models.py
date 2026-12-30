@@ -1,8 +1,4 @@
-"""Geometry models - overlay on generated types with validation methods.
-
-The generated Pydantic models come from the OpenAPI spec via
-``datamodel-code-generator``. This module re-exports them and adds
-domain-specific validation that codegen can't produce.
+"""Standalone geometry records and consistency checks.
 
 Design constraints
 ------------------
@@ -12,21 +8,91 @@ Design constraints
 
 from __future__ import annotations
 
-from typing import Literal
+from enum import StrEnum
+from typing import Annotated, Any, Literal
 
-from ionforge._types._generated import (
-    BoundingBox,
-    Edge,
-    Face,
-    Group,
-    Symmetry,
-)
-from ionforge._types._generated import (
-    SerializedGeometry as _GeneratedSerializedGeometry,
-)
-from ionforge._types._generated import (
-    Vertice as Vertex,
-)
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class _Record(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class Symmetry(StrEnum):
+    """Symmetry of the domain."""
+
+    none = "none"
+    axisymmetric = "axisymmetric"
+    planar = "planar"
+
+
+class Vertex(_Record):
+    """A vertex in metres."""
+
+    id: str
+    position: list[Any]
+
+
+class Edge(_Record):
+    """Two vertices bounding an edge."""
+
+    id: str
+    v0: str
+    v1: str
+    face_ids: Annotated[list[str] | None, Field(alias="faceIds")] = []
+
+
+class Face(_Record):
+    """A face with its vertices and edges."""
+
+    id: str
+    vertex_ids: Annotated[list[str], Field(alias="vertexIds")]
+    edge_ids: Annotated[list[str], Field(alias="edgeIds")]
+
+
+class BoundingBox(_Record):
+    """The domain dimensions and boundary potential."""
+
+    size: list[Any]
+    voltage: float
+
+
+class Group(_Record):
+    """A named set of electrode faces and edges."""
+
+    id: str
+    name: str
+    color: str
+    voltage: float | None
+    face_ids: Annotated[list[str] | None, Field(alias="faceIds")] = []
+    edge_ids: Annotated[list[str] | None, Field(alias="edgeIds")] = []
+
+
+class ImportSource(_Record):
+    """The STL mesh used to create a geometry."""
+
+    kind: Literal["stl"]
+    mode: Literal["run_only"]
+    filename: Annotated[str, Field(min_length=1)]
+    unit_scale_meters: Annotated[float, Field(alias="unitScaleMeters", gt=0.0)]
+    component_count: Annotated[
+        int,
+        Field(alias="componentCount", ge=-9007199254740991, gt=0, le=9007199254740991),
+    ]
+
+
+class _GeometryData(_Record):
+    version: Literal[1]
+    units: Literal["m"]
+    symmetry: Symmetry | None = Symmetry.none
+    vertices: list[Vertex]
+    edges: list[Edge]
+    faces: list[Face]
+    bounding_box: Annotated[BoundingBox, Field(alias="boundingBox")]
+    groups: list[Group]
+    group_order: Annotated[list[str], Field(alias="groupOrder")]
+    import_source: Annotated[ImportSource | None, Field(alias="importSource")] = None
+
 
 Vec3 = tuple[float, float, float]
 
@@ -54,7 +120,7 @@ __all__ = [
 ]
 
 
-class SerializedGeometry(_GeneratedSerializedGeometry):
+class SerializedGeometry(_GeometryData):
     """Serialised geometry with cross-field validation."""
 
     version: Literal[1] = 1

@@ -20,11 +20,10 @@ Needs the IonForge desktop app installed. Run::
 from __future__ import annotations
 
 import argparse
-import copy
 import sys
 from pathlib import Path
 
-from ionforge.desktop import Engine, EngineError
+from ionforge.desktop import Engine, EngineError, deg, mm, um
 from ionforge.desktop.beam import (
     Beam,
     Disk,
@@ -42,20 +41,20 @@ SPECIES = {"ar": ("Ar+", 39.948), "kr": ("Kr+", 83.798)}
 
 
 def ion_group(group_id: str, particles: int) -> Group:
-    name, mass_amu = SPECIES[group_id]
+    name, mass_u = SPECIES[group_id]
     return Group(
         id=group_id,
         name=name,
         source=Distribution(
-            species=Species(mass_amu=mass_amu, charge_number=1),
+            species=Species(mass_u=mass_u, charge_number=1),
             n_particles=particles,
-            frame=Frame(origin=[0.0, -0.015], axis=[0.0, 1.0]),  # (r, z), m
+            frame=Frame(origin_m=[0.0, -15 * mm], axis=[0.0, 1.0]),  # (r, z)
             transverse=Separable(
-                position=Disk(radius=0.5e-3),  # m
-                direction=GaussianDirection.from_fwhm_deg(1.0),
+                position=Disk(radius_m=0.5 * mm),
+                direction=GaussianDirection.from_fwhm_rad(1.0 * deg),
             ),
             energy=FixedEnergy(value_ev=1000.0),
-            time=FixedTime(t_s=0.0),
+            time=FixedTime(value_s=0.0),
         ),
     )
 
@@ -75,19 +74,19 @@ def main() -> int:
 
     with Engine(args.library, executable=args.engine) as engine:
         project = engine.projects.create(name="Two species")
-        templates = {t.name: t for t in engine.models.list_templates()}
-        model = engine.models.clone(
+        templates = {t.name: t for t in engine.models.list_autopaginate(template=True)}
+        model = engine.models.copy(
             template_id=templates["Einzel Lens"].id, project_id=project.id, name="E"
         )
-        params = copy.deepcopy(model.params)
-        params["beam"] = beam
-        params.setdefault("ensemble", {})["reference_ray"] = {
-            "mode": "follow_group",
-            "group_id": "ar",
-        }
+        # A patch: the beam is replaced, the integrator keeps its other keys.
         # At the same energy Kr+ is slower than Ar+: give it time to reach the exit.
-        params["integrator"] = {**params["integrator"], "t_max": 2e-6}  # s
-        model = model.update(params=params)
+        model = model.update(
+            params={
+                "beam": beam,
+                "reference_ray": {"kind": "follow_group", "beam_group_id": "ar"},
+                "integrator": {"max_time_s": 2e-6},  # s
+            }
+        )
 
         run = model.run().wait(timeout=600)
         run.raise_for_status()
@@ -98,8 +97,8 @@ def main() -> int:
             f"{'group':>6} {'launched':>9} {'transmission':>13} {'spot FWHM (um)':>15}"
         )
         for group in result.summary.groups:
-            spot = group.spot_fwhm_m
-            shown = "-" if spot is None else f"{spot * 1e6:.1f}"
+            spot = group.spot_fwhm_gaussian_m
+            shown = "-" if spot is None else f"{spot / um:.1f}"
             print(
                 f"{group.name:>6} {group.n_launched:>9} "
                 f"{group.transmission:>13.3f} {shown:>15}"

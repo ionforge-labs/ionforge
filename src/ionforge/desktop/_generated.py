@@ -11,57 +11,81 @@ from ionforge.desktop._base_model import EngineModel
 
 
 class BoundingBox(EngineModel):
-    size: Annotated[list[float], Field(max_length=3, min_length=3)]
-    voltage: float | None = None
+    size_m: Annotated[list[float], Field(max_length=3, min_length=3)]
 
 
 class BoundingBoxInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    size: Annotated[list[float], Field(max_length=3, min_length=3)]
-    voltage: float | None = None
+    size_m: Annotated[list[float], Field(max_length=3, min_length=3)]
 
 
 class CoilCircularLoop(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    type: Literal["circular_loop"]
-    centre: Annotated[list[float], Field(max_length=3, min_length=3)]
+    kind: Literal["circular_loop"]
+    center_m: Annotated[list[float], Field(max_length=3, min_length=3)]
     axis: Annotated[list[float], Field(max_length=3, min_length=3)]
-    radius: Annotated[float, Field(gt=0.0)]
+    radius_m: Annotated[float, Field(gt=0.0)]
     current_a: float
 
 
 class CoilHelmholtz(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    type: Literal["helmholtz"]
-    centre: Annotated[list[float], Field(max_length=3, min_length=3)]
+    kind: Literal["helmholtz"]
+    center_m: Annotated[list[float], Field(max_length=3, min_length=3)]
     axis: Annotated[list[float], Field(max_length=3, min_length=3)]
-    radius: Annotated[float, Field(gt=0.0)]
+    radius_m: Annotated[float, Field(gt=0.0)]
     current_a: float
-    n_turns: Annotated[int | None, Field(ge=1, le=9007199254740991)] = 1
-    spacing: Annotated[float, Field(gt=0.0)]
+    n_turns: Annotated[
+        int, Field(ge=1, json_schema_extra={"x-omit-only": True}, le=9007199254740991)
+    ] = 1
+    spacing_m: Annotated[float, Field(gt=0.0)]
 
 
 class CoilSolenoid(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    type: Literal["solenoid"]
-    centre: Annotated[list[float], Field(max_length=3, min_length=3)]
+    kind: Literal["solenoid"]
+    center_m: Annotated[list[float], Field(max_length=3, min_length=3)]
     axis: Annotated[list[float], Field(max_length=3, min_length=3)]
-    radius: Annotated[float, Field(gt=0.0)]
+    radius_m: Annotated[float, Field(gt=0.0)]
     current_a: float
     n_turns: Annotated[int, Field(ge=1, le=9007199254740991)]
-    length: Annotated[float, Field(gt=0.0)]
+    length_m: Annotated[float, Field(gt=0.0)]
 
 
 class CoverageComplete(EngineModel):
     state: Literal["complete"]
+
+
+class CoverageUnknown(EngineModel):
+    state: Annotated[
+        str, Field(json_schema_extra={"x-known-tags": ["complete", "partial"]})
+    ]
+
+
+class DetectorParams(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Annotated[
+        Literal["aperture", "plane", "slit"] | None,
+        Field(json_schema_extra={"x-omit-only": True}),
+    ] = None
+    plane_position_m: float | None = None
+    slit_center_m: float | None = None
+    slit_half_width_m: float | None = None
 
 
 class DetectorPlane(EngineModel):
@@ -72,14 +96,16 @@ class DetectorPlane(EngineModel):
 class DirectionDistributionGaussian(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["gaussian"]
-    sigma_slope: Annotated[float, Field(ge=0.0, le=1.0)]
+    slope_std: Annotated[float, Field(ge=0.0, le=1.0)]
 
 
 class DirectionDistributionParallel(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["parallel"]
 
@@ -87,31 +113,34 @@ class DirectionDistributionParallel(EngineModel):
 class DirectionDistributionUniformCone(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["uniform_cone"]
-    half_angle_deg: Annotated[float, Field(ge=0.0, le=90.0)]
+    half_angle_rad: Annotated[float, Field(ge=0.0, le=1.5707963267948966)]
 
 
 class Edge(EngineModel):
     id: str
-    v0: str
-    v1: str
-    face_ids: Annotated[list[str], Field(alias="faceIds")]
+    start_vertex_id: str
+    end_vertex_id: str
+    face_ids: list[str]
 
 
 class EdgeInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
-    v0: str
-    v1: str
-    face_ids: Annotated[list[str] | None, Field(alias="faceIds")] = []
+    start_vertex_id: str
+    end_vertex_id: str
+    face_ids: Annotated[list[str], Field(json_schema_extra={"x-omit-only": True})] = []
 
 
 class EnergyDistributionFixed(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["fixed"]
     value_ev: Annotated[float, Field(gt=0.0)]
@@ -120,104 +149,100 @@ class EnergyDistributionFixed(EngineModel):
 class EnergyDistributionGaussian(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["gaussian"]
-    centre_ev: Annotated[float, Field(gt=0.0)]
+    center_ev: Annotated[float, Field(gt=0.0)]
     fwhm_ev: Annotated[float, Field(ge=0.0)]
 
 
 class EnergyDistributionUniform(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["uniform"]
     min_ev: Annotated[float, Field(gt=0.0)]
     max_ev: Annotated[float, Field(gt=0.0)]
 
 
-class ExportedModelFile(EngineModel):
-    path: str
-    size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
+class EngineGetProtocolInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+
+
+class EngineGetProtocolOutput(EngineModel):
+    pass
 
 
 class Face(EngineModel):
     id: str
-    vertex_ids: Annotated[list[str], Field(alias="vertexIds")]
-    edge_ids: Annotated[list[str], Field(alias="edgeIds")]
+    vertex_ids: list[str]
+    edge_ids: list[str]
 
 
 class FaceInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
-    vertex_ids: Annotated[list[str], Field(alias="vertexIds")]
-    edge_ids: Annotated[list[str], Field(alias="edgeIds")]
+    vertex_ids: list[str]
+    edge_ids: list[str]
 
 
-class GeometriesDeleteInput(EngineModel):
+class GeometryImportSourceStl(EngineModel):
+    kind: Literal["stl"]
+    file_name: Annotated[str, Field(min_length=1)]
+    unit_length_m: Annotated[float, Field(gt=0.0)]
+    n_components: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class GeometryImportSourceStlInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    id: str
+    kind: Literal["stl"]
+    file_name: Annotated[str, Field(min_length=1)]
+    unit_length_m: Annotated[float, Field(gt=0.0)]
+    n_components: Annotated[int, Field(ge=1, le=9007199254740991)]
 
 
-class GeometriesDeleteOutput(EngineModel):
-    deleted: Literal[True]
-
-
-class GeometriesExportSceneInput(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    id: str | None = None
-    model_id: Annotated[str | None, Field(alias="modelId")] = None
-    path: Annotated[str, Field(min_length=1)]
-    overwrite: bool | None = False
-    segments: Annotated[int | None, Field(ge=16, le=1024)] = None
-    sweep_deg: Annotated[float | None, Field(alias="sweepDeg", gt=0.0, le=360.0)] = None
-    depth_m: Annotated[float | None, Field(alias="depthM", gt=0.0)] = None
-
-
-class GeometriesGetInput(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    id: str
-    include_data: Annotated[bool | None, Field(alias="includeData")] = True
-
-
-class GeometriesListInput(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    project_id: Annotated[str | None, Field(alias="projectId")] = None
-    limit: Annotated[int | None, Field(ge=1, le=100)] = 25
-    offset: Annotated[int | None, Field(ge=0, le=9007199254740991)] = 0
-    search: str | None = None
+class GeometryImportSourceUnknown(EngineModel):
+    kind: Annotated[str, Field(json_schema_extra={"x-known-tags": ["stl"]})]
 
 
 class Group(EngineModel):
     id: str
     name: str
     color: str
-    voltage: float | None
-    face_ids: Annotated[list[str], Field(alias="faceIds")]
-    edge_ids: Annotated[list[str], Field(alias="edgeIds")]
-    transparent: bool | None = None
+    voltage_v: float | None
+    face_ids: list[str]
+    edge_ids: list[str]
+    ideal_grid: bool | None = None
 
 
 class GroupInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
     name: str
     color: str
-    voltage: float | None
-    face_ids: Annotated[list[str] | None, Field(alias="faceIds")] = []
-    edge_ids: Annotated[list[str] | None, Field(alias="edgeIds")] = []
-    transparent: bool | None = None
+    voltage_v: float | None
+    face_ids: Annotated[list[str], Field(json_schema_extra={"x-omit-only": True})] = []
+    edge_ids: Annotated[list[str], Field(json_schema_extra={"x-omit-only": True})] = []
+    ideal_grid: Annotated[
+        bool | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+
+
+class SpotStdXyzM(RootModel[list[float]]):
+    root: Annotated[list[float], Field(max_length=3, min_length=3)]
 
 
 class GroupSummary(EngineModel):
@@ -230,30 +255,32 @@ class GroupSummary(EngineModel):
     net_transmitted_current_a: float | None
     exit_energy_mean_ev: float | None
     exit_energy_std_ev: float | None
-    exit_energy_fwhm_ev: float | None
+    exit_energy_fwhm_gaussian_ev: float | None
     spot_mean_m: float | None
     spot_std_m: float | None
-    spot_fwhm_m: float | None
-    spot_std_xyz_m: Annotated[list[float] | None, Field(max_length=3, min_length=3)]
+    spot_fwhm_gaussian_m: float | None
+    spot_std_xyz_m: SpotStdXyzM | None
     spot_radius_rms_m: float | None
     spot_radius_std_m: float | None
-    elapsed_mean_s: float | None
-    elapsed_std_s: float | None
-    arrival_mean_s: float | None
-    arrival_std_s: float | None
-    termination_by_reason: dict[str, Any] | None
+    tof_mean_s: float | None
+    tof_std_s: float | None
+    arrival_time_mean_s: float | None
+    arrival_time_std_s: float | None
+    n_particles_by_termination: dict[str, Any] | None
     below_resolution: dict[str, float] | None = None
 
 
 class Hello(EngineModel):
     protocol: Annotated[int, Field(ge=0)]
-    protocol_sha256: Annotated[str, Field(alias="protocolSha256")]
-    app_version: Annotated[str, Field(alias="appVersion")]
+    protocol_minor: Annotated[int, Field(ge=0)]
+    capabilities: list[str]
+    protocol_sha256: str
+    app_version: str
     solver: str
 
 
 class Histogram(EngineModel):
-    count: Annotated[int, Field(ge=1, le=9007199254740991)]
+    n_particles: Annotated[int, Field(ge=1, le=9007199254740991)]
     min: float
     max: float
     mean: float
@@ -261,13 +288,13 @@ class Histogram(EngineModel):
 
 
 class Imported(EngineModel):
-    model_id: Annotated[str, Field(alias="modelId")]
+    model_id: str
     name: str
-    runs: int
+    n_runs: int
 
 
-class ImportedModelFile(EngineModel):
-    imported: Imported
+class Numeric(RootModel[list[float]]):
+    root: Annotated[list[float], Field(max_length=2, min_length=2)]
 
 
 class InputRefBeamGroup(EngineModel):
@@ -293,32 +320,76 @@ class InputRefSetting(EngineModel):
     words: str
 
 
+class InputRefUnknown(EngineModel):
+    kind: Annotated[
+        str,
+        Field(
+            json_schema_extra={
+                "x-known-tags": [
+                    "voltage",
+                    "electrode",
+                    "beam_group",
+                    "setting",
+                    "provenance",
+                    "other",
+                ]
+            }
+        ),
+    ]
+
+
 class InputRefVoltage(EngineModel):
     kind: Literal["voltage"]
     electrode: str
 
 
-class LiveTuningParams(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    enabled: bool | None = None
-    preview_rays: Annotated[int | None, Field(ge=10, le=1000)] = None
+class MeshStatus(EngineModel):
+    fits: bool
+    message: str
 
 
-class ModelsCloneInput(EngineModel):
+class ModelNoticeUnknown(EngineModel):
+    kind: Annotated[
+        str,
+        Field(
+            json_schema_extra={
+                "x-known-tags": ["outer_boundary_changed", "removed_setting"]
+            }
+        ),
+    ]
+
+
+class ModelsCopyInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    template_id: Annotated[str, Field(alias="templateId")]
-    project_id: Annotated[str, Field(alias="projectId")]
+    template_id: str
+    project_id: str
     name: Annotated[str, Field(max_length=200, min_length=1)]
-    description: Annotated[str | None, Field(max_length=2000)] = None
+    description: Annotated[
+        str | None, Field(json_schema_extra={"x-omit-only": True}, max_length=2000)
+    ] = None
+    client_request_id: Annotated[
+        str | None,
+        Field(json_schema_extra={"x-omit-only": True}, max_length=128, min_length=1),
+    ] = None
+
+
+class ModelsCopyRunInputsInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    id: str
+    run_id: str
+    expected_revision: str
 
 
 class ModelsDeleteInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
 
@@ -330,17 +401,46 @@ class ModelsDeleteOutput(EngineModel):
 class ModelsExportFileInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    model_id: Annotated[str, Field(alias="modelId")]
-    include_runs: Annotated[bool, Field(alias="includeRuns")]
-    include_fields: Annotated[bool, Field(alias="includeFields")]
+    model_id: str
+    include: Annotated[
+        list[Literal["runs", "field"]], Field(json_schema_extra={"x-omit-only": True})
+    ] = []
     path: Annotated[str, Field(min_length=1)]
-    overwrite: bool | None = False
+    overwrite: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = False
+
+
+class ModelsExportFileOutput(EngineModel):
+    path: str
+    size_bytes: Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
+class ModelsExportSceneInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    id: str
+    path: Annotated[str, Field(min_length=1)]
+    overwrite: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = False
+    n_segments: Annotated[int | None, Field(ge=16, le=1024)] = None
+    sweep_rad: Annotated[float | None, Field(gt=0.0, le=6.283185307179586)] = None
+    depth_m: Annotated[float | None, Field(gt=0.0)] = None
+
+
+class ModelsGetGeometryInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    id: str
 
 
 class ModelsGetInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
 
@@ -348,67 +448,462 @@ class ModelsGetInput(EngineModel):
 class ModelsImportFileInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    project_id: Annotated[str, Field(alias="projectId")]
+    project_id: str
     path: Annotated[str, Field(min_length=1)]
+    client_request_id: Annotated[
+        str | None,
+        Field(json_schema_extra={"x-omit-only": True}, max_length=128, min_length=1),
+    ] = None
 
 
-class ModelsListTemplatesInput(EngineModel):
+class ModelsImportFileOutput(EngineModel):
+    imported: Imported
+
+
+class ModelsImportGeometryInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    search: str | None = None
-    limit: Annotated[int | None, Field(ge=1, le=100)] = 50
-    offset: Annotated[int | None, Field(ge=0, le=9007199254740991)] = 0
+    id: str
+    path: Annotated[str, Field(min_length=1)]
+    expected_revision: str
+
+
+class ModelsListInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    search: Annotated[str | None, Field(json_schema_extra={"x-omit-only": True})] = None
+    project_id: Annotated[
+        str | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    limit: Annotated[
+        int, Field(ge=1, json_schema_extra={"x-omit-only": True}, le=100)
+    ] = 25
+    offset: Annotated[
+        int, Field(ge=0, json_schema_extra={"x-omit-only": True}, le=9007199254740991)
+    ] = 0
+    template: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = False
+
+
+class ModelsSetVoltageInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    id: str
+    electrode_id: Annotated[
+        str | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    electrode_name: Annotated[
+        str | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    voltage_v: float | None
+    expected_revision: Annotated[
+        str | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+
+
+class ModelsSetVoltageOutput(EngineModel):
+    revision: str
+    electrodes_without_voltage: list[str]
+
+
+class NoteUnknown(EngineModel):
+    kind: Annotated[
+        str,
+        Field(json_schema_extra={"x-known-tags": ["traced_in_field_of", "not_traced"]}),
+    ]
 
 
 class OuterBoundaryGroundedBox(EngineModel):
+    kind: Literal["grounded_box"]
+
+
+class OuterBoundaryGroundedBoxInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["grounded_box"]
 
 
 class OuterBoundaryGroundedTube(EngineModel):
+    kind: Literal["grounded_tube"]
+
+
+class OuterBoundaryGroundedTubeInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["grounded_tube"]
 
 
 class OuterBoundaryOpen(EngineModel):
+    kind: Literal["open"]
+
+
+class OuterBoundaryOpenInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["open"]
+
+
+class OuterBoundaryUnknown(EngineModel):
+    kind: Annotated[
+        str,
+        Field(
+            json_schema_extra={
+                "x-known-tags": ["open", "grounded_box", "grounded_tube", "walls"]
+            }
+        ),
+    ]
+
+
+class NSegments(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class QuadratureOrder(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class RelativeTolerance(RootModel[float]):
+    root: Annotated[float, Field(gt=0.0)]
+
+
+class MaxIterations(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class NPointsR(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class NPointsZ(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class NPointsX(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class NPointsY(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class Resolution(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    n_segments: NSegments | None = None
+    quadrature_order: QuadratureOrder | None = None
+    relative_tolerance: RelativeTolerance | None = None
+    max_iterations: MaxIterations | None = None
+    n_points_r: NPointsR | None = None
+    n_points_z: NPointsZ | None = None
+    n_points_x: NPointsX | None = None
+    n_points_y: NPointsY | None = None
+    z_max_m: float | None = None
+
+
+class OuterBoundary1(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Literal["open"]
+
+
+class OuterBoundary2(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Literal["grounded_box"]
+
+
+class OuterBoundary3(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Literal["grounded_tube"]
+
+
+class OuterBoundary5(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Annotated[Literal["open"], Field(json_schema_extra={"x-omit-only": True})] = (
+        "open"
+    )
+
+
+class OuterBoundary6(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Annotated[
+        Literal["grounded_box"], Field(json_schema_extra={"x-omit-only": True})
+    ] = "grounded_box"
+
+
+class OuterBoundary7(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Annotated[
+        Literal["grounded_tube"], Field(json_schema_extra={"x-omit-only": True})
+    ] = "grounded_tube"
+
+
+class InitialStepS(RootModel[float]):
+    root: Annotated[float, Field(gt=0.0)]
+
+
+class MinStepS(RootModel[float]):
+    root: Annotated[float, Field(gt=0.0)]
+
+
+class MaxStepS(RootModel[float]):
+    root: Annotated[float, Field(gt=0.0)]
+
+
+class AbsoluteTolerance(RootModel[float]):
+    root: Annotated[float, Field(gt=0.0)]
+
+
+class MaxSteps(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class MaxTimeS(RootModel[float]):
+    root: Annotated[float, Field(gt=0.0)]
+
+
+class TrajectoryStepInterval(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class Integrator(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    mechanics: Literal["relativistic", "classical"] | None = None
+    initial_step_s: InitialStepS | None = None
+    min_step_s: MinStepS | None = None
+    max_step_s: MaxStepS | None = None
+    relative_tolerance: RelativeTolerance | None = None
+    absolute_tolerance: AbsoluteTolerance | None = None
+    max_steps: MaxSteps | None = None
+    max_time_s: MaxTimeS | None = None
+    trajectory_step_interval: TrajectoryStepInterval | None = None
+    store_trajectories: bool | None = None
+
+
+class Detector(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Literal["aperture", "plane", "slit"] | None = None
+    plane_position_m: float | None = None
+    slit_center_m: float | None = None
+    slit_half_width_m: float | None = None
+
+
+class ReferenceRay1(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Literal["follow_group"]
+    beam_group_id: Annotated[
+        str, Field(max_length=64, min_length=1, pattern="^[A-Za-z0-9_-]+$")
+    ]
+
+
+class ReferenceRay2(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Literal["fixed"]
+    origin_m: Annotated[list[float], Field(max_length=3, min_length=2)]
+    direction: Annotated[list[float], Field(max_length=3, min_length=2)]
+
+
+class ReferenceRay3(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Annotated[
+        Literal["follow_group"], Field(json_schema_extra={"x-omit-only": True})
+    ] = "follow_group"
+    beam_group_id: Annotated[
+        str | None,
+        Field(
+            json_schema_extra={"x-omit-only": True},
+            max_length=64,
+            min_length=1,
+            pattern="^[A-Za-z0-9_-]+$",
+        ),
+    ] = None
+
+
+class ReferenceRay4(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Annotated[
+        Literal["fixed"], Field(json_schema_extra={"x-omit-only": True})
+    ] = "fixed"
+    origin_m: Annotated[
+        list[float] | None,
+        Field(json_schema_extra={"x-omit-only": True}, max_length=3, min_length=2),
+    ] = None
+    direction: Annotated[
+        list[float] | None,
+        Field(json_schema_extra={"x-omit-only": True}, max_length=3, min_length=2),
+    ] = None
+
+
+class Model1(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Literal["mean_field"]
+    max_passes: Annotated[
+        int | None,
+        Field(ge=1, json_schema_extra={"x-omit-only": True}, le=9007199254740991),
+    ] = None
+    relative_tolerance: Annotated[
+        float | None, Field(gt=0.0, json_schema_extra={"x-omit-only": True})
+    ] = None
+    n_field_particles: Annotated[
+        int | None, Field(ge=100, json_schema_extra={"x-omit-only": True}, le=200000)
+    ] = None
+
+
+class MaxPasses(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class NFieldParticles(RootModel[int]):
+    root: Annotated[int, Field(ge=100, le=200000)]
+
+
+class Model2(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Annotated[
+        Literal["mean_field"], Field(json_schema_extra={"x-omit-only": True})
+    ] = "mean_field"
+    max_passes: MaxPasses | None = None
+    relative_tolerance: RelativeTolerance | None = None
+    n_field_particles: NFieldParticles | None = None
+
+
+class SpaceCharge(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    model: Annotated[
+        Model1 | Model2 | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+
+
+class Drag(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    coefficient_kg_per_s: Annotated[
+        float | None, Field(gt=0.0, json_schema_extra={"x-omit-only": True})
+    ] = None
+
+
+class RadialAperture(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    r_max_m: Annotated[
+        float | None, Field(gt=0.0, json_schema_extra={"x-omit-only": True})
+    ] = None
+    z_min_m: Annotated[float | None, Field(json_schema_extra={"x-omit-only": True})] = (
+        None
+    )
+    z_max_m: Annotated[float | None, Field(json_schema_extra={"x-omit-only": True})] = (
+        None
+    )
 
 
 class ParticleAsset(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     sha256: Annotated[str, Field(max_length=64, min_length=64, pattern="^[0-9a-f]+$")]
     n_particles: Annotated[int, Field(ge=1, le=1000000)]
 
 
+class ParticleEndRow(EngineModel):
+    reason: str
+    label: str
+    known: bool
+    n_particles: Annotated[int, Field(ge=0, le=9007199254740991)]
+    share: float
+    share_text: str
+
+
+class ParticleEnds(EngineModel):
+    rows: list[ParticleEndRow]
+    n_particles: Annotated[int, Field(ge=0, le=9007199254740991)]
+    n_unrecorded: Annotated[int, Field(ge=0, le=9007199254740991)]
+    unrecorded_share_text: str | None
+    shown_total_percent: float
+
+
 class ParticleListsExportFileInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
     path: Annotated[str, Field(min_length=1)]
-    overwrite: bool | None = False
+    overwrite: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = False
 
 
 class ParticleListsExportFileOutput(EngineModel):
     path: str
-    size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
+    size_bytes: Annotated[int, Field(ge=0, le=9007199254740991)]
     sha256: str
 
 
 class ParticleListsGetInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
 
@@ -416,39 +911,54 @@ class ParticleListsGetInput(EngineModel):
 class ParticleListsListInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
+    limit: Annotated[
+        int, Field(ge=1, json_schema_extra={"x-omit-only": True}, le=100)
+    ] = 25
+    offset: Annotated[
+        int, Field(ge=0, json_schema_extra={"x-omit-only": True}, le=9007199254740991)
+    ] = 0
 
 
 class PositionDistributionDisk(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["disk"]
-    radius: Annotated[float, Field(ge=0.0)]
-    inner_radius: Annotated[float | None, Field(ge=0.0)] = 0.0
+    radius_m: Annotated[float, Field(ge=0.0)]
+    inner_radius_m: Annotated[
+        float, Field(ge=0.0, json_schema_extra={"x-omit-only": True})
+    ] = 0.0
 
 
 class PositionDistributionGaussian(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["gaussian"]
-    sigma_u: Annotated[float, Field(ge=0.0)]
-    sigma_v: Annotated[float, Field(ge=0.0)]
-    sigma_w: Annotated[float | None, Field(ge=0.0)] = 0.0
+    std_u_m: Annotated[float, Field(ge=0.0)]
+    std_v_m: Annotated[float, Field(ge=0.0)]
+    std_w_m: Annotated[
+        float, Field(ge=0.0, json_schema_extra={"x-omit-only": True})
+    ] = 0.0
 
 
 class PositionDistributionLine(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["line"]
-    half_extent_uvw: Annotated[list[float], Field(max_length=3, min_length=3)]
+    half_extent_m: Annotated[list[float], Field(max_length=3, min_length=3)]
 
 
 class PositionDistributionPoint(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["point"]
 
@@ -456,23 +966,42 @@ class PositionDistributionPoint(EngineModel):
 class PositionDistributionRectangle(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["rectangle"]
-    half_width_u: Annotated[float, Field(ge=0.0)]
-    half_width_v: Annotated[float, Field(ge=0.0)]
+    half_width_u_m: Annotated[float, Field(ge=0.0)]
+    half_width_v_m: Annotated[float, Field(ge=0.0)]
+
+
+class Preview(EngineModel):
+    n_particles: int | None
+
+
+class PreviewPatch(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    n_particles: int | None = None
 
 
 class ProjectsCreateInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     name: Annotated[str, Field(max_length=200, min_length=1)]
     description: Annotated[str | None, Field(max_length=2000)] = None
+    client_request_id: Annotated[
+        str | None,
+        Field(json_schema_extra={"x-omit-only": True}, max_length=128, min_length=1),
+    ] = None
 
 
 class ProjectsDeleteInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
 
@@ -484,6 +1013,7 @@ class ProjectsDeleteOutput(EngineModel):
 class ProjectsGetInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
 
@@ -491,101 +1021,134 @@ class ProjectsGetInput(EngineModel):
 class ProjectsListInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    limit: Annotated[int | None, Field(ge=1, le=100)] = 25
-    offset: Annotated[int | None, Field(ge=0, le=9007199254740991)] = 0
-    search: str | None = None
+    limit: Annotated[
+        int, Field(ge=1, json_schema_extra={"x-omit-only": True}, le=100)
+    ] = 25
+    offset: Annotated[
+        int, Field(ge=0, json_schema_extra={"x-omit-only": True}, le=9007199254740991)
+    ] = 0
+    search: Annotated[str | None, Field(json_schema_extra={"x-omit-only": True})] = None
 
 
 class ProjectsUpdateInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
-    name: Annotated[str | None, Field(max_length=200, min_length=1)] = None
+    name: Annotated[
+        str | None,
+        Field(json_schema_extra={"x-omit-only": True}, max_length=200, min_length=1),
+    ] = None
     description: Annotated[str | None, Field(max_length=2000)] = None
+
+
+class QuantityAbsent(EngineModel):
+    reason: str
+    message: str
 
 
 class RadialApertureParams(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    r_max: Annotated[float, Field(gt=0.0)]
-    z_min: float
-    z_max: float
+    r_max_m: Annotated[float, Field(gt=0.0)]
+    z_min_m: float
+    z_max_m: float
 
 
 class ReferenceRayFixed(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    mode: Literal["fixed"]
-    origin: Annotated[list[float], Field(max_length=3, min_length=2)]
+    kind: Literal["fixed"]
+    origin_m: Annotated[list[float], Field(max_length=3, min_length=2)]
     direction: Annotated[list[float], Field(max_length=3, min_length=2)]
 
 
 class ReferenceRayFollowGroup(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    mode: Literal["follow_group"]
-    group_id: Annotated[
+    kind: Literal["follow_group"]
+    beam_group_id: Annotated[
         str, Field(max_length=64, min_length=1, pattern="^[A-Za-z0-9_-]+$")
     ]
 
 
+class RemovedKey(EngineModel):
+    key: str
+    value: str
+
+
+class Reproduction(EngineModel):
+    run_id: str
+    solver_build: str
+    sampler: str
+    limits: str
+
+
+class ResultParticleEnds(EngineModel):
+    all: ParticleEnds | None
+    groups: list[ParticleEnds | None]
+
+
 class ResultWarningSummary(EngineModel):
-    count: Annotated[int, Field(ge=1, le=9007199254740991)]
-    worst_severity: Annotated[
-        Literal["severe", "caution"], Field(alias="worstSeverity")
-    ]
-
-
-class ResultsListInput(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    run_id: Annotated[str, Field(alias="runId")]
-    limit: Annotated[int | None, Field(ge=1, le=100)] = 25
-    offset: Annotated[int | None, Field(ge=0, le=9007199254740991)] = 0
-
-
-class RetiredSpaceChargeParams(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    r_max: Annotated[float, Field(gt=0.0)]
-    z_min: float
-    z_max: float
-    nr: Annotated[int, Field(ge=1, le=9007199254740991)]
-    nz: Annotated[int, Field(ge=1, le=9007199254740991)]
-    max_iter: Annotated[int | None, Field(ge=1, le=9007199254740991)] = 20
-    tol: Annotated[float | None, Field(gt=0.0)] = 0.001
+    n_warnings: Annotated[int, Field(ge=1, le=9007199254740991)]
+    worst_severity: str
 
 
 class RfDriveParams(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    group_id: Annotated[str, Field(min_length=1)]
+    electrode_id: Annotated[str, Field(min_length=1)]
     dc_offset_v: float
     amplitude_v: float
-    freq_hz: Annotated[float, Field(gt=0.0)]
-    phase_rad: float | None = 0.0
+    frequency_hz: Annotated[float, Field(gt=0.0)]
+    phase_rad: Annotated[float, Field(json_schema_extra={"x-omit-only": True})] = 0.0
 
 
-class RunTransmission(EngineModel):
-    transmitted: Annotated[int, Field(ge=0, le=9007199254740991)]
-    launched: Annotated[int, Field(ge=0, le=9007199254740991)]
+class RunCheck(EngineModel):
+    kind: str
+    severity: str
+    message: str
+    path: str | None
+    group_ids: list[str]
+
+
+class RunCostText(EngineModel):
+    level: str
+    plan: str | None
+    trajectories: str
+    result_files: str
+    result_files_bound: str | None
+    time: str | None
+    memory: str | None
+    warning: str | None
+    memory_warning: str | None
+    note: str | None
+    field_note: str | None
+
+
+class RunLimits(EngineModel):
+    max_wall_time_s: int | None
 
 
 class RunUpdated(EngineModel):
-    run_id: Annotated[str, Field(alias="runId")]
+    run_id: str
 
 
 class RunsCancelInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
 
@@ -593,13 +1156,18 @@ class RunsCancelInput(EngineModel):
 class RunsDeleteFilesInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
+    include_inputs: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = (
+        False
+    )
 
 
 class RunsDeleteInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
 
@@ -608,60 +1176,108 @@ class RunsDeleteOutput(EngineModel):
     deleted: Literal[True]
 
 
-class RunsExportParticlesInput(EngineModel):
+class RunsExportFieldInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
-    kind: Literal["final", "transmitted", "continuation"]
     path: Annotated[str, Field(min_length=1)]
-    overwrite: bool | None = False
+    overwrite: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = False
 
 
-class RunsExportParticlesOutput(EngineModel):
-    kind: Literal["final", "transmitted", "continuation"]
+class RunsExportFieldOutput(EngineModel):
     path: str
-    n_particles: Annotated[int, Field(alias="nParticles", ge=1, le=1000000)]
-    size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
+    media_type: str
+    size_bytes: Annotated[int, Field(ge=0, le=9007199254740991)]
     sha256: str
     notes: list[str]
 
 
-class RunsExportResultFileInput(EngineModel):
+class RunsExportParticlesInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
-    name: Literal["result", "field", "state"]
+    kind: Literal["final", "exit", "continuation"]
     path: Annotated[str, Field(min_length=1)]
-    overwrite: bool | None = False
+    overwrite: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = False
+
+
+class RunsExportParticlesOutput(EngineModel):
+    kind: str
+    path: str
+    n_particles: Annotated[int, Field(ge=1, le=1000000)]
+    size_bytes: Annotated[int, Field(ge=0, le=9007199254740991)]
+    sha256: str
+    notes: list[str]
+
+
+class RunsExportResultInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    id: str
+    path: Annotated[str, Field(min_length=1)]
+    overwrite: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = False
+
+
+class RunsExportResultOutput(EngineModel):
+    path: str
+    media_type: str
+    size_bytes: Annotated[int, Field(ge=0, le=9007199254740991)]
+    sha256: str
+    notes: list[str]
 
 
 class RunsExportSceneInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
     path: Annotated[str, Field(min_length=1)]
-    overwrite: bool | None = False
-    segments: Annotated[int | None, Field(ge=16, le=1024)] = None
-    sweep_deg: Annotated[float | None, Field(alias="sweepDeg", gt=0.0, le=360.0)] = None
-    depth_m: Annotated[float | None, Field(alias="depthM", gt=0.0)] = None
-    max_rays: Annotated[int | None, Field(alias="maxRays", ge=1, le=1000000)] = None
-    no_rays: Annotated[bool | None, Field(alias="noRays")] = False
-    field: bool | None = False
+    overwrite: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = False
+    n_segments: Annotated[int | None, Field(ge=16, le=1024)] = None
+    sweep_rad: Annotated[float | None, Field(gt=0.0, le=6.283185307179586)] = None
+    depth_m: Annotated[float | None, Field(gt=0.0)] = None
+    max_trajectories: Annotated[int | None, Field(ge=1, le=1000000)] = None
+    trajectories: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = True
+    field: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = False
     field_slice: Annotated[
         str | None,
-        Field(
-            alias="fieldSlice",
-            pattern="^[xyz]=[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?$",
-        ),
+        Field(pattern="^[xyz]=[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?$"),
     ] = None
 
 
 class RunsGetInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
+    )
+    id: str
+
+
+class RunsGetResultInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    run_id: str
+    limit: Annotated[
+        int, Field(ge=1, json_schema_extra={"x-omit-only": True}, le=100)
+    ] = 25
+    offset: Annotated[
+        int, Field(ge=0, json_schema_extra={"x-omit-only": True}, le=9007199254740991)
+    ] = 0
+
+
+class RunsListFilesInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
     )
     id: str
 
@@ -669,53 +1285,34 @@ class RunsGetInput(EngineModel):
 class RunsListInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    project_id: Annotated[str | None, Field(alias="projectId")] = None
-    status: (
-        Literal[
-            "queued",
-            "running",
-            "completed",
-            "not_within_tolerance",
-            "failed",
-            "cancelled",
-            "interrupted",
-        ]
-        | None
-    ) = None
-    statuses: Annotated[
-        list[
-            Literal[
-                "queued",
-                "running",
-                "completed",
-                "not_within_tolerance",
-                "failed",
-                "cancelled",
-                "interrupted",
-            ]
-        ]
-        | None,
-        Field(min_length=1),
+    project_id: Annotated[
+        str | None, Field(json_schema_extra={"x-omit-only": True})
     ] = None
-    search: str | None = None
-    limit: Annotated[int | None, Field(ge=1, le=100)] = 25
-    offset: Annotated[int | None, Field(ge=0, le=9007199254740991)] = 0
+    model_id: Annotated[str | None, Field(json_schema_extra={"x-omit-only": True})] = (
+        None
+    )
+    statuses: Annotated[
+        list[Literal["queued", "running", "completed", "failed", "cancelled"]] | None,
+        Field(json_schema_extra={"x-omit-only": True}, min_length=1),
+    ] = None
+    search: Annotated[str | None, Field(json_schema_extra={"x-omit-only": True})] = None
+    limit: Annotated[
+        int, Field(ge=1, json_schema_extra={"x-omit-only": True}, le=100)
+    ] = 25
+    offset: Annotated[
+        int, Field(ge=0, json_schema_extra={"x-omit-only": True}, le=9007199254740991)
+    ] = 0
 
 
-class RunsResultFilesInput(EngineModel):
+class RunsUpdateInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
-
-
-class RunsSetNoteInput(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    id: str
-    note: str | None
+    note: str | None = None
 
 
 class SceneBounds(EngineModel):
@@ -725,22 +1322,22 @@ class SceneBounds(EngineModel):
 
 class SceneElectrode(EngineModel):
     name: str
-    voltage: float
-    triangles: Annotated[int, Field(ge=0, le=9007199254740991)]
+    voltage_v: float
+    n_triangles: Annotated[int, Field(ge=0, le=9007199254740991)]
 
 
 class SceneField(EngineModel):
     kind: str
     plane: str
-    nodes: Annotated[int, Field(ge=0, le=9007199254740991)]
-    min_v: Annotated[float, Field(alias="minV")]
-    max_v: Annotated[float, Field(alias="maxV")]
+    n_nodes: Annotated[int, Field(ge=0, le=9007199254740991)]
+    min_potential_v: float
+    max_potential_v: float
 
 
 class SceneRays(EngineModel):
-    stored: Annotated[int, Field(ge=0, le=9007199254740991)]
-    written: Annotated[int, Field(ge=0, le=9007199254740991)]
-    points: Annotated[int, Field(ge=0, le=9007199254740991)]
+    n_stored: Annotated[int, Field(ge=0, le=9007199254740991)]
+    n_written: Annotated[int, Field(ge=0, le=9007199254740991)]
+    n_points: Annotated[int, Field(ge=0, le=9007199254740991)]
 
 
 class ShapedSlitAnnulus(EngineModel):
@@ -759,65 +1356,104 @@ class ShapedSlitBand(EngineModel):
     width_axis: Annotated[list[float], Field(max_length=3, min_length=3)]
 
 
-class SolverExited(EngineModel):
-    run_id: Annotated[str, Field(alias="runId")]
-    outcome: (
-        Literal["succeeded", "failed", "cancelled"]
-        | Literal["not_within_tolerance"]
-        | Literal["interrupted"]
-        | Literal["timed_out"]
-    )
-    exit_code: Annotated[int | None, Field(alias="exitCode")]
-    signal: int | None
-    error: str | None
-    started_at_ms: Annotated[int | None, Field(alias="startedAtMs")]
-    finished_at_ms: Annotated[int, Field(alias="finishedAtMs")]
+class ShapedSlitUnknown(EngineModel):
+    shape: Annotated[
+        str, Field(json_schema_extra={"x-known-tags": ["band", "annulus"]})
+    ]
 
 
 class SolverResolution(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    n_segments: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    quadrature_order: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    rtol: Annotated[float | None, Field(gt=0.0)] = None
-    max_iter: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    nr: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    nz: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    nx: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    ny: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    z_max: float | None = None
+    n_segments: Annotated[
+        int | None,
+        Field(ge=1, json_schema_extra={"x-omit-only": True}, le=9007199254740991),
+    ] = None
+    quadrature_order: Annotated[
+        int | None,
+        Field(ge=1, json_schema_extra={"x-omit-only": True}, le=9007199254740991),
+    ] = None
+    relative_tolerance: Annotated[
+        float | None, Field(gt=0.0, json_schema_extra={"x-omit-only": True})
+    ] = None
+    max_iterations: Annotated[
+        int | None,
+        Field(ge=1, json_schema_extra={"x-omit-only": True}, le=9007199254740991),
+    ] = None
+    n_points_r: Annotated[
+        int | None,
+        Field(ge=1, json_schema_extra={"x-omit-only": True}, le=9007199254740991),
+    ] = None
+    n_points_z: Annotated[
+        int | None,
+        Field(ge=1, json_schema_extra={"x-omit-only": True}, le=9007199254740991),
+    ] = None
+    n_points_x: Annotated[
+        int | None,
+        Field(ge=1, json_schema_extra={"x-omit-only": True}, le=9007199254740991),
+    ] = None
+    n_points_y: Annotated[
+        int | None,
+        Field(ge=1, json_schema_extra={"x-omit-only": True}, le=9007199254740991),
+    ] = None
+    z_max_m: Annotated[float | None, Field(json_schema_extra={"x-omit-only": True})] = (
+        None
+    )
 
 
 class SourceFrame(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    origin: Annotated[list[float], Field(max_length=3, min_length=2)]
+    origin_m: Annotated[list[float], Field(max_length=3, min_length=2)]
     axis: Annotated[list[float], Field(max_length=3, min_length=2)]
-    u: Annotated[list[float] | None, Field(max_length=3, min_length=3)] = None
+    u: Annotated[
+        list[float] | None,
+        Field(json_schema_extra={"x-omit-only": True}, max_length=3, min_length=3),
+    ] = None
 
 
 class SpaceChargeModelMeanField(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["mean_field"]
-    max_iter: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    tol: Annotated[float | None, Field(gt=0.0)] = None
-    field_rays: Annotated[int | None, Field(ge=100, le=200000)] = None
+    max_passes: Annotated[
+        int | None,
+        Field(ge=1, json_schema_extra={"x-omit-only": True}, le=9007199254740991),
+    ] = None
+    relative_tolerance: Annotated[
+        float | None, Field(gt=0.0, json_schema_extra={"x-omit-only": True})
+    ] = None
+    n_field_particles: Annotated[
+        int | None, Field(ge=100, json_schema_extra={"x-omit-only": True}, le=200000)
+    ] = None
 
 
 class SpaceChargePassEvent(EngineModel):
-    run_id: Annotated[str, Field(alias="runId")]
+    run_id: str
     pass_: Annotated[int, Field(alias="pass", ge=1)]
-    defect_v: Annotated[float, Field(alias="defectV")]
-    threshold_v: Annotated[float, Field(alias="thresholdV")]
+    defect_v: float
+    threshold_v: float
 
 
 class Species(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
+    )
+    mass_u: Annotated[float, Field(gt=0.0)]
+    charge_number: Annotated[int, Field(ge=-2147483648, le=2147483647)]
+
+
+class SpeciesInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
     )
     mass_amu: Annotated[float, Field(gt=0.0)]
     charge_number: Annotated[int, Field(ge=-2147483648, le=2147483647)]
@@ -830,42 +1466,33 @@ class SpotAxis(EngineModel):
     std_below_resolution: float | None = None
 
 
-class StartedEvent(EngineModel):
-    run_id: Annotated[str, Field(alias="runId")]
-    started_at_ms: Annotated[int, Field(alias="startedAtMs")]
-
-
-class SymmetryParams(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    mirror_mode: Annotated[Literal["none"] | None, Field(alias="mirrorMode")] = "none"
-
-
 class TerminationStats(EngineModel):
-    by_reason: dict[str, int]
+    n_particles_by_termination: dict[str, int]
 
 
 class TimeDistributionFixed(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["fixed"]
-    t_s: Annotated[float, Field(ge=-1000.0, le=1000.0)]
+    value_s: Annotated[float, Field(ge=-1000.0, le=1000.0)]
 
 
 class TimeDistributionGaussian(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["gaussian"]
-    centre_s: Annotated[float, Field(ge=-1000.0, le=1000.0)]
+    center_s: Annotated[float, Field(ge=-1000.0, le=1000.0)]
     fwhm_s: Annotated[float, Field(ge=0.0)]
 
 
 class TimeDistributionUniform(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["uniform"]
     start_s: Annotated[float, Field(ge=-1000.0, le=1000.0)]
@@ -873,19 +1500,30 @@ class TimeDistributionUniform(EngineModel):
 
 
 class TrajectoryLimitParticleLimit(EngineModel):
-    limited_by: Annotated[Literal["particle-limit"], Field(alias="limitedBy")]
+    limited_by: Literal["particle_limit"]
 
 
 class TrajectoryLimitPointBudget(EngineModel):
-    limited_by: Annotated[Literal["point-budget"], Field(alias="limitedBy")]
-    store_every: Annotated[int, Field(alias="storeEvery", ge=1, le=9007199254740991)]
+    limited_by: Literal["point_budget"]
+    step_interval: Annotated[int, Field(ge=1, le=9007199254740991)]
 
 
-class TrajectoryLimitSolverCaps(EngineModel):
-    limited_by: Annotated[Literal["solver-caps"], Field(alias="limitedBy")]
-    stored_rays: Annotated[int | None, Field(alias="storedRays")]
-    particles: Annotated[int, Field(ge=0, le=9007199254740991)]
-    points_per_ray: Annotated[int | None, Field(alias="pointsPerRay")]
+class TrajectoryLimitSolverLimits(EngineModel):
+    limited_by: Literal["solver_limits"]
+    n_stored: int | None
+    n_particles: Annotated[int, Field(ge=0, le=9007199254740991)]
+    n_points_per_trajectory: int | None
+
+
+class TrajectoryLimitUnknown(EngineModel):
+    limited_by: Annotated[
+        str,
+        Field(
+            json_schema_extra={
+                "x-known-tags": ["solver_limits", "point_budget", "particle_limit"]
+            }
+        ),
+    ]
 
 
 class TransmissionCurve(EngineModel):
@@ -896,424 +1534,413 @@ class TransmissionCurve(EngineModel):
 class TwissPlane(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     alpha: float
     beta_m: Annotated[float, Field(gt=0.0)]
-    emittance_m_rad: Annotated[float, Field(ge=0.0)]
+    emittance_rms_m_rad: Annotated[float, Field(ge=0.0)]
 
 
-class UnitFieldsParams(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    voltages: dict[str, float]
+class VerdictReason(EngineModel):
+    reason: str
+    message: str
 
 
 class Vertex(EngineModel):
     id: str
-    position: Annotated[list[float], Field(max_length=3, min_length=3)]
+    position_m: Annotated[list[float], Field(max_length=3, min_length=3)]
 
 
 class VertexInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
-    position: Annotated[list[float], Field(max_length=3, min_length=3)]
+    position_m: Annotated[list[float], Field(max_length=3, min_length=3)]
 
 
 class ViscousDragParams(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    drag_coeff: Annotated[float, Field(gt=0.0)]
+    coefficient_kg_per_s: Annotated[float, Field(gt=0.0)]
+
+
+class AlsoEntry(EngineModel):
+    code: str
+    reason: Annotated[
+        str, Field(max_length=63, pattern="^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$")
+    ]
+    message: str
+    hint: str | None
+    path: str | None
+    data: dict[str, Any]
 
 
 class AxisymWalls(EngineModel):
+    r_max: str
+    z_min: str
+    z_max: str
+
+
+class AxisymWallsInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     r_max: Literal["grounded", "mirror"]
     z_min: Literal["grounded", "mirror"]
     z_max: Literal["grounded", "mirror"]
 
 
-class CallbackParams(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    drag: ViscousDragParams | None = None
-    rf_drives: Annotated[list[RfDriveParams] | None, Field(default_factory=list)]
-    radial_aperture: RadialApertureParams | None = None
-
-
-class ErrorDataFileTaken(EngineModel):
-    file_taken: Annotated[Literal[True], Field(alias="fileTaken")]
-
-
-class ErrorDataParentFieldGone(EngineModel):
-    parent_field_gone: Annotated[
-        Literal["run-deleted", "files-deleted"], Field(alias="parentFieldGone")
+class EngineErrorBody(EngineModel):
+    code: str
+    reason: Annotated[
+        str, Field(max_length=63, pattern="^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$")
     ]
+    message: str
+    hint: str | None
+    path: str | None
+    data: dict[str, Any]
+    also: list[AlsoEntry]
 
 
-class ExportedResultFile(EngineModel):
-    name: Literal["result", "field", "state"]
-    path: str
-    media_type: Annotated[str, Field(alias="mediaType")]
-    size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
-    sha256: str
-    notes: list[str]
-
-
-class GeometriesExportSceneOutput(EngineModel):
-    path: str
-    size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
-    sha256: str
-    electrodes: list[SceneElectrode]
-    bounds_m: Annotated[SceneBounds | None, Field(alias="boundsM")]
-    notes: list[str]
-
-
-class Geometry(EngineModel):
-    id: str
-    project_id: Annotated[str | None, Field(alias="projectId")]
-    name: str
-    description: str | None
-    revision: str
-    size_bytes: Annotated[
-        int, Field(alias="sizeBytes", ge=-9007199254740991, le=9007199254740991)
+class ErrorAlsoEntry(EngineModel):
+    code: str
+    reason: Annotated[
+        str, Field(max_length=63, pattern="^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$")
     ]
-    vertex_count: Annotated[
-        int, Field(alias="vertexCount", ge=-9007199254740991, le=9007199254740991)
-    ]
-    face_count: Annotated[
-        int, Field(alias="faceCount", ge=-9007199254740991, le=9007199254740991)
-    ]
-    group_count: Annotated[
-        int, Field(alias="groupCount", ge=-9007199254740991, le=9007199254740991)
-    ]
-    null_voltage_groups: Annotated[list[str], Field(alias="nullVoltageGroups")]
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
-    updated_at: Annotated[AwareDatetime, Field(alias="updatedAt")]
+    message: str
+    hint: str | None = None
+    path: str | None = None
+    data: dict[str, Any]
 
 
-class GeometryImportSourceStl(EngineModel):
-    kind: Literal["stl"]
-    mode: Literal["run_only"]
-    filename: Annotated[str, Field(min_length=1)]
-    unit_scale_meters: Annotated[float, Field(alias="unitScaleMeters", gt=0.0)]
-    component_count: Annotated[
-        int, Field(alias="componentCount", ge=1, le=9007199254740991)
+class ErrorEngineError(EngineModel):
+    code: str
+    reason: Annotated[
+        str, Field(max_length=63, pattern="^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$")
     ]
+    message: str
+    hint: str | None = None
+    path: str | None = None
+    data: dict[str, Any]
+    also: list[ErrorAlsoEntry]
 
 
-class GeometryImportSourceStlInput(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    kind: Literal["stl"]
-    mode: Literal["run_only"]
-    filename: Annotated[str, Field(min_length=1)]
-    unit_scale_meters: Annotated[float, Field(alias="unitScaleMeters", gt=0.0)]
-    component_count: Annotated[
-        int, Field(alias="componentCount", ge=1, le=9007199254740991)
-    ]
+class GeometryImportSourceInput(RootModel[GeometryImportSourceStlInput]):
+    root: GeometryImportSourceStlInput
 
 
 class GroupDistributions(EngineModel):
     name: str
-    input_energies_ev: Histogram | None
-    exit_energies_ev: Histogram | None
-    exit_positions_m: Histogram | None
-    exit_elapsed_s: Histogram | None
-    exit_radii_m: Histogram | None
-    exit_times_s: Histogram | None
+    source_energy_ev: Histogram | None
+    exit_energy_ev: Histogram | None
+    exit_position_m: Histogram | None
+    exit_tof_s: Histogram | None
+    exit_radius_m: Histogram | None
+    exit_arrival_time_s: Histogram | None
 
 
 class GroupSourceParticleList(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["particle_list"]
-    asset: ParticleAsset
+    particle_list: ParticleAsset
+
+
+class HeadlineNumber(EngineModel):
+    key: str
+    mean_key: str | None
 
 
 class InputRefProvenance(EngineModel):
     kind: Literal["provenance"]
-    what: Literal[
-        "solver_commit", "field_solver_commit", "sampler_revision", "mechanics"
-    ]
+    what: str
 
 
 class IntegratorParams(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    mechanics: Literal["relativistic", "classical"] | None = "relativistic"
-    dt_init: Annotated[float | None, Field(gt=0.0)] = 1e-12
-    dt_min: Annotated[float | None, Field(gt=0.0)] = 1e-16
-    dt_max: Annotated[float | None, Field(gt=0.0)] = 1e-09
-    rtol: Annotated[float | None, Field(gt=0.0)] = 1e-09
-    atol: Annotated[float | None, Field(gt=0.0)] = 1e-15
-    max_steps: Annotated[int | None, Field(ge=1, le=9007199254740991)] = 20000
-    t_max: Annotated[float | None, Field(gt=0.0)] = 1e-06
-    store_every: Annotated[int | None, Field(ge=1, le=9007199254740991)] = 10
+    mechanics: Annotated[
+        Literal["relativistic", "classical"],
+        Field(json_schema_extra={"x-omit-only": True}),
+    ] = "relativistic"
+    initial_step_s: Annotated[
+        float, Field(gt=0.0, json_schema_extra={"x-omit-only": True})
+    ] = 1e-12
+    min_step_s: Annotated[
+        float, Field(gt=0.0, json_schema_extra={"x-omit-only": True})
+    ] = 1e-16
+    max_step_s: Annotated[
+        float, Field(gt=0.0, json_schema_extra={"x-omit-only": True})
+    ] = 1e-09
+    relative_tolerance: Annotated[
+        float, Field(gt=0.0, json_schema_extra={"x-omit-only": True})
+    ] = 1e-09
+    absolute_tolerance: Annotated[
+        float, Field(gt=0.0, json_schema_extra={"x-omit-only": True})
+    ] = 1e-15
+    max_steps: Annotated[
+        int, Field(ge=1, json_schema_extra={"x-omit-only": True}, le=9007199254740991)
+    ] = 20000
+    max_time_s: Annotated[
+        float, Field(gt=0.0, json_schema_extra={"x-omit-only": True})
+    ] = 1e-06
+    trajectory_step_interval: Annotated[
+        int, Field(ge=1, json_schema_extra={"x-omit-only": True}, le=9007199254740991)
+    ] = 10
+    store_trajectories: Annotated[
+        bool, Field(json_schema_extra={"x-omit-only": True})
+    ] = True
 
 
-class ListRefusal(EngineModel):
+class KeptNotice(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    code: Literal[
-        "too_many_rows",
-        "file_too_large",
-        "line_too_long",
-        "empty_list",
-        "bad_column",
-        "bad_value",
-        "bad_format",
-        "state_record",
-        "species_in_file",
-        "species_missing",
-        "species_half",
-        "species_argument",
-        "target_exists",
-        "not_in_library",
-        "unreadable",
-    ]
-    line: Annotated[int | None, Field(ge=1)] = None
-    part: str | None = None
-    limit: Annotated[int | None, Field(ge=0)] = None
+    kind: Literal["outer_boundary_changed", "removed_setting"]
 
 
 class MagneticFieldParams(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     coils: list[
         Annotated[
-            CoilCircularLoop | CoilSolenoid | CoilHelmholtz, Field(discriminator="type")
+            CoilCircularLoop | CoilSolenoid | CoilHelmholtz, Field(discriminator="kind")
         ]
     ]
 
 
 class MissingPart(EngineModel):
-    run: Literal["baseline", "other"]
-    part: Literal[
-        "inputs_not_recorded",
-        "geometry_not_recorded",
-        "parent_not_found",
-        "mesh_file_missing",
-        "solver_build_not_recorded",
-    ]
+    run: str
+    part: str
 
 
-class Model(EngineModel):
-    id: str
-    project_id: Annotated[str | None, Field(alias="projectId")]
-    name: str
-    description: str | None
-    simulator_type: Annotated[
-        Literal[
-            "ion_optics",
-            "ion_optics_unit_fields",
-            "ion_optics_fast_adjust_solve",
-            "ion_optics_fast_adjust_rerun",
-        ],
-        Field(alias="simulatorType"),
-    ]
-    geometry_id: Annotated[str | None, Field(alias="geometryId")]
-    params: Any
-    is_template: Annotated[bool, Field(alias="isTemplate")]
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
-    updated_at: Annotated[AwareDatetime, Field(alias="updatedAt")]
-    revision: str
+class ModelNoticeRemovedSetting(EngineModel):
+    kind: Literal["removed_setting"]
+    keys: list[RemovedKey]
+    message: str
 
 
-class ModelWithCounts(EngineModel):
-    id: str
-    project_id: Annotated[str | None, Field(alias="projectId")]
-    name: str
-    description: str | None
-    simulator_type: Annotated[
-        Literal[
-            "ion_optics",
-            "ion_optics_unit_fields",
-            "ion_optics_fast_adjust_solve",
-            "ion_optics_fast_adjust_rerun",
-        ],
-        Field(alias="simulatorType"),
-    ]
-    geometry_id: Annotated[str | None, Field(alias="geometryId")]
-    params: Any
-    is_template: Annotated[bool, Field(alias="isTemplate")]
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
-    updated_at: Annotated[AwareDatetime, Field(alias="updatedAt")]
-    revision: str
-    run_count: Annotated[
-        int, Field(alias="runCount", ge=-9007199254740991, le=9007199254740991)
-    ]
-    latest_run_status: Annotated[str | None, Field(alias="latestRunStatus")]
-    latest_run_warning_summary: Annotated[
-        ResultWarningSummary | None, Field(alias="latestRunWarningSummary")
-    ]
+class ModelsCheckOutput(EngineModel):
+    refusal: EngineErrorBody | None
+    checks: list[RunCheck]
+    cost: RunCostText | None
+    mesh: MeshStatus | None
 
 
-class ModelsListInput(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    simulator_type: Annotated[
-        Literal["ion_optics"] | None, Field(alias="simulatorType")
-    ] = None
-    search: str | None = None
-    project_id: Annotated[str | None, Field(alias="projectId")] = None
-    limit: Annotated[int | None, Field(ge=1, le=100)] = 25
-    offset: Annotated[int | None, Field(ge=0, le=9007199254740991)] = 0
-
-
-class ModelsListOutput(EngineModel):
-    items: list[Model]
-    total: int
-
-
-class ModelsListTemplatesOutput(EngineModel):
-    items: list[Model]
-    total: int
-
-
-class ModelsRunsListInput(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    model_id: Annotated[str, Field(alias="modelId")]
-    status: (
-        Literal[
-            "queued",
-            "running",
-            "completed",
-            "not_within_tolerance",
-            "failed",
-            "cancelled",
-            "interrupted",
-        ]
-        | None
-    ) = None
-    limit: Annotated[int | None, Field(ge=1, le=100)] = 25
-    offset: Annotated[int | None, Field(ge=0, le=9007199254740991)] = 0
-
-
-class ModelsUpdateOutput(EngineModel):
-    id: str
-    project_id: Annotated[str | None, Field(alias="projectId")]
-    name: str
-    description: str | None
-    simulator_type: Annotated[
-        Literal[
-            "ion_optics",
-            "ion_optics_unit_fields",
-            "ion_optics_fast_adjust_solve",
-            "ion_optics_fast_adjust_rerun",
-        ],
-        Field(alias="simulatorType"),
-    ]
-    geometry_id: Annotated[str | None, Field(alias="geometryId")]
-    params: Any
-    is_template: Annotated[bool, Field(alias="isTemplate")]
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
-    updated_at: Annotated[AwareDatetime, Field(alias="updatedAt")]
-    revision: str
-    geometry_revision: Annotated[str | None, Field(alias="geometryRevision")] = None
+class ModelsExportSceneOutput(EngineModel):
+    path: str
+    size_bytes: Annotated[int, Field(ge=0, le=9007199254740991)]
+    sha256: str
+    electrodes: list[SceneElectrode]
+    bounds_m: SceneBounds | None
+    notes: list[str]
 
 
 class NoteNotTraced(EngineModel):
     kind: Literal["not_traced"]
-    run: Literal["baseline", "other"]
+    run: str
 
 
 class NoteTracedInFieldOf(EngineModel):
     kind: Literal["traced_in_field_of"]
-    run: Literal["baseline", "other"]
+    run: str
     parent_run_id: str
 
 
 class OuterBoundaryWalls(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
     kind: Literal["walls"]
     faces: AxisymWalls
+
+
+class OuterBoundaryWallsInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Literal["walls"]
+    faces: AxisymWallsInput
+
+
+class OuterBoundary4(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Literal["walls"]
+    faces: AxisymWallsInput
+
+
+class Faces(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    r_max: Annotated[
+        Literal["grounded", "mirror"] | None,
+        Field(json_schema_extra={"x-omit-only": True}),
+    ] = None
+    z_min: Annotated[
+        Literal["grounded", "mirror"] | None,
+        Field(json_schema_extra={"x-omit-only": True}),
+    ] = None
+    z_max: Annotated[
+        Literal["grounded", "mirror"] | None,
+        Field(json_schema_extra={"x-omit-only": True}),
+    ] = None
+
+
+class OuterBoundary8(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Annotated[
+        Literal["walls"], Field(json_schema_extra={"x-omit-only": True})
+    ] = "walls"
+    faces: Annotated[Faces | None, Field(json_schema_extra={"x-omit-only": True})] = (
+        None
+    )
+
+
+class Solver(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    kind: Literal["bem", "fd"] | None = None
+    unit_fields: bool | None = None
+    resolution: Resolution | None = None
+    outer_boundary: (
+        OuterBoundary1
+        | OuterBoundary2
+        | OuterBoundary3
+        | OuterBoundary4
+        | OuterBoundary5
+        | OuterBoundary6
+        | OuterBoundary7
+        | OuterBoundary8
+        | None
+    ) = None
+
+
+class MagneticField(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    coils: Annotated[
+        list[
+            Annotated[
+                CoilCircularLoop | CoilSolenoid | CoilHelmholtz,
+                Field(discriminator="kind"),
+            ]
+        ]
+        | None,
+        Field(json_schema_extra={"x-omit-only": True}),
+    ] = None
 
 
 class ParticleList(EngineModel):
     id: str
     name: str
     sha256: Annotated[str, Field(max_length=64, min_length=64, pattern="^[0-9a-f]+$")]
-    n_particles: Annotated[int, Field(alias="nParticles", ge=1, le=1000000)]
-    byte_size: Annotated[int, Field(alias="byteSize", ge=1, le=9007199254740991)]
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
+    n_particles: Annotated[int, Field(ge=1, le=1000000)]
+    size_bytes: Annotated[int, Field(ge=1, le=9007199254740991)]
+    created_at: AwareDatetime
     origin: str
 
 
 class ParticleListsImportFileInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     path: Annotated[str, Field(min_length=1)]
-    name: str | None = None
-    species: Species | None = None
+    name: Annotated[str | None, Field(json_schema_extra={"x-omit-only": True})] = None
+    species: Annotated[
+        SpeciesInput | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
 
 
 class ParticleListsImportFileOutput(EngineModel):
-    list: ParticleList
+    particle_list: ParticleList
     created: bool
 
 
 class ParticleListsListOutput(EngineModel):
     items: list[ParticleList]
+    total: int
+    next_offset: int | None
 
 
 class Project(EngineModel):
     id: str
     name: str
     description: str | None
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
-    updated_at: Annotated[AwareDatetime, Field(alias="updatedAt")]
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
 
 
 class ProjectWithCounts(EngineModel):
     id: str
     name: str
     description: str | None
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
-    updated_at: Annotated[AwareDatetime, Field(alias="updatedAt")]
-    model_count: Annotated[int, Field(alias="modelCount", ge=0, le=9007199254740991)]
-    geometry_count: Annotated[
-        int, Field(alias="geometryCount", ge=0, le=9007199254740991)
-    ]
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    n_models: Annotated[int, Field(ge=0, le=9007199254740991)]
 
 
 class ProjectsListOutput(EngineModel):
     items: list[Project]
     total: int
+    next_offset: int | None
+
+
+class QuantityInfo(EngineModel):
+    label: str
+    symbol: str
+    unit: str
+    kind: str
+    definition: str
+    population: str
+    n_particles: Annotated[int, Field(ge=0, le=9007199254740991)]
+    absent: QuantityAbsent | None
+    text: str | None
 
 
 class ResultDistributions(EngineModel):
-    input_energies_ev: Histogram | None
-    exit_energies_ev: Histogram | None
-    exit_positions_m: Histogram | None
-    exit_elapsed_s: Histogram | None
-    exit_radii_m: Histogram | None
-    exit_times_s: Histogram | None
+    source_energy_ev: Histogram | None
+    exit_energy_ev: Histogram | None
+    exit_position_m: Histogram | None
+    exit_tof_s: Histogram | None
+    exit_radius_m: Histogram | None
+    exit_arrival_time_s: Histogram | None
     groups: list[GroupDistributions]
 
 
 class ResultFile(EngineModel):
-    name: Literal["result", "field", "state"]
-    media_type: Annotated[str, Field(alias="mediaType")]
-    size_bytes: Annotated[int | None, Field(alias="sizeBytes")]
+    name: str
+    media_type: str
+    size_bytes: int | None
     sha256: str | None
+
+
+class ResultLayout(EngineModel):
+    headline: list[HeadlineNumber]
+    tiles: list[str]
+    group_columns: list[str]
 
 
 class ResultSummary(EngineModel):
@@ -1325,120 +1952,138 @@ class ResultSummary(EngineModel):
     net_transmitted_current_a: float | None
     exit_energy_mean_ev: float | None
     exit_energy_std_ev: float | None
-    exit_energy_fwhm_ev: float | None
+    exit_energy_fwhm_gaussian_ev: float | None
     spot_mean_m: float | None
     spot_std_m: float | None
-    spot_fwhm_m: float | None
-    spot_std_xyz_m: Annotated[list[float] | None, Field(max_length=3, min_length=3)]
+    spot_fwhm_gaussian_m: float | None
+    spot_std_xyz_m: SpotStdXyzM | None
     spot_radius_rms_m: float | None
     spot_radius_std_m: float | None
-    elapsed_mean_s: float | None
-    elapsed_std_s: float | None
-    arrival_mean_s: float | None
-    arrival_std_s: float | None
-    termination_by_reason: dict[str, Any] | None
+    tof_mean_s: float | None
+    tof_std_s: float | None
+    arrival_time_mean_s: float | None
+    arrival_time_std_s: float | None
+    n_particles_by_termination: dict[str, Any] | None
     below_resolution: dict[str, float] | None = None
-    domain: Literal["axisym", "cartesian_2d", "cartesian_3d"] | None
+    symmetry: str | None
     transmission_curve: TransmissionCurve | None
     spot_axes: list[SpotAxis] | None
     groups: list[GroupSummary]
 
 
 class ResultWarning(EngineModel):
-    code: str
-    severity: Literal["severe", "caution"]
+    reason: str
+    severity: str
     message: str
-    source: Literal["solver", "app"]
-    field: str | None = None
+    source: str
+    path: str | None = None
     value: float | None = None
-
-
-class Run(EngineModel):
-    id: str
-    model_id: Annotated[str, Field(alias="modelId")]
-    seq: Annotated[int, Field(ge=-9007199254740991, le=9007199254740991)]
-    status: Literal[
-        "queued",
-        "running",
-        "completed",
-        "not_within_tolerance",
-        "failed",
-        "cancelled",
-        "interrupted",
-    ]
-    simulator_type: Annotated[
-        Literal[
-            "ion_optics",
-            "ion_optics_unit_fields",
-            "ion_optics_fast_adjust_solve",
-            "ion_optics_fast_adjust_rerun",
-        ],
-        Field(alias="simulatorType"),
-    ]
-    geometry_id: Annotated[str | None, Field(alias="geometryId")]
-    params: Any
-    kind: Literal["full", "field_only", "trace_only"]
-    error_message: Annotated[str | None, Field(alias="errorMessage")]
-    error_code: Annotated[str | None, Field(alias="errorCode")]
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
-    started_at: Annotated[AwareDatetime | None, Field(alias="startedAt")]
-    completed_at: Annotated[AwareDatetime | None, Field(alias="completedAt")]
-    files_deleted_at: Annotated[AwareDatetime | None, Field(alias="filesDeletedAt")]
-    mechanics: Literal["relativistic", "classical"] | None
-    solver_commit: Annotated[str | None, Field(alias="solverCommit")]
-    app_version: Annotated[str | None, Field(alias="appVersion")]
-    parent_run_id: Annotated[str | None, Field(alias="parentRunId")]
-    note: str | None
 
 
 class RunsExportSceneOutput(EngineModel):
     path: str
-    size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0, le=9007199254740991)]
+    size_bytes: Annotated[int, Field(ge=0, le=9007199254740991)]
     sha256: str
     electrodes: list[SceneElectrode]
-    rays: SceneRays
+    trajectories: SceneRays
     field: SceneField | None
-    bounds_m: Annotated[SceneBounds | None, Field(alias="boundsM")]
+    bounds_m: SceneBounds | None
     notes: list[str]
 
 
-class RunsResultFilesOutput(EngineModel):
+class RunsListFilesOutput(EngineModel):
     items: list[ResultFile]
 
 
-class SpaceChargeMark(EngineModel):
-    status: Literal["within_tolerance", "not_within_tolerance"]
-    reason: str | None
+class SerializedGeometry(EngineModel):
+    format_version: Literal[2]
+    symmetry: str
+    vertices: list[Vertex]
+    edges: list[Edge]
+    faces: list[Face]
+    domain: BoundingBox
+    electrodes: list[Group]
+    electrode_order: list[str]
+    import_source: GeometryImportSourceStl | GeometryImportSourceUnknown | None = None
+
+
+class SerializedGeometryInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    format_version: Literal[2]
+    symmetry: Annotated[
+        Literal["none", "axisymmetric", "planar"],
+        Field(json_schema_extra={"x-omit-only": True}),
+    ] = "none"
+    vertices: list[VertexInput]
+    edges: list[EdgeInput]
+    faces: list[FaceInput]
+    domain: BoundingBoxInput
+    electrodes: list[GroupInput]
+    electrode_order: list[str]
+    import_source: GeometryImportSourceInput | None = None
+
+
+class SolverExited(EngineModel):
+    run_id: str
+    exit_code: int | None
+    signal: int | None
+    started_at: AwareDatetime | None
+    ended_at: AwareDatetime
 
 
 class SpaceChargeModel(RootModel[SpaceChargeModelMeanField]):
     root: SpaceChargeModelMeanField
 
 
-class SpaceChargeSection(EngineModel):
+class SpaceChargeParams(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     model: SpaceChargeModel
 
 
-class TargetParams(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    type: Literal["aperture", "plane", "slit"]
+class StartedEvent(EngineModel):
+    run_id: str
+    started_at: AwareDatetime
+
+
+class StatisticQuantities(EngineModel):
+    n_launched: QuantityInfo
+    n_transmitted: QuantityInfo
+    transmission: QuantityInfo
+    launched_current_a: QuantityInfo
+    transmitted_current_a: QuantityInfo
+    net_transmitted_current_a: QuantityInfo
+    exit_energy_mean_ev: QuantityInfo
+    exit_energy_std_ev: QuantityInfo
+    exit_energy_fwhm_gaussian_ev: QuantityInfo
+    spot_mean_m: QuantityInfo
+    spot_std_m: QuantityInfo
+    spot_fwhm_gaussian_m: QuantityInfo
+    spot_std_xyz_m: QuantityInfo
+    spot_radius_rms_m: QuantityInfo
+    spot_radius_std_m: QuantityInfo
+    tof_mean_s: QuantityInfo
+    tof_std_s: QuantityInfo
+    arrival_time_mean_s: QuantityInfo
+    arrival_time_std_s: QuantityInfo
 
 
 class TransmissionRule(EngineModel):
     detector_plane_z: float | None
     detector_plane: DetectorPlane | None
-    slit: ShapedSlitBand | ShapedSlitAnnulus | None
+    slit: ShapedSlitBand | ShapedSlitAnnulus | ShapedSlitUnknown | None
     slit_at_last_point: bool
 
 
 class TransverseSeparable(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["separable"]
     position: Annotated[
@@ -1460,6 +2105,7 @@ class TransverseSeparable(EngineModel):
 class TransverseTwiss(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["twiss"]
     profile: Literal["gaussian", "kv"]
@@ -1467,224 +2113,93 @@ class TransverseTwiss(EngineModel):
     v: TwissPlane
 
 
+class Verdict(EngineModel):
+    state: str
+    reasons: list[VerdictReason]
+
+
 class CoveragePartial(EngineModel):
     state: Literal["partial"]
     missing: list[MissingPart]
 
 
-class EnsembleParams(EngineModel):
+class Draft(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    slit_centre: float | None = None
-    slit_half_width: float | None = None
-    detector_plane_z: float | None = None
-    store_trajectories: bool | None = False
-    reference_ray: Annotated[
-        ReferenceRayFollowGroup | ReferenceRayFixed | None, Field(discriminator="mode")
-    ] = None
-
-
-class ErrorDataParticleList(EngineModel):
-    particle_list: Annotated[ListRefusal, Field(alias="particleList")]
-
-
-class GeometriesListOutput(EngineModel):
-    items: list[Geometry]
-    total: int
-
-
-class GeometryImportSource(RootModel[GeometryImportSourceStl]):
-    root: GeometryImportSourceStl
-
-
-class GeometryImportSourceInput(RootModel[GeometryImportSourceStlInput]):
-    root: GeometryImportSourceStlInput
-
-
-class ResultItem(EngineModel):
-    id: str
-    run_id: Annotated[str, Field(alias="runId")]
-    summary: ResultSummary | None
-    distributions: ResultDistributions | None
-    solver_meta: Annotated[Any, Field(alias="solverMeta")]
-    termination_stats: Annotated[
-        TerminationStats | None, Field(alias="terminationStats")
-    ]
-    warnings: list[ResultWarning]
-    transmission: TransmissionRule | None
-    file_size: Annotated[int | None, Field(alias="fileSize")]
-    space_charge: Annotated[SpaceChargeMark | None, Field(alias="spaceCharge")]
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
-
-
-class ResultsListOutput(EngineModel):
-    items: list[ResultItem]
-    total: int
-
-
-class RunDetail(EngineModel):
-    id: str
-    model_id: Annotated[str, Field(alias="modelId")]
-    seq: Annotated[int, Field(ge=-9007199254740991, le=9007199254740991)]
-    status: Literal[
-        "queued",
-        "running",
-        "completed",
-        "not_within_tolerance",
-        "failed",
-        "cancelled",
-        "interrupted",
-    ]
-    simulator_type: Annotated[
-        Literal[
-            "ion_optics",
-            "ion_optics_unit_fields",
-            "ion_optics_fast_adjust_solve",
-            "ion_optics_fast_adjust_rerun",
-        ],
-        Field(alias="simulatorType"),
-    ]
-    geometry_id: Annotated[str | None, Field(alias="geometryId")]
+    geometry: SerializedGeometryInput
     params: Any
-    kind: Literal["full", "field_only", "trace_only"]
-    error_message: Annotated[str | None, Field(alias="errorMessage")]
-    error_code: Annotated[str | None, Field(alias="errorCode")]
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
-    started_at: Annotated[AwareDatetime | None, Field(alias="startedAt")]
-    completed_at: Annotated[AwareDatetime | None, Field(alias="completedAt")]
-    files_deleted_at: Annotated[AwareDatetime | None, Field(alias="filesDeletedAt")]
-    mechanics: Literal["relativistic", "classical"] | None
-    solver_commit: Annotated[str | None, Field(alias="solverCommit")]
-    app_version: Annotated[str | None, Field(alias="appVersion")]
-    parent_run_id: Annotated[str | None, Field(alias="parentRunId")]
-    note: str | None
-    warning_summary: Annotated[
-        ResultWarningSummary | None, Field(alias="warningSummary")
-    ]
-    trajectory_limit: Annotated[
-        TrajectoryLimitSolverCaps
-        | TrajectoryLimitPointBudget
-        | TrajectoryLimitParticleLimit
-        | None,
-        Field(alias="trajectoryLimit"),
-    ]
-    geometry_edited: Annotated[bool | None, Field(alias="geometryEdited")]
 
 
-class SerializedGeometry(EngineModel):
-    version: Literal[1]
-    units: Literal["m"]
-    symmetry: Literal["none", "axisymmetric", "planar"]
-    vertices: list[Vertex]
-    edges: list[Edge]
-    faces: list[Face]
-    bounding_box: Annotated[BoundingBox, Field(alias="boundingBox")]
-    groups: list[Group]
-    group_order: Annotated[list[str], Field(alias="groupOrder")]
-    import_source: Annotated[
-        GeometryImportSource | None, Field(alias="importSource")
-    ] = None
+class ModelsGetGeometryOutput(EngineModel):
+    revision: str
+    geometry: SerializedGeometry | None
+    size_bytes: Annotated[int, Field(ge=0, le=9007199254740991)]
+    n_vertices: Annotated[int, Field(ge=0, le=9007199254740991)]
+    n_faces: Annotated[int, Field(ge=0, le=9007199254740991)]
+    n_electrodes: Annotated[int, Field(ge=0, le=9007199254740991)]
+    electrodes_without_voltage: list[str]
 
 
-class SerializedGeometryInput(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
+class ResultQuantities(EngineModel):
+    all: StatisticQuantities
+    groups: list[StatisticQuantities]
+    spot_axes: list[str]
+
+
+class RunSolver(EngineModel):
+    kind: str
+    outer_boundary: (
+        OuterBoundaryOpen
+        | OuterBoundaryGroundedBox
+        | OuterBoundaryGroundedTube
+        | OuterBoundaryWalls
+        | OuterBoundaryUnknown
     )
-    version: Literal[1]
-    units: Literal["m"]
-    symmetry: Literal["none", "axisymmetric", "planar"] | None = "none"
-    vertices: list[VertexInput]
-    edges: list[EdgeInput]
-    faces: list[FaceInput]
-    bounding_box: Annotated[BoundingBoxInput, Field(alias="boundingBox")]
-    groups: list[GroupInput]
-    group_order: Annotated[list[str], Field(alias="groupOrder")]
-    import_source: Annotated[
-        GeometryImportSourceInput | None, Field(alias="importSource")
-    ] = None
 
 
 class SolverParams(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    solver_type: Literal["bem_axisym", "fd_axisym", "fd_2d", "bem_3d"]
-    resolution: SolverResolution | None = None
+    kind: Annotated[
+        Literal["bem", "fd"] | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    unit_fields: Annotated[
+        bool | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    resolution: Annotated[
+        SolverResolution | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
     outer_boundary: Annotated[
-        OuterBoundaryOpen
-        | OuterBoundaryGroundedBox
-        | OuterBoundaryGroundedTube
-        | OuterBoundaryWalls
+        OuterBoundaryOpenInput
+        | OuterBoundaryGroundedBoxInput
+        | OuterBoundaryGroundedTubeInput
+        | OuterBoundaryWallsInput
         | None,
-        Field(discriminator="kind"),
+        Field(discriminator="kind", json_schema_extra={"x-omit-only": True}),
     ] = None
-
-
-class GeometriesCreateInput(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    project_id: Annotated[str, Field(alias="projectId")]
-    name: Annotated[str, Field(max_length=200, min_length=1)]
-    description: Annotated[str | None, Field(max_length=2000)] = None
-    geometry_data: Annotated[
-        SerializedGeometryInput | None, Field(alias="geometryData")
-    ] = None
-    geometry_file: Annotated[str | None, Field(alias="geometryFile")] = None
-
-
-class GeometriesUpdateInput(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    id: str
-    name: Annotated[str | None, Field(max_length=200, min_length=1)] = None
-    description: Annotated[str | None, Field(max_length=2000)] = None
-    geometry_data: Annotated[
-        SerializedGeometryInput | None, Field(alias="geometryData")
-    ] = None
-    expected_revision: Annotated[str | None, Field(alias="expectedRevision")] = None
-
-
-class GeometryWithData(EngineModel):
-    id: str
-    project_id: Annotated[str | None, Field(alias="projectId")]
-    name: str
-    description: str | None
-    revision: str
-    size_bytes: Annotated[
-        int, Field(alias="sizeBytes", ge=-9007199254740991, le=9007199254740991)
-    ]
-    vertex_count: Annotated[
-        int, Field(alias="vertexCount", ge=-9007199254740991, le=9007199254740991)
-    ]
-    face_count: Annotated[
-        int, Field(alias="faceCount", ge=-9007199254740991, le=9007199254740991)
-    ]
-    group_count: Annotated[
-        int, Field(alias="groupCount", ge=-9007199254740991, le=9007199254740991)
-    ]
-    null_voltage_groups: Annotated[list[str], Field(alias="nullVoltageGroups")]
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
-    updated_at: Annotated[AwareDatetime, Field(alias="updatedAt")]
-    geometry_data: Annotated[SerializedGeometry | None, Field(alias="geometryData")] = (
-        None
-    )
 
 
 class GroupSourceDistribution(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     kind: Literal["distribution"]
     species: Species
     n_particles: Annotated[int, Field(ge=1, le=1000000)]
     seed: Annotated[int, Field(ge=0, le=9007199254740991)]
-    current_a: Annotated[float | None, Field(ge=0.0)] = None
-    current_a_per_m: Annotated[float | None, Field(ge=0.0)] = None
+    current_a: Annotated[
+        float | None, Field(ge=0.0, json_schema_extra={"x-omit-only": True})
+    ] = None
+    current_a_per_m: Annotated[
+        float | None, Field(ge=0.0, json_schema_extra={"x-omit-only": True})
+    ] = None
     frame: SourceFrame
-    revolve: bool | None = False
+    revolve: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = False
     transverse: Annotated[
         TransverseSeparable | TransverseTwiss, Field(discriminator="kind")
     ]
@@ -1701,193 +2216,208 @@ class GroupSourceDistribution(EngineModel):
 
 
 class InputChange(EngineModel):
-    input: Annotated[
+    input: (
         InputRefVoltage
         | InputRefElectrode
         | InputRefBeamGroup
         | InputRefSetting
         | InputRefProvenance
-        | InputRefOther,
-        Field(discriminator="kind"),
-    ]
-    category: Literal[
-        "solver_build",
-        "geometry",
-        "voltages",
-        "beam",
-        "field_solver",
-        "integrator",
-        "target",
-        "fields",
-        "other",
-    ]
+        | InputRefOther
+        | InputRefUnknown
+    )
+    category: str
     path: str
-    kind: Literal["changed", "added", "removed"]
+    kind: str
     before: Any
     after: Any
-    quantity: (
-        Literal[
-            "voltage",
-            "energy",
-            "length",
-            "time",
-            "current",
-            "frequency",
-            "mass",
-            "angle_rad",
-            "angle_deg",
-            "count",
-        ]
-        | None
-    )
-    numeric: Annotated[list[float] | None, Field(max_length=2, min_length=2)]
+    quantity: str | None
+    numeric: Numeric | None
     breaks_pairing: bool
     sentence: str
 
 
 class InputDiff(EngineModel):
     changes: list[InputChange]
-    coverage: Annotated[
-        CoverageComplete | CoveragePartial, Field(discriminator="state")
-    ]
+    coverage: CoverageComplete | CoveragePartial | CoverageUnknown
     paired: bool | None
-    notes: list[
-        Annotated[NoteTracedInFieldOf | NoteNotTraced, Field(discriminator="kind")]
+    notes: list[NoteTracedInFieldOf | NoteNotTraced | NoteUnknown]
+
+
+class ModelNoticeOuterBoundaryChanged(EngineModel):
+    kind: Literal["outer_boundary_changed"]
+    from_: Annotated[
+        OuterBoundaryOpen
+        | OuterBoundaryGroundedBox
+        | OuterBoundaryGroundedTube
+        | OuterBoundaryWalls
+        | OuterBoundaryUnknown,
+        Field(alias="from"),
     ]
-
-
-class MeshReplacement(EngineModel):
-    model_config = ConfigDict(
-        extra="forbid",
+    to: (
+        OuterBoundaryOpen
+        | OuterBoundaryGroundedBox
+        | OuterBoundaryGroundedTube
+        | OuterBoundaryWalls
+        | OuterBoundaryUnknown
     )
+    message: str
+
+
+class ResultItem(EngineModel):
     id: str
-    revision: str
-    data: SerializedGeometryInput
+    run_id: str
+    summary: ResultSummary | None
+    distributions: ResultDistributions | None
+    solver_metadata: Any
+    termination_counts: TerminationStats | None
+    warnings: list[ResultWarning]
+    detector: TransmissionRule | None
+    size_bytes: int | None
+    verdict: Verdict
+    quantities: ResultQuantities | None
+    particle_ends: ResultParticleEnds
+    layout: ResultLayout | None
+    created_at: AwareDatetime
+
+
+class Run(EngineModel):
+    id: str
+    model_id: str
+    number: Annotated[int, Field(ge=-9007199254740991, le=9007199254740991)]
+    status: str
+    unit_fields: bool
+    params: Any
+    kind: str
+    error: EngineErrorBody | None
+    created_at: AwareDatetime
+    started_at: AwareDatetime | None
+    ended_at: AwareDatetime | None
+    files_deleted_at: AwareDatetime | None
+    mechanics: str | None
+    solver_commit: str | None
+    app_version: str | None
+    parent_run_id: str | None
+    note: str | None
+    reproduce_run_id: str | None
+    limits: RunLimits | None
+    reproduction: Reproduction | None
+    solver: RunSolver | None
 
 
 class RunChanges(EngineModel):
-    previous_run_id: Annotated[str, Field(alias="previousRunId")]
+    previous_run_id: str
     diff: InputDiff
     summary: str
     lines: list[str]
 
 
+class RunDetail(EngineModel):
+    id: str
+    model_id: str
+    number: Annotated[int, Field(ge=-9007199254740991, le=9007199254740991)]
+    status: str
+    unit_fields: bool
+    params: Any
+    kind: str
+    error: EngineErrorBody | None
+    created_at: AwareDatetime
+    started_at: AwareDatetime | None
+    ended_at: AwareDatetime | None
+    files_deleted_at: AwareDatetime | None
+    mechanics: str | None
+    solver_commit: str | None
+    app_version: str | None
+    parent_run_id: str | None
+    note: str | None
+    reproduce_run_id: str | None
+    limits: RunLimits | None
+    reproduction: Reproduction | None
+    solver: RunSolver | None
+    symmetry: str | None
+    verdict: Verdict | None
+    result_state: str | None
+    lends_field: bool
+    warning_summary: ResultWarningSummary | None
+    trajectory_limit: (
+        TrajectoryLimitSolverLimits
+        | TrajectoryLimitPointBudget
+        | TrajectoryLimitParticleLimit
+        | TrajectoryLimitUnknown
+        | None
+    )
+    geometry_edited: bool | None
+    field_solve_time_s: float | None
+    size_bytes: Annotated[int, Field(ge=0, le=9007199254740991)]
+    log_size_bytes: Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
 class RunListEntry(EngineModel):
     id: str
-    model_id: Annotated[str, Field(alias="modelId")]
-    seq: Annotated[int, Field(ge=-9007199254740991, le=9007199254740991)]
-    status: Literal[
-        "queued",
-        "running",
-        "completed",
-        "not_within_tolerance",
-        "failed",
-        "cancelled",
-        "interrupted",
-    ]
-    simulator_type: Annotated[
-        Literal[
-            "ion_optics",
-            "ion_optics_unit_fields",
-            "ion_optics_fast_adjust_solve",
-            "ion_optics_fast_adjust_rerun",
-        ],
-        Field(alias="simulatorType"),
-    ]
-    geometry_id: Annotated[str | None, Field(alias="geometryId")]
+    model_id: str
+    number: Annotated[int, Field(ge=-9007199254740991, le=9007199254740991)]
+    status: str
+    unit_fields: bool
     params: Any
-    kind: Literal["full", "field_only", "trace_only"]
-    error_message: Annotated[str | None, Field(alias="errorMessage")]
-    error_code: Annotated[str | None, Field(alias="errorCode")]
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
-    started_at: Annotated[AwareDatetime | None, Field(alias="startedAt")]
-    completed_at: Annotated[AwareDatetime | None, Field(alias="completedAt")]
-    files_deleted_at: Annotated[AwareDatetime | None, Field(alias="filesDeletedAt")]
-    mechanics: Literal["relativistic", "classical"] | None
-    solver_commit: Annotated[str | None, Field(alias="solverCommit")]
-    app_version: Annotated[str | None, Field(alias="appVersion")]
-    parent_run_id: Annotated[str | None, Field(alias="parentRunId")]
+    kind: str
+    error: EngineErrorBody | None
+    created_at: AwareDatetime
+    started_at: AwareDatetime | None
+    ended_at: AwareDatetime | None
+    files_deleted_at: AwareDatetime | None
+    mechanics: str | None
+    solver_commit: str | None
+    app_version: str | None
+    parent_run_id: str | None
     note: str | None
-    warning_summary: Annotated[
-        ResultWarningSummary | None, Field(alias="warningSummary")
-    ]
-    transmission: RunTransmission | None
+    reproduce_run_id: str | None
+    limits: RunLimits | None
+    reproduction: Reproduction | None
+    solver: RunSolver | None
+    verdict_state: str | None
+    result_state: str | None
+    warning_summary: ResultWarningSummary | None
+    n_launched: int | None
+    n_transmitted: int | None
     changes: RunChanges | None
-    model_name: Annotated[str | None, Field(alias="modelName")]
+    model_name: str | None
 
 
-class RunListItem(EngineModel):
-    id: str
-    model_id: Annotated[str, Field(alias="modelId")]
-    seq: Annotated[int, Field(ge=-9007199254740991, le=9007199254740991)]
-    status: Literal[
-        "queued",
-        "running",
-        "completed",
-        "not_within_tolerance",
-        "failed",
-        "cancelled",
-        "interrupted",
-    ]
-    simulator_type: Annotated[
-        Literal[
-            "ion_optics",
-            "ion_optics_unit_fields",
-            "ion_optics_fast_adjust_solve",
-            "ion_optics_fast_adjust_rerun",
-        ],
-        Field(alias="simulatorType"),
-    ]
-    geometry_id: Annotated[str | None, Field(alias="geometryId")]
-    params: Any
-    kind: Literal["full", "field_only", "trace_only"]
-    error_message: Annotated[str | None, Field(alias="errorMessage")]
-    error_code: Annotated[str | None, Field(alias="errorCode")]
-    created_at: Annotated[AwareDatetime, Field(alias="createdAt")]
-    started_at: Annotated[AwareDatetime | None, Field(alias="startedAt")]
-    completed_at: Annotated[AwareDatetime | None, Field(alias="completedAt")]
-    files_deleted_at: Annotated[AwareDatetime | None, Field(alias="filesDeletedAt")]
-    mechanics: Literal["relativistic", "classical"] | None
-    solver_commit: Annotated[str | None, Field(alias="solverCommit")]
-    app_version: Annotated[str | None, Field(alias="appVersion")]
-    parent_run_id: Annotated[str | None, Field(alias="parentRunId")]
-    note: str | None
-    warning_summary: Annotated[
-        ResultWarningSummary | None, Field(alias="warningSummary")
-    ]
-    transmission: RunTransmission | None
-    changes: RunChanges | None
+class RunsGetResultOutput(EngineModel):
+    items: list[ResultItem]
+    total: int
 
 
 class RunsListOutput(EngineModel):
     items: list[RunListEntry]
     total: int
+    next_offset: int | None
 
 
-class EngineErrorBody(EngineModel):
-    code: Literal[
-        "NOT_FOUND",
-        "CONFLICT",
-        "BAD_REQUEST",
-        "INTERNAL_SERVER_ERROR",
-        "NOT_IMPLEMENTED",
-        "FORBIDDEN",
+class ModelWithCounts(EngineModel):
+    id: str
+    project_id: str | None
+    name: str
+    description: str | None
+    params: Any
+    preview: Preview
+    symmetry: str | None
+    template: bool
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    revision: str
+    notices: list[
+        ModelNoticeOuterBoundaryChanged | ModelNoticeRemovedSetting | ModelNoticeUnknown
     ]
-    status: Annotated[int, Field(ge=0, le=65535)]
-    message: str
-    data: (
-        ErrorDataParentFieldGone | ErrorDataFileTaken | ErrorDataParticleList | None
-    ) = None
-
-
-class ModelsRunsListOutput(EngineModel):
-    items: list[RunListItem]
-    total: int
+    n_runs: Annotated[int, Field(ge=-9007199254740991, le=9007199254740991)]
+    latest_run_status: str | None
+    latest_run_verdict_state: str | None
+    latest_run_warning_summary: ResultWarningSummary | None
 
 
 class BeamGroup(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: Annotated[str, Field(max_length=64, min_length=1, pattern="^[A-Za-z0-9_-]+$")]
     name: Annotated[
@@ -1898,11 +2428,12 @@ class BeamGroup(EngineModel):
             pattern="^[^\\u0000-\\u0020\\u007F-\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]([^\\u0000-\\u001F\\u007F-\\u009F]*[^\\u0000-\\u0020\\u007F-\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])?$",
         ),
     ]
-    enabled: bool | None = True
-    colour: (
+    enabled: Annotated[bool, Field(json_schema_extra={"x-omit-only": True})] = True
+    color: Annotated[
         Literal["orange", "sky_blue", "green", "yellow", "blue", "vermilion", "pink"]
-        | None
-    ) = None
+        | None,
+        Field(json_schema_extra={"x-omit-only": True}),
+    ] = None
     source: Annotated[
         GroupSourceDistribution | GroupSourceParticleList, Field(discriminator="kind")
     ]
@@ -1911,6 +2442,7 @@ class BeamGroup(EngineModel):
 class BeamGroups(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     groups: Annotated[list[BeamGroup], Field(max_length=64)]
 
@@ -1918,76 +2450,209 @@ class BeamGroups(EngineModel):
 class IonOpticsParams(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    solver: SolverParams | None = None
-    beam: BeamGroups | None = None
-    integrator: IntegratorParams | None = None
-    ensemble: EnsembleParams | None = None
-    space_charge: Annotated[
-        SpaceChargeSection | RetiredSpaceChargeParams | None, Field(alias="spaceCharge")
+    solver: Annotated[
+        SolverParams | None, Field(json_schema_extra={"x-omit-only": True})
     ] = None
-    magnetic_field: Annotated[
-        MagneticFieldParams | None, Field(alias="magneticField")
+    beam: Annotated[
+        BeamGroups | None, Field(json_schema_extra={"x-omit-only": True})
     ] = None
-    symmetry: SymmetryParams | None = None
-    callbacks: CallbackParams | None = None
-    unit_fields: UnitFieldsParams | None = None
-    live_tuning: LiveTuningParams | None = None
-    target: TargetParams | None = None
+    integrator: Annotated[
+        IntegratorParams | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    detector: Annotated[
+        DetectorParams | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    reference_ray: Annotated[
+        ReferenceRayFollowGroup | ReferenceRayFixed | None,
+        Field(discriminator="kind", json_schema_extra={"x-omit-only": True}),
+    ] = None
+    space_charge: SpaceChargeParams | None = None
+    magnetic_field: MagneticFieldParams | None = None
+    drag: ViscousDragParams | None = None
+    rf_drives: Annotated[
+        list[RfDriveParams] | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    radial_aperture: RadialApertureParams | None = None
+
+
+class Model(EngineModel):
+    id: str
+    project_id: str | None
+    name: str
+    description: str | None
+    params: Any
+    preview: Preview
+    symmetry: str | None
+    template: bool
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    revision: str
+    notices: list[
+        ModelNoticeOuterBoundaryChanged | ModelNoticeRemovedSetting | ModelNoticeUnknown
+    ]
 
 
 class ModelsCreateInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    project_id: Annotated[str, Field(alias="projectId")]
+    project_id: str
     name: Annotated[str, Field(max_length=200, min_length=1)]
     description: Annotated[str | None, Field(max_length=2000)] = None
-    simulator_type: Annotated[
-        Literal["ion_optics"] | None, Field(alias="simulatorType")
-    ] = "ion_optics"
-    geometry_id: Annotated[str | None, Field(alias="geometryId")] = None
-    params: IonOpticsParams | None = None
+    geometry: Annotated[
+        SerializedGeometryInput | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    params: Annotated[
+        IonOpticsParams | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    client_request_id: Annotated[
+        str | None,
+        Field(json_schema_extra={"x-omit-only": True}, max_length=128, min_length=1),
+    ] = None
 
 
-class ModelsRunsCreateInput(EngineModel):
+class ModelsSetGeometryInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
-    model_id: Annotated[str, Field(alias="modelId")]
-    params: IonOpticsParams | None = None
-    kind: Literal["full", "field_only", "trace_only"] | None = None
-    parent_run_id: Annotated[str | None, Field(alias="parentRunId")] = None
-    rerun_of: Annotated[str | None, Field(alias="rerunOf")] = None
+    id: str
+    geometry: SerializedGeometryInput
+    params: Annotated[
+        IonOpticsParams | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    expected_revision: str
+
+
+class ModelsSetParamsInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    id: str
+    params: IonOpticsParams
+    expected_revision: str
+
+
+class Beam(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    groups: Annotated[
+        list[BeamGroup] | None,
+        Field(json_schema_extra={"x-omit-only": True}, max_length=64),
+    ] = None
+
+
+class ParamsPatch(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    solver: Solver | None = None
+    beam: Beam | None = None
+    integrator: Integrator | None = None
+    detector: Detector | None = None
+    reference_ray: (
+        ReferenceRay1 | ReferenceRay2 | ReferenceRay3 | ReferenceRay4 | None
+    ) = None
+    space_charge: SpaceCharge | None = None
+    magnetic_field: MagneticField | None = None
+    drag: Drag | None = None
+    rf_drives: list[RfDriveParams] | None = None
+    radial_aperture: RadialAperture | None = None
+
+
+class RunsStartInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    model_id: str
+    params: Annotated[
+        ParamsPatch | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    kind: Annotated[
+        Literal["full", "field_only", "trace_only"] | None,
+        Field(json_schema_extra={"x-omit-only": True}),
+    ] = None
+    parent_run_id: Annotated[
+        str | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    reproduce_run_id: Annotated[
+        str | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    client_request_id: Annotated[
+        str | None,
+        Field(json_schema_extra={"x-omit-only": True}, max_length=128, min_length=1),
+    ] = None
+    expected_revision: Annotated[
+        str | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+
+
+class ListPage(EngineModel):
+    items: list[Model]
+    total: int
+    next_offset: int | None
+
+
+class ModelsCheckInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+    id: str
+    kind: Annotated[
+        Literal["full", "field_only", "trace_only"] | None,
+        Field(json_schema_extra={"x-omit-only": True}),
+    ] = None
+    parent_run_id: Annotated[
+        str | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    params: Annotated[
+        ParamsPatch | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    draft: Annotated[Draft | None, Field(json_schema_extra={"x-omit-only": True})] = (
+        None
+    )
+    expected_revision: Annotated[
+        str | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
 
 
 class ModelsUpdateInput(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
     )
     id: str
-    name: Annotated[str | None, Field(max_length=200, min_length=1)] = None
+    name: Annotated[
+        str | None,
+        Field(json_schema_extra={"x-omit-only": True}, max_length=200, min_length=1),
+    ] = None
     description: Annotated[str | None, Field(max_length=2000)] = None
-    geometry_id: Annotated[str | None, Field(alias="geometryId")] = None
-    params: IonOpticsParams | None = None
-    geometry: MeshReplacement | None = None
-    expected_revision: Annotated[str | None, Field(alias="expectedRevision")] = None
+    params: Annotated[
+        ParamsPatch | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    preview: Annotated[
+        PreviewPatch | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    expected_revision: Annotated[
+        str | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
+    notices: Annotated[
+        list[KeptNotice] | None, Field(json_schema_extra={"x-omit-only": True})
+    ] = None
 
 
-Category = Literal[
-    "solver_build",
-    "geometry",
-    "voltages",
-    "beam",
-    "field_solver",
-    "integrator",
-    "target",
-    "fields",
-    "other",
-]
-ChangeKind = Literal["changed", "added", "removed"]
 Coil = CoilCircularLoop | CoilSolenoid | CoilHelmholtz
-Coverage = CoverageComplete | CoveragePartial
+Coverage = CoverageComplete | CoveragePartial | CoverageUnknown
+DetectorKind = Literal["aperture", "plane", "slit"]
 DirectionDistribution = (
     DirectionDistributionParallel
     | DirectionDistributionGaussian
@@ -1996,15 +2661,8 @@ DirectionDistribution = (
 EnergyDistribution = (
     EnergyDistributionFixed | EnergyDistributionUniform | EnergyDistributionGaussian
 )
-ErrorCode = Literal[
-    "NOT_FOUND",
-    "CONFLICT",
-    "BAD_REQUEST",
-    "INTERNAL_SERVER_ERROR",
-    "NOT_IMPLEMENTED",
-    "FORBIDDEN",
-]
-ErrorData = ErrorDataParentFieldGone | ErrorDataFileTaken | ErrorDataParticleList
+ExportPart = Literal["runs", "field"]
+GeometryImportSource = GeometryImportSourceStl | GeometryImportSourceUnknown
 GroupColour = Literal[
     "orange", "sky_blue", "green", "yellow", "blue", "vermilion", "pink"
 ]
@@ -2016,50 +2674,28 @@ InputRef = (
     | InputRefSetting
     | InputRefProvenance
     | InputRefOther
+    | InputRefUnknown
 )
-ListRefusalCode = Literal[
-    "too_many_rows",
-    "file_too_large",
-    "line_too_long",
-    "empty_list",
-    "bad_column",
-    "bad_value",
-    "bad_format",
-    "state_record",
-    "species_in_file",
-    "species_missing",
-    "species_half",
-    "species_argument",
-    "target_exists",
-    "not_in_library",
-    "unreadable",
-]
-Mechanics = Literal["relativistic", "classical"]
-MirrorMode = Literal["none"]
-Missing = Literal[
-    "inputs_not_recorded",
-    "geometry_not_recorded",
-    "parent_not_found",
-    "mesh_file_missing",
-    "solver_build_not_recorded",
-]
-Note = NoteTracedInFieldOf | NoteNotTraced
-Outcome = Literal[
-    "succeeded",
-    "failed",
-    "cancelled",
-    "not_within_tolerance",
-    "interrupted",
-    "timed_out",
-]
+MechanicsInput = Literal["relativistic", "classical"]
+ModelNotice = (
+    ModelNoticeOuterBoundaryChanged | ModelNoticeRemovedSetting | ModelNoticeUnknown
+)
+Note = NoteTracedInFieldOf | NoteNotTraced | NoteUnknown
+NoticeKind = Literal["outer_boundary_changed", "removed_setting"]
 OuterBoundary = (
     OuterBoundaryOpen
     | OuterBoundaryGroundedBox
     | OuterBoundaryGroundedTube
     | OuterBoundaryWalls
+    | OuterBoundaryUnknown
 )
-ParentFieldGone = Literal["run-deleted", "files-deleted"]
-ParticleExportKind = Literal["final", "transmitted", "continuation"]
+OuterBoundaryInput = (
+    OuterBoundaryOpenInput
+    | OuterBoundaryGroundedBoxInput
+    | OuterBoundaryGroundedTubeInput
+    | OuterBoundaryWallsInput
+)
+ParticleExportKindInput = Literal["final", "exit", "continuation"]
 PositionDistribution = (
     PositionDistributionPoint
     | PositionDistributionLine
@@ -2067,191 +2703,152 @@ PositionDistribution = (
     | PositionDistributionRectangle
     | PositionDistributionGaussian
 )
-ProvenanceField = Literal[
-    "solver_commit", "field_solver_commit", "sampler_revision", "mechanics"
-]
-Quantity = Literal[
-    "voltage",
-    "energy",
-    "length",
-    "time",
-    "current",
-    "frequency",
-    "mass",
-    "angle_rad",
-    "angle_deg",
-    "count",
-]
 ReferenceRay = ReferenceRayFollowGroup | ReferenceRayFixed
-ResultDomain = Literal["axisym", "cartesian_2d", "cartesian_3d"]
-ResultFileName = Literal["result", "field", "state"]
-ResultWarningSeverity = Literal["severe", "caution"]
-ResultWarningSource = Literal["solver", "app"]
-RunKind = Literal["full", "field_only", "trace_only"]
-RunStatus = Literal[
-    "queued",
-    "running",
-    "completed",
-    "not_within_tolerance",
-    "failed",
-    "cancelled",
-    "interrupted",
-]
-ShapedSlit = ShapedSlitBand | ShapedSlitAnnulus
-Side = Literal["baseline", "other"]
-SimulatorType = Literal["ion_optics"]
-SolverType = Literal["bem_axisym", "fd_axisym", "fd_2d", "bem_3d"]
-SpaceChargeParams = SpaceChargeSection | RetiredSpaceChargeParams
-SpaceChargeStatus = Literal["within_tolerance", "not_within_tolerance"]
-StlMode = Literal["run_only"]
-Symmetry = Literal["none", "axisymmetric", "planar"]
-TargetType = Literal["aperture", "plane", "slit"]
+RunKindInput = Literal["full", "field_only", "trace_only"]
+RunStatusInput = Literal["queued", "running", "completed", "failed", "cancelled"]
+ShapedSlit = ShapedSlitBand | ShapedSlitAnnulus | ShapedSlitUnknown
+SolverKind = Literal["bem", "fd"]
+SymmetryInput = Literal["none", "axisymmetric", "planar"]
 TimeDistribution = (
     TimeDistributionFixed | TimeDistributionUniform | TimeDistributionGaussian
 )
 TrajectoryLimit = (
-    TrajectoryLimitSolverCaps
+    TrajectoryLimitSolverLimits
     | TrajectoryLimitPointBudget
     | TrajectoryLimitParticleLimit
+    | TrajectoryLimitUnknown
 )
 Transverse = TransverseSeparable | TransverseTwiss
 TwissProfile = Literal["gaussian", "kv"]
-Units = Literal["m"]
-Wall = Literal["grounded", "mirror"]
+WallInput = Literal["grounded", "mirror"]
 
+EngineErrorReply = ErrorEngineError
 EngineHelloOutput = Hello
-GeometriesCreateOutput = Geometry
-GeometriesCreateGeometryData = SerializedGeometryInput
-GeometriesGetOutput = GeometryWithData
-GeometriesListItem = Geometry
-GeometriesUpdateOutput = Geometry
-GeometriesUpdateGeometryData = SerializedGeometryInput
-ModelsCloneOutput = Model
+ModelsCheckDraft = Draft
+ModelsCheckKind = Literal["full", "field_only", "trace_only"]
+ModelsCheckParams = ParamsPatch
+ModelsCopyOutput = Model
+ModelsCopyRunInputsOutput = Model
 ModelsCreateOutput = Model
+ModelsCreateGeometry = SerializedGeometryInput
 ModelsCreateParams = IonOpticsParams
-ModelsCreateSimulatorType = Literal["ion_optics"]
-ModelsExportFileOutput = ExportedModelFile
 ModelsGetOutput = ModelWithCounts
-ModelsImportFileOutput = ImportedModelFile
+ModelsImportGeometryOutput = Model
+ModelsListOutput = ListPage
 ModelsListItem = Model
-ModelsListSimulatorType = Literal["ion_optics"]
-ModelsListTemplatesItem = Model
-ModelsRunsCreateOutput = Run
-ModelsRunsCreateKind = Literal["full", "field_only", "trace_only"]
-ModelsRunsCreateParams = IonOpticsParams
-ModelsRunsListItem = RunListItem
-ModelsRunsListStatus = Literal[
-    "queued",
-    "running",
-    "completed",
-    "not_within_tolerance",
-    "failed",
-    "cancelled",
-    "interrupted",
-]
-ModelsUpdateGeometry = MeshReplacement
-ModelsUpdateParams = IonOpticsParams
+ModelsSetGeometryOutput = Model
+ModelsSetGeometryGeometry = SerializedGeometryInput
+ModelsSetGeometryParams = IonOpticsParams
+ModelsSetParamsOutput = Model
+ModelsSetParamsParams = IonOpticsParams
+ModelsUpdateOutput = Model
+ModelsUpdateParams = ParamsPatch
+ModelsUpdatePreview = PreviewPatch
 ParticleListsGetOutput = ParticleList
-ParticleListsImportFileSpecies = Species
+ParticleListsImportFileSpecies = SpeciesInput
 ParticleListsListItem = ParticleList
 ProjectsCreateOutput = Project
 ProjectsGetOutput = ProjectWithCounts
 ProjectsListItem = Project
 ProjectsUpdateOutput = Project
-ResultsListItem = ResultItem
 RunsCancelOutput = Run
 RunsDeleteFilesOutput = Run
-RunsExportParticlesKind = Literal["final", "transmitted", "continuation"]
-RunsExportResultFileOutput = ExportedResultFile
-RunsExportResultFileName = Literal["result", "field", "state"]
+RunsExportParticlesKind = Literal["final", "exit", "continuation"]
 RunsGetOutput = RunDetail
+RunsGetResultItem = ResultItem
+RunsGetResultItemDetector = TransmissionRule
+RunsGetResultItemDistributions = ResultDistributions
+RunsGetResultItemLayout = ResultLayout
+RunsGetResultItemParticleEnds = ResultParticleEnds
+RunsGetResultItemQuantities = ResultQuantities
+RunsGetResultItemSummary = ResultSummary
+RunsGetResultItemTerminationCounts = TerminationStats
+RunsGetResultItemVerdict = Verdict
+RunsGetResultItemWarnings = ResultWarning
 RunsListItem = RunListEntry
-RunsListStatus = Literal[
-    "queued",
-    "running",
-    "completed",
-    "not_within_tolerance",
-    "failed",
-    "cancelled",
-    "interrupted",
-]
-RunsResultFilesItem = ResultFile
-RunsSetNoteOutput = Run
+RunsListFilesItem = ResultFile
+RunsStartOutput = Run
+RunsStartKind = Literal["full", "field_only", "trace_only"]
+RunsStartParams = ParamsPatch
+RunsUpdateOutput = Run
 
-PROTOCOL = 1
-PROTOCOL_SHA256 = "017d0b26e9799da6870de8d56c97c706f6adba8ca5e7b9632947aa666bf96550"
+PROTOCOL = 2
+PROTOCOL_MINOR = 0
+PROTOCOL_SHA256 = "4fe107bb21961d1a1ecc170ee5242482ccb29b12406bcdf8706ea98249406ca7"
 ERROR_CODES: dict[str, int] = {
-    "NOT_FOUND": 404,
-    "CONFLICT": 409,
-    "BAD_REQUEST": 400,
-    "INTERNAL_SERVER_ERROR": 500,
-    "NOT_IMPLEMENTED": 501,
-    "FORBIDDEN": 403,
+    "invalid": 400,
+    "not_found": 404,
+    "conflict": 409,
+    "forbidden": 403,
+    "internal": 500,
 }
 EXIT_CODES: dict[str, int] = {"clean": 0, "refused": 2, "unclean": 3}
 
 PROCEDURES: dict[str, tuple[type[BaseModel], type[BaseModel]]] = {
-    "geometries.create": (GeometriesCreateInput, Geometry),
-    "geometries.delete": (GeometriesDeleteInput, GeometriesDeleteOutput),
-    "geometries.exportScene": (GeometriesExportSceneInput, GeometriesExportSceneOutput),
-    "geometries.get": (GeometriesGetInput, GeometryWithData),
-    "geometries.list": (GeometriesListInput, GeometriesListOutput),
-    "geometries.update": (GeometriesUpdateInput, Geometry),
-    "models.clone": (ModelsCloneInput, Model),
+    "engine.get_protocol": (EngineGetProtocolInput, EngineGetProtocolOutput),
+    "models.check": (ModelsCheckInput, ModelsCheckOutput),
+    "models.copy": (ModelsCopyInput, Model),
+    "models.copy_run_inputs": (ModelsCopyRunInputsInput, Model),
     "models.create": (ModelsCreateInput, Model),
     "models.delete": (ModelsDeleteInput, ModelsDeleteOutput),
-    "models.exportFile": (ModelsExportFileInput, ExportedModelFile),
+    "models.export_file": (ModelsExportFileInput, ModelsExportFileOutput),
+    "models.export_scene": (ModelsExportSceneInput, ModelsExportSceneOutput),
     "models.get": (ModelsGetInput, ModelWithCounts),
-    "models.importFile": (ModelsImportFileInput, ImportedModelFile),
-    "models.list": (ModelsListInput, ModelsListOutput),
-    "models.listTemplates": (ModelsListTemplatesInput, ModelsListTemplatesOutput),
-    "models.runs.create": (ModelsRunsCreateInput, Run),
-    "models.runs.list": (ModelsRunsListInput, ModelsRunsListOutput),
-    "models.update": (ModelsUpdateInput, ModelsUpdateOutput),
-    "particleLists.exportFile": (
+    "models.get_geometry": (ModelsGetGeometryInput, ModelsGetGeometryOutput),
+    "models.import_file": (ModelsImportFileInput, ModelsImportFileOutput),
+    "models.import_geometry": (ModelsImportGeometryInput, Model),
+    "models.list": (ModelsListInput, ListPage),
+    "models.set_geometry": (ModelsSetGeometryInput, Model),
+    "models.set_params": (ModelsSetParamsInput, Model),
+    "models.set_voltage": (ModelsSetVoltageInput, ModelsSetVoltageOutput),
+    "models.update": (ModelsUpdateInput, Model),
+    "particle_lists.export_file": (
         ParticleListsExportFileInput,
         ParticleListsExportFileOutput,
     ),
-    "particleLists.get": (ParticleListsGetInput, ParticleList),
-    "particleLists.importFile": (
+    "particle_lists.get": (ParticleListsGetInput, ParticleList),
+    "particle_lists.import_file": (
         ParticleListsImportFileInput,
         ParticleListsImportFileOutput,
     ),
-    "particleLists.list": (ParticleListsListInput, ParticleListsListOutput),
+    "particle_lists.list": (ParticleListsListInput, ParticleListsListOutput),
     "projects.create": (ProjectsCreateInput, Project),
     "projects.delete": (ProjectsDeleteInput, ProjectsDeleteOutput),
     "projects.get": (ProjectsGetInput, ProjectWithCounts),
     "projects.list": (ProjectsListInput, ProjectsListOutput),
     "projects.update": (ProjectsUpdateInput, Project),
-    "results.list": (ResultsListInput, ResultsListOutput),
     "runs.cancel": (RunsCancelInput, Run),
     "runs.delete": (RunsDeleteInput, RunsDeleteOutput),
-    "runs.deleteFiles": (RunsDeleteFilesInput, Run),
-    "runs.exportParticles": (RunsExportParticlesInput, RunsExportParticlesOutput),
-    "runs.exportResultFile": (RunsExportResultFileInput, ExportedResultFile),
-    "runs.exportScene": (RunsExportSceneInput, RunsExportSceneOutput),
+    "runs.delete_files": (RunsDeleteFilesInput, Run),
+    "runs.export_field": (RunsExportFieldInput, RunsExportFieldOutput),
+    "runs.export_particles": (RunsExportParticlesInput, RunsExportParticlesOutput),
+    "runs.export_result": (RunsExportResultInput, RunsExportResultOutput),
+    "runs.export_scene": (RunsExportSceneInput, RunsExportSceneOutput),
     "runs.get": (RunsGetInput, RunDetail),
+    "runs.get_result": (RunsGetResultInput, RunsGetResultOutput),
     "runs.list": (RunsListInput, RunsListOutput),
-    "runs.resultFiles": (RunsResultFilesInput, RunsResultFilesOutput),
-    "runs.setNote": (RunsSetNoteInput, Run),
+    "runs.list_files": (RunsListFilesInput, RunsListFilesOutput),
+    "runs.start": (RunsStartInput, Run),
+    "runs.update": (RunsUpdateInput, Run),
 }
 
 EVENTS: dict[str, type[BaseModel]] = {
-    "run://updated": RunUpdated,
-    "solver://exited": SolverExited,
-    "solver://space-charge-pass": SpaceChargePassEvent,
-    "solver://started": StartedEvent,
+    "run.solver_exited": SolverExited,
+    "run.solver_started": StartedEvent,
+    "run.space_charge_pass": SpaceChargePassEvent,
+    "run.updated": RunUpdated,
 }
 
 __all__ = [
+    "AbsoluteTolerance",
+    "AlsoEntry",
     "AxisymWalls",
+    "AxisymWallsInput",
+    "Beam",
     "BeamGroup",
     "BeamGroups",
     "BoundingBox",
     "BoundingBoxInput",
-    "CallbackParams",
-    "Category",
-    "ChangeKind",
     "Coil",
     "CoilCircularLoop",
     "CoilHelmholtz",
@@ -2259,11 +2856,17 @@ __all__ = [
     "Coverage",
     "CoverageComplete",
     "CoveragePartial",
+    "CoverageUnknown",
+    "Detector",
+    "DetectorKind",
+    "DetectorParams",
     "DetectorPlane",
     "DirectionDistribution",
     "DirectionDistributionGaussian",
     "DirectionDistributionParallel",
     "DirectionDistributionUniformCone",
+    "Draft",
+    "Drag",
     "Edge",
     "EdgeInput",
     "EnergyDistribution",
@@ -2271,38 +2874,21 @@ __all__ = [
     "EnergyDistributionGaussian",
     "EnergyDistributionUniform",
     "EngineErrorBody",
+    "EngineErrorReply",
+    "EngineGetProtocolInput",
+    "EngineGetProtocolOutput",
     "EngineHelloOutput",
-    "EnsembleParams",
-    "ErrorCode",
-    "ErrorData",
-    "ErrorDataFileTaken",
-    "ErrorDataParentFieldGone",
-    "ErrorDataParticleList",
-    "ExportedModelFile",
-    "ExportedResultFile",
+    "ErrorAlsoEntry",
+    "ErrorEngineError",
+    "ExportPart",
     "Face",
     "FaceInput",
-    "GeometriesCreateGeometryData",
-    "GeometriesCreateInput",
-    "GeometriesCreateOutput",
-    "GeometriesDeleteInput",
-    "GeometriesDeleteOutput",
-    "GeometriesExportSceneInput",
-    "GeometriesExportSceneOutput",
-    "GeometriesGetInput",
-    "GeometriesGetOutput",
-    "GeometriesListInput",
-    "GeometriesListItem",
-    "GeometriesListOutput",
-    "GeometriesUpdateGeometryData",
-    "GeometriesUpdateInput",
-    "GeometriesUpdateOutput",
-    "Geometry",
+    "Faces",
     "GeometryImportSource",
     "GeometryImportSourceInput",
     "GeometryImportSourceStl",
     "GeometryImportSourceStlInput",
-    "GeometryWithData",
+    "GeometryImportSourceUnknown",
     "Group",
     "GroupColour",
     "GroupDistributions",
@@ -2311,10 +2897,11 @@ __all__ = [
     "GroupSourceDistribution",
     "GroupSourceParticleList",
     "GroupSummary",
+    "HeadlineNumber",
     "Hello",
     "Histogram",
     "Imported",
-    "ImportedModelFile",
+    "InitialStepS",
     "InputChange",
     "InputDiff",
     "InputRef",
@@ -2323,65 +2910,111 @@ __all__ = [
     "InputRefOther",
     "InputRefProvenance",
     "InputRefSetting",
+    "InputRefUnknown",
     "InputRefVoltage",
+    "Integrator",
     "IntegratorParams",
     "IonOpticsParams",
-    "ListRefusal",
-    "ListRefusalCode",
-    "LiveTuningParams",
+    "KeptNotice",
+    "ListPage",
+    "MagneticField",
     "MagneticFieldParams",
-    "Mechanics",
-    "MeshReplacement",
-    "MirrorMode",
-    "Missing",
+    "MaxIterations",
+    "MaxPasses",
+    "MaxStepS",
+    "MaxSteps",
+    "MaxTimeS",
+    "MechanicsInput",
+    "MeshStatus",
+    "MinStepS",
     "MissingPart",
     "Model",
+    "Model1",
+    "Model2",
+    "ModelNotice",
+    "ModelNoticeOuterBoundaryChanged",
+    "ModelNoticeRemovedSetting",
+    "ModelNoticeUnknown",
     "ModelWithCounts",
-    "ModelsCloneInput",
-    "ModelsCloneOutput",
+    "ModelsCheckDraft",
+    "ModelsCheckInput",
+    "ModelsCheckKind",
+    "ModelsCheckOutput",
+    "ModelsCheckParams",
+    "ModelsCopyInput",
+    "ModelsCopyOutput",
+    "ModelsCopyRunInputsInput",
+    "ModelsCopyRunInputsOutput",
+    "ModelsCreateGeometry",
     "ModelsCreateInput",
     "ModelsCreateOutput",
     "ModelsCreateParams",
-    "ModelsCreateSimulatorType",
     "ModelsDeleteInput",
     "ModelsDeleteOutput",
     "ModelsExportFileInput",
     "ModelsExportFileOutput",
+    "ModelsExportSceneInput",
+    "ModelsExportSceneOutput",
+    "ModelsGetGeometryInput",
+    "ModelsGetGeometryOutput",
     "ModelsGetInput",
     "ModelsGetOutput",
     "ModelsImportFileInput",
     "ModelsImportFileOutput",
+    "ModelsImportGeometryInput",
+    "ModelsImportGeometryOutput",
     "ModelsListInput",
     "ModelsListItem",
     "ModelsListOutput",
-    "ModelsListSimulatorType",
-    "ModelsListTemplatesInput",
-    "ModelsListTemplatesItem",
-    "ModelsListTemplatesOutput",
-    "ModelsRunsCreateInput",
-    "ModelsRunsCreateKind",
-    "ModelsRunsCreateOutput",
-    "ModelsRunsCreateParams",
-    "ModelsRunsListInput",
-    "ModelsRunsListItem",
-    "ModelsRunsListOutput",
-    "ModelsRunsListStatus",
-    "ModelsUpdateGeometry",
+    "ModelsSetGeometryGeometry",
+    "ModelsSetGeometryInput",
+    "ModelsSetGeometryOutput",
+    "ModelsSetGeometryParams",
+    "ModelsSetParamsInput",
+    "ModelsSetParamsOutput",
+    "ModelsSetParamsParams",
+    "ModelsSetVoltageInput",
+    "ModelsSetVoltageOutput",
     "ModelsUpdateInput",
     "ModelsUpdateOutput",
     "ModelsUpdateParams",
+    "ModelsUpdatePreview",
+    "NFieldParticles",
+    "NPointsR",
+    "NPointsX",
+    "NPointsY",
+    "NPointsZ",
+    "NSegments",
     "Note",
     "NoteNotTraced",
     "NoteTracedInFieldOf",
-    "Outcome",
+    "NoteUnknown",
+    "NoticeKind",
+    "Numeric",
     "OuterBoundary",
+    "OuterBoundary1",
+    "OuterBoundary2",
+    "OuterBoundary3",
+    "OuterBoundary4",
+    "OuterBoundary5",
+    "OuterBoundary6",
+    "OuterBoundary7",
+    "OuterBoundary8",
     "OuterBoundaryGroundedBox",
+    "OuterBoundaryGroundedBoxInput",
     "OuterBoundaryGroundedTube",
+    "OuterBoundaryGroundedTubeInput",
+    "OuterBoundaryInput",
     "OuterBoundaryOpen",
+    "OuterBoundaryOpenInput",
+    "OuterBoundaryUnknown",
     "OuterBoundaryWalls",
-    "ParentFieldGone",
+    "OuterBoundaryWallsInput",
+    "ParamsPatch",
     "ParticleAsset",
-    "ParticleExportKind",
+    "ParticleEndRow",
+    "ParticleEnds",
+    "ParticleExportKindInput",
     "ParticleList",
     "ParticleListsExportFileInput",
     "ParticleListsExportFileOutput",
@@ -2399,6 +3032,8 @@ __all__ = [
     "PositionDistributionLine",
     "PositionDistributionPoint",
     "PositionDistributionRectangle",
+    "Preview",
+    "PreviewPatch",
     "Project",
     "ProjectWithCounts",
     "ProjectsCreateInput",
@@ -2412,35 +3047,42 @@ __all__ = [
     "ProjectsListOutput",
     "ProjectsUpdateInput",
     "ProjectsUpdateOutput",
-    "ProvenanceField",
-    "Quantity",
+    "QuadratureOrder",
+    "QuantityAbsent",
+    "QuantityInfo",
+    "RadialAperture",
     "RadialApertureParams",
     "ReferenceRay",
+    "ReferenceRay1",
+    "ReferenceRay2",
+    "ReferenceRay3",
+    "ReferenceRay4",
     "ReferenceRayFixed",
     "ReferenceRayFollowGroup",
+    "RelativeTolerance",
+    "RemovedKey",
+    "Reproduction",
+    "Resolution",
     "ResultDistributions",
-    "ResultDomain",
     "ResultFile",
-    "ResultFileName",
     "ResultItem",
+    "ResultLayout",
+    "ResultParticleEnds",
+    "ResultQuantities",
     "ResultSummary",
     "ResultWarning",
-    "ResultWarningSeverity",
-    "ResultWarningSource",
     "ResultWarningSummary",
-    "ResultsListInput",
-    "ResultsListItem",
-    "ResultsListOutput",
-    "RetiredSpaceChargeParams",
     "RfDriveParams",
     "Run",
     "RunChanges",
+    "RunCheck",
+    "RunCostText",
     "RunDetail",
-    "RunKind",
+    "RunKindInput",
+    "RunLimits",
     "RunListEntry",
-    "RunListItem",
-    "RunStatus",
-    "RunTransmission",
+    "RunSolver",
+    "RunStatusInput",
     "RunUpdated",
     "RunsCancelInput",
     "RunsCancelOutput",
@@ -2448,25 +3090,41 @@ __all__ = [
     "RunsDeleteFilesOutput",
     "RunsDeleteInput",
     "RunsDeleteOutput",
+    "RunsExportFieldInput",
+    "RunsExportFieldOutput",
     "RunsExportParticlesInput",
     "RunsExportParticlesKind",
     "RunsExportParticlesOutput",
-    "RunsExportResultFileInput",
-    "RunsExportResultFileName",
-    "RunsExportResultFileOutput",
+    "RunsExportResultInput",
+    "RunsExportResultOutput",
     "RunsExportSceneInput",
     "RunsExportSceneOutput",
     "RunsGetInput",
     "RunsGetOutput",
+    "RunsGetResultInput",
+    "RunsGetResultItem",
+    "RunsGetResultItemDetector",
+    "RunsGetResultItemDistributions",
+    "RunsGetResultItemLayout",
+    "RunsGetResultItemParticleEnds",
+    "RunsGetResultItemQuantities",
+    "RunsGetResultItemSummary",
+    "RunsGetResultItemTerminationCounts",
+    "RunsGetResultItemVerdict",
+    "RunsGetResultItemWarnings",
+    "RunsGetResultOutput",
+    "RunsListFilesInput",
+    "RunsListFilesItem",
+    "RunsListFilesOutput",
     "RunsListInput",
     "RunsListItem",
     "RunsListOutput",
-    "RunsListStatus",
-    "RunsResultFilesInput",
-    "RunsResultFilesItem",
-    "RunsResultFilesOutput",
-    "RunsSetNoteInput",
-    "RunsSetNoteOutput",
+    "RunsStartInput",
+    "RunsStartKind",
+    "RunsStartOutput",
+    "RunsStartParams",
+    "RunsUpdateInput",
+    "RunsUpdateOutput",
     "SceneBounds",
     "SceneElectrode",
     "SceneField",
@@ -2476,28 +3134,25 @@ __all__ = [
     "ShapedSlit",
     "ShapedSlitAnnulus",
     "ShapedSlitBand",
-    "Side",
-    "SimulatorType",
+    "ShapedSlitUnknown",
+    "Solver",
     "SolverExited",
+    "SolverKind",
     "SolverParams",
     "SolverResolution",
-    "SolverType",
     "SourceFrame",
-    "SpaceChargeMark",
+    "SpaceCharge",
     "SpaceChargeModel",
     "SpaceChargeModelMeanField",
     "SpaceChargeParams",
     "SpaceChargePassEvent",
-    "SpaceChargeSection",
-    "SpaceChargeStatus",
     "Species",
+    "SpeciesInput",
     "SpotAxis",
+    "SpotStdXyzM",
     "StartedEvent",
-    "StlMode",
-    "Symmetry",
-    "SymmetryParams",
-    "TargetParams",
-    "TargetType",
+    "StatisticQuantities",
+    "SymmetryInput",
     "TerminationStats",
     "TimeDistribution",
     "TimeDistributionFixed",
@@ -2506,7 +3161,9 @@ __all__ = [
     "TrajectoryLimit",
     "TrajectoryLimitParticleLimit",
     "TrajectoryLimitPointBudget",
-    "TrajectoryLimitSolverCaps",
+    "TrajectoryLimitSolverLimits",
+    "TrajectoryLimitUnknown",
+    "TrajectoryStepInterval",
     "TransmissionCurve",
     "TransmissionRule",
     "Transverse",
@@ -2514,10 +3171,10 @@ __all__ = [
     "TransverseTwiss",
     "TwissPlane",
     "TwissProfile",
-    "UnitFieldsParams",
-    "Units",
+    "Verdict",
+    "VerdictReason",
     "Vertex",
     "VertexInput",
     "ViscousDragParams",
-    "Wall",
+    "WallInput",
 ]

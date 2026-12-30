@@ -15,7 +15,6 @@ import pytest
 
 from ionforge.desktop import (
     SUPPORTED_PROTOCOLS,
-    BadRequestError,
     ConflictError,
     Engine,
     EngineCallError,
@@ -23,7 +22,8 @@ from ionforge.desktop import (
     EngineExited,
     EngineTimeout,
     ForbiddenError,
-    InternalServerError,
+    InternalError,
+    InvalidError,
     LibraryBusy,
     NotFoundError,
     ProtocolMismatch,
@@ -123,37 +123,30 @@ def test_other_refusal_raises_engine_exited(start_fake: StartFake) -> None:
 @pytest.mark.parametrize(
     ("code", "cls"),
     [
-        ("BAD_REQUEST", BadRequestError),
-        ("FORBIDDEN", ForbiddenError),
-        ("NOT_FOUND", NotFoundError),
-        ("CONFLICT", ConflictError),
-        ("INTERNAL_SERVER_ERROR", InternalServerError),
-        ("NOT_IMPLEMENTED", EngineCallError),
+        ("invalid", InvalidError),
+        ("forbidden", ForbiddenError),
+        ("not_found", NotFoundError),
+        ("conflict", ConflictError),
+        ("internal", InternalError),
     ],
 )
 def test_error_codes_map_to_exceptions(
     start_fake: StartFake, code: str, cls: type[EngineCallError]
 ) -> None:
     engine = start_fake()
-    data = {"fileTaken": True}
+    data = {"file_taken": True}
     with pytest.raises(cls) as info:
         engine.call("fake.error", {"code": code, "message": "nope", "data": data})
     assert type(info.value) is cls
     assert info.value.code == code
     assert info.value.message == "nope"
-    assert info.value.path == "fake.error"
+    assert info.value.procedure == "fake.error"
     assert info.value.data == data
-    assert (
-        info.value.status
-        == {
-            "BAD_REQUEST": 400,
-            "FORBIDDEN": 403,
-            "NOT_FOUND": 404,
-            "CONFLICT": 409,
-            "INTERNAL_SERVER_ERROR": 500,
-            "NOT_IMPLEMENTED": 501,
-        }[code]
-    )
+    assert info.value.reason == "input.invalid"
+    assert info.value.path is None
+    assert info.value.hint is None
+    assert info.value.also == []
+    assert not hasattr(info.value, "status")
 
 
 def test_call_timeout_and_late_reply_is_dropped(start_fake: StartFake) -> None:

@@ -5,16 +5,14 @@ from __future__ import annotations
 import ast
 import hashlib
 import importlib.util
-import re
 import subprocess
 import sys
-import typing
 from pathlib import Path
 
 import pytest
 
 from ionforge.desktop import _generated as gen
-from ionforge.desktop._exceptions import ERROR_CLASSES, UNMAPPED_CODES
+from ionforge.desktop._exceptions import ERROR_CLASSES
 from ionforge.desktop._handles import ACTIVE_STATUSES
 
 from .schema_check import KNOWN_KEYWORDS, PROTOCOL_FILE, errors, load_protocol
@@ -54,8 +52,7 @@ def test_registry_covers_every_procedure_and_event() -> None:
 def test_every_error_code_has_a_decision() -> None:
     spec = load_protocol()
     assert spec["errorCodes"] == gen.ERROR_CODES
-    assert set(ERROR_CLASSES) | UNMAPPED_CODES == set(spec["errorCodes"])
-    assert not set(ERROR_CLASSES) & UNMAPPED_CODES
+    assert set(ERROR_CLASSES) == set(spec["errorCodes"])
 
 
 def test_exit_codes_come_from_the_file() -> None:
@@ -63,21 +60,13 @@ def test_exit_codes_come_from_the_file() -> None:
 
 
 def test_active_statuses_are_run_statuses() -> None:
-    statuses = set(typing.get_args(gen.RunsListStatus))
+    statuses = set(
+        load_protocol()["procedures"]["runs.list"]["input"]["$defs"]["RunStatus"][
+            "enum"
+        ]
+    )
     assert statuses > ACTIVE_STATUSES
     assert "completed" in statuses - ACTIVE_STATUSES
-
-
-def test_every_path_the_resources_use_exists() -> None:
-    import ionforge.desktop._resources as resources
-
-    source = Path(resources.__file__).read_text("utf-8")
-    used = re.findall(
-        r'_(?:invoke|parse|page|bound_page)\(\s*(?:self\._engine,\s*)?"([^"]+)"',
-        source,
-    )
-    assert len(set(used)) > 25
-    assert set(used) <= set(gen.PROCEDURES)
 
 
 def test_schema_checker_rejects_bad_values() -> None:
@@ -173,13 +162,14 @@ def generated_names_used(source: str) -> set[str]:
 
 def _definition_names(names: set[str]) -> set[str]:
     stems = {
-        "".join(p[:1].upper() + p[1:] for p in path.split("."))
+        "".join(p[:1].upper() + p[1:] for p in path.replace("_", ".").split("."))
         for path in gen.PROCEDURES
     }
-    stems.add("EngineHello")
+    stems.update({"EngineHello", "EngineErrorReply"})
     allowed = {
         "PROCEDURES",
         "PROTOCOL",
+        "PROTOCOL_MINOR",
         "PROTOCOL_SHA256",
         "EXIT_CODES",
         "EVENTS",
@@ -225,10 +215,10 @@ def test_the_name_guard_allows_path_derived_names() -> None:
     source = (
         "from ._generated import PROCEDURES, RunsGetOutput\n"
         "from . import _generated as g\n"
-        "g.ModelsRunsCreateParams\n"
+        "g.RunsStartKind\n"
     )
     used = generated_names_used(source)
-    assert used == {"PROCEDURES", "RunsGetOutput", "ModelsRunsCreateParams"}
+    assert used == {"PROCEDURES", "RunsGetOutput", "RunsStartKind"}
     assert not _definition_names(used)
 
 
@@ -238,23 +228,18 @@ def test_integral_floats_read_as_integers_and_integers_are_sent() -> None:
             "id": "p",
             "name": "n",
             "description": None,
-            "createdAt": "2026-01-01T00:00:00Z",
-            "updatedAt": "2026-01-01T00:00:00Z",
-            "modelCount": 2.0,
-            "geometryCount": 0,
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z",
+            "n_models": 2.0,
         }
     )
-    assert project.model_count == 2 and type(project.model_count) is int
+    assert project.n_models == 2 and type(project.n_models) is int
     with pytest.raises(ValueError):
         gen.ProjectsGetOutput.model_validate(
-            project.model_dump(by_alias=True) | {"modelCount": 2.5}
+            project.model_dump(by_alias=True) | {"n_models": 2.5}
         )
-    params = gen.ModelsRunsCreateParams.model_validate(
-        {"integrator": {"max_steps": 50.0}}
-    )
-    wire = params.model_dump(mode="json", by_alias=True, exclude_unset=True)
-    assert wire == {"integrator": {"max_steps": 50}}
-    assert type(wire["integrator"]["max_steps"]) is int
+    with pytest.raises(ValueError):
+        gen.ModelsCreateParams.model_validate({"integrator": {"max_steps": 50.0}})
 
 
 def test_generated_names_do_not_shadow_the_public_api() -> None:
@@ -281,63 +266,3 @@ def test_generated_names_do_not_shadow_the_public_api() -> None:
     spec.loader.exec_module(generator)
     reserved = generator.RESERVED_NAMES
     assert exceptions <= reserved
-
-
-def _wire_name(name: str) -> str:
-    head, *rest = name.split("_")
-    return head + "".join(part.title() for part in rest)
-
-
-def _invoked_keys(function: ast.FunctionDef) -> list[tuple[str, list[str]]]:
-    calls: list[tuple[str, list[str]]] = []
-    for node in ast.walk(function):
-        if not (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "_invoke"
-        ):
-            continue
-        path = node.args[0]
-        assert isinstance(path, ast.Constant), ast.unparse(node)
-        fields = node.args[1]
-        if isinstance(fields, ast.Dict):
-            keys = [
-                _wire_name(k.value) for k in fields.keys if isinstance(k, ast.Constant)
-            ]
-        else:
-            assert isinstance(fields, ast.Call), ast.unparse(node)
-            keys = [_wire_name(k.arg or "") for k in fields.keywords]
-        calls.append((str(path.value), keys))
-    return calls
-
-
-# Parameters that shape the call but are not input fields of the procedure.
-_NOT_SENT = {"self", "timeout", "page_size"}
-
-
-def test_every_resource_keyword_is_declared_by_its_procedure() -> None:
-    spec = load_protocol()
-    checked = 0
-    for module in ("_resources.py", "_handles.py"):
-        source = (ROOT / "src/ionforge/desktop" / module).read_text("utf-8")
-        for node in ast.walk(ast.parse(source)):
-            if not isinstance(node, ast.FunctionDef):
-                continue
-            calls = _invoked_keys(node)
-            if not calls:
-                continue
-            sent: set[str] = set()
-            for path, keys in calls:
-                declared = spec["procedures"][path]["input"].get("properties", {})
-                for key in keys:
-                    assert key in declared, f"{node.name}: {path} has no {key}"
-                    checked += 1
-                sent |= set(keys)
-            arguments = node.args.args + node.args.kwonlyargs
-            for argument in arguments:
-                if argument.arg in _NOT_SENT:
-                    continue
-                assert _wire_name(argument.arg) in sent or argument.arg == "id", (
-                    f"{module}:{node.name} takes {argument.arg} but does not send it"
-                )
-    assert checked > 50

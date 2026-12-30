@@ -16,15 +16,15 @@ law and birth-time law::
         Group(
             name="Ar+",
             source=Distribution(
-                species=Species(mass_amu=39.948, charge_number=1),
+                species=Species(mass_u=39.948, charge_number=1),
                 n_particles=1000,
-                frame=Frame(origin=[0, 0, -0.015], axis=[0, 0, 1], u=[1, 0, 0]),
+                frame=Frame(origin_m=[0, 0, -0.015], axis=[0, 0, 1], u=[1, 0, 0]),
                 transverse=Separable(
-                    position=Disk(radius=0.5e-3),
-                    direction=GaussianDirection.from_fwhm_deg(2.0),
+                    position=Disk(radius_m=0.5e-3),
+                    direction=GaussianDirection.from_fwhm_rad(0.035),
                 ),
-                energy=GaussianEnergy(centre_ev=1000.0, fwhm_ev=0.5),
-                time=FixedTime(t_s=0.0),
+                energy=GaussianEnergy(center_ev=1000.0, fwhm_ev=0.5),
+                time=FixedTime(value_s=0.0),
             ),
         ),
     ])
@@ -33,20 +33,20 @@ law and birth-time law::
 Units are SI: lengths in m, times in s, currents in A. Energies are in eV and
 are the kinetic energy of one particle (they do not scale with the charge).
 Masses are in atomic mass units, charges in elementary charges and angles in
-degrees. A name ending in ``_u``, ``_v`` or ``_uvw`` is in the local source
+radians. A name ending in ``_u``, ``_v`` or ``_uvw`` is in the local source
 frame (see :class:`Frame`).
 
 Every builder checks its values when it is made and raises :class:`BeamError`,
 which names the field, for any value the engine would refuse.
 
 A law may have zero width (a ``GaussianEnergy`` with ``fwhm_ev=0``, a ``Disk``
-with ``radius=0``): a model keeps the kind that was chosen, and the app runs
+with ``radius_m=0``): a model keeps the kind that was chosen, and the app runs
 it as the exact kind (``FixedEnergy``, ``Point``). The wire form of a run has
 one spelling for one meaning, so ``to_wire`` refuses a zero-width form and
 names the exact kind to use.
 
 Output follows one rule. A key that has a default (``revolve`` false,
-``Disk.inner_radius`` 0, ``GaussianPosition.sigma_w`` 0) is always written. A
+``Disk.inner_radius_m`` 0, ``GaussianPosition.std_w_m`` 0) is always written. A
 key that can be unset (``current_a``, ``current_a_per_m``, ``max_rows``) is
 written only when it is set, and is never written as ``null``. ``None`` means
 unset; a ``None`` for a key that cannot be unset is refused. ``seed`` has no
@@ -85,7 +85,7 @@ __all__ = [
     "GaussianPosition",
     "GaussianTime",
     "Group",
-    "GroupColour",
+    "GroupColor",
     "Line",
     "Parallel",
     "ParticleListSource",
@@ -127,12 +127,12 @@ _COLLINEAR = 1e-6
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _GROUP_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
-GroupColour = Literal[
+GroupColor = Literal[
     "orange", "sky_blue", "green", "yellow", "blue", "vermilion", "pink"
 ]
-"""The colours a beam group can have in the app (``Group.colour``)."""
+"""The colours a beam group can have in the app (``Group.color``)."""
 
-_COLOURS: tuple[str, ...] = get_args(GroupColour)
+_COLOURS: tuple[str, ...] = get_args(GroupColor)
 
 
 class BeamError(ValueError):
@@ -140,7 +140,7 @@ class BeamError(ValueError):
 
     Attributes:
         path: Where the value is, as dotted keys below the object being built
-            (``"radius"``, ``"groups[1].name"``). An empty path is the object
+            (``"radius_m"``, ``"groups[1].name"``). An empty path is the object
             itself. :meth:`Beam.from_wire` gives the full path from ``beam``.
         reason: What is wrong.
     """
@@ -231,23 +231,23 @@ class Point:
 class Line:
     """Uniform along a segment through the origin.
 
-    A particle starts at ``s * half_extent_uvw`` with ``s`` uniform in
+    A particle starts at ``s * half_extent_m`` with ``s`` uniform in
     ``[-1, 1]``.
 
     Args:
-        half_extent_uvw: Half the segment, as ``(u, v, w)`` in the source
+        half_extent_m: Half the segment, as ``(u, v, w)`` in the source
             frame, m.
     """
 
-    half_extent_uvw: Sequence[float]
+    half_extent_m: Sequence[float]
 
     def __post_init__(self) -> None:
-        extent = _vector("half_extent_uvw", self.half_extent_uvw, (3,))
-        _set(self, half_extent_uvw=extent)
+        extent = _vector("half_extent_m", self.half_extent_m, (3,))
+        _set(self, half_extent_m=extent)
 
     def _zero(self) -> tuple[str, str] | None:
-        if not any(self.half_extent_uvw):
-            return "half_extent_uvw", "must not be all zero; use Point"
+        if not any(self.half_extent_m):
+            return "half_extent_m", "must not be all zero; use Point"
         return None
 
     def to_wire(self) -> dict[str, Any]:
@@ -255,7 +255,7 @@ class Line:
         return _law(self, model=False)
 
     def _out(self) -> dict[str, Any]:
-        return {"kind": "line", "half_extent_uvw": list(self.half_extent_uvw)}
+        return {"kind": "line", "half_extent_m": list(self.half_extent_m)}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -263,30 +263,30 @@ class Disk:
     """Uniform in area over a disk or an annulus in the ``(u, v)`` plane.
 
     Args:
-        radius: Outer radius, m. ``>= 0``.
-        inner_radius: Inner radius, m. ``0 <= inner_radius < radius``, or 0
-            with a radius of 0.
+        radius_m: Outer radius, m. ``>= 0``.
+        inner_radius_m: Inner radius, m. ``0 <= inner_radius_m < radius_m``, or 0
+            with a ``radius_m`` of 0.
     """
 
-    radius: float
-    inner_radius: float = 0.0
+    radius_m: float
+    inner_radius_m: float = 0.0
 
     def __post_init__(self) -> None:
-        radius = _real("radius", self.radius)
-        inner = _real("inner_radius", self.inner_radius)
-        if not radius >= 0:
-            raise BeamError("radius", f"must be >= 0, got {radius!r}")
+        radius_m = _real("radius_m", self.radius_m)
+        inner = _real("inner_radius_m", self.inner_radius_m)
+        if not radius_m >= 0:
+            raise BeamError("radius_m", f"must be >= 0, got {radius_m!r}")
         if not inner >= 0:
-            raise BeamError("inner_radius", f"must be >= 0, got {inner!r}")
-        if not inner < radius and (radius, inner) != (0.0, 0.0):
+            raise BeamError("inner_radius_m", f"must be >= 0, got {inner!r}")
+        if not inner < radius_m and (radius_m, inner) != (0.0, 0.0):
             raise BeamError(
-                "inner_radius", f"must be < radius ({radius!r}), got {inner!r}"
+                "inner_radius_m", f"must be < radius_m ({radius_m!r}), got {inner!r}"
             )
-        _set(self, radius=radius, inner_radius=inner)
+        _set(self, radius_m=radius_m, inner_radius_m=inner)
 
     def _zero(self) -> tuple[str, str] | None:
-        if self.radius == 0:
-            return "radius", "must be > 0, got 0.0; use Point"
+        if self.radius_m == 0:
+            return "radius_m", "must be > 0, got 0.0; use Point"
         return None
 
     def to_wire(self) -> dict[str, Any]:
@@ -296,8 +296,8 @@ class Disk:
     def _out(self) -> dict[str, Any]:
         return {
             "kind": "disk",
-            "radius": self.radius,
-            "inner_radius": self.inner_radius,
+            "radius_m": self.radius_m,
+            "inner_radius_m": self.inner_radius_m,
         }
 
 
@@ -306,16 +306,16 @@ class Rectangle:
     """Uniform over a rectangle in the ``(u, v)`` plane.
 
     Args:
-        half_width_u: Half width along ``u``, m. ``>= 0``.
-        half_width_v: Half width along ``v``, m. ``>= 0``.
+        half_width_u_m: Half width along ``u``, m. ``>= 0``.
+        half_width_v_m: Half width along ``v``, m. ``>= 0``.
     """
 
-    half_width_u: float
-    half_width_v: float
+    half_width_u_m: float
+    half_width_v_m: float
 
     def __post_init__(self) -> None:
         values = {}
-        for name in ("half_width_u", "half_width_v"):
+        for name in ("half_width_u_m", "half_width_v_m"):
             value = _real(name, getattr(self, name))
             if not value >= 0:
                 raise BeamError(name, f"must be >= 0, got {value!r}")
@@ -323,7 +323,7 @@ class Rectangle:
         _set(self, **values)
 
     def _zero(self) -> tuple[str, str] | None:
-        for name in ("half_width_u", "half_width_v"):
+        for name in ("half_width_u_m", "half_width_v_m"):
             if getattr(self, name) == 0:
                 return name, "must be > 0, got 0.0; use Line or Point"
         return None
@@ -335,8 +335,8 @@ class Rectangle:
     def _out(self) -> dict[str, Any]:
         return {
             "kind": "rectangle",
-            "half_width_u": self.half_width_u,
-            "half_width_v": self.half_width_v,
+            "half_width_u_m": self.half_width_u_m,
+            "half_width_v_m": self.half_width_v_m,
         }
 
 
@@ -345,18 +345,18 @@ class GaussianPosition:
     """Independent normal offsets along ``u``, ``v`` and ``w``. Not truncated.
 
     Args:
-        sigma_u: Standard deviation along ``u``, m. ``>= 0``.
-        sigma_v: Standard deviation along ``v``, m. ``>= 0``.
-        sigma_w: Standard deviation along ``w``, m. ``>= 0``.
+        std_u_m: Standard deviation along ``u``, m. ``>= 0``.
+        std_v_m: Standard deviation along ``v``, m. ``>= 0``.
+        std_w_m: Standard deviation along ``w``, m. ``>= 0``.
     """
 
-    sigma_u: float
-    sigma_v: float
-    sigma_w: float = 0.0
+    std_u_m: float
+    std_v_m: float
+    std_w_m: float = 0.0
 
     def __post_init__(self) -> None:
         values = {}
-        for name in ("sigma_u", "sigma_v", "sigma_w"):
+        for name in ("std_u_m", "std_v_m", "std_w_m"):
             value = _real(name, getattr(self, name))
             if not value >= 0:
                 raise BeamError(name, f"must be >= 0, got {value!r}")
@@ -364,7 +364,7 @@ class GaussianPosition:
         _set(self, **values)
 
     def _zero(self) -> tuple[str, str] | None:
-        if not (self.sigma_u or self.sigma_v or self.sigma_w):
+        if not (self.std_u_m or self.std_v_m or self.std_w_m):
             return "", "at least one sigma must be > 0; use Point"
         return None
 
@@ -375,9 +375,9 @@ class GaussianPosition:
     def _out(self) -> dict[str, Any]:
         return {
             "kind": "gaussian",
-            "sigma_u": self.sigma_u,
-            "sigma_v": self.sigma_v,
-            "sigma_w": self.sigma_w,
+            "std_u_m": self.std_u_m,
+            "std_v_m": self.std_v_m,
+            "std_w_m": self.std_w_m,
         }
 
 
@@ -401,44 +401,44 @@ class GaussianDirection:
     """A round normal spread of direction, exact in slopes.
 
     The two transverse slopes ``v_u / v_w`` and ``v_v / v_w`` are independent
-    normals with standard deviation ``sigma_slope``. Every direction points
+    normals with standard deviation ``slope_std``. Every direction points
     into the forward half space.
 
     Args:
-        sigma_slope: Standard deviation of each slope, no unit.
-            ``0 <= sigma_slope <= 1``.
+        slope_std: Standard deviation of each slope, no unit.
+            ``0 <= slope_std <= 1``.
     """
 
-    sigma_slope: float
+    slope_std: float
 
     def __post_init__(self) -> None:
-        value = _real("sigma_slope", self.sigma_slope)
+        value = _real("slope_std", self.slope_std)
         if not 0 <= value <= 1:
-            raise BeamError("sigma_slope", f"must be in [0, 1], got {value!r}")
-        _set(self, sigma_slope=value)
+            raise BeamError("slope_std", f"must be in [0, 1], got {value!r}")
+        _set(self, slope_std=value)
 
     def _zero(self) -> tuple[str, str] | None:
-        if self.sigma_slope == 0:
-            return "sigma_slope", "must be > 0, got 0.0; use Parallel"
+        if self.slope_std == 0:
+            return "slope_std", "must be > 0, got 0.0; use Parallel"
         return None
 
     @classmethod
-    def from_fwhm_deg(cls, fwhm_deg: float) -> GaussianDirection:
-        """Build from a small-angle FWHM of the projected angle, in degrees.
+    def from_fwhm_rad(cls, fwhm_rad: float) -> GaussianDirection:
+        """Build from a small-angle FWHM of the projected angle, in radians.
 
-        ``sigma_slope = (fwhm_deg * pi / 180) / FWHM_PER_SIGMA``. This is the
+        ``slope_std = fwhm_rad / FWHM_PER_SIGMA``. This is the
         small-angle limit: for a wide spread the FWHM of the projected angle
-        is not a simple function of ``sigma_slope``.
+        is not a simple function of ``slope_std``.
         """
-        fwhm = _real("fwhm_deg", fwhm_deg)
-        return cls(sigma_slope=(fwhm * math.pi / 180.0) / FWHM_PER_SIGMA)
+        fwhm = _real("fwhm_rad", fwhm_rad)
+        return cls(slope_std=fwhm / FWHM_PER_SIGMA)
 
     def to_wire(self) -> dict[str, Any]:
         """The wire object. Refuses a zero-width form (see the module text)."""
         return _law(self, model=False)
 
     def _out(self) -> dict[str, Any]:
-        return {"kind": "gaussian", "sigma_slope": self.sigma_slope}
+        return {"kind": "gaussian", "slope_std": self.slope_std}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -446,21 +446,21 @@ class UniformCone:
     """Directions uniform in solid angle inside a cone about ``w``.
 
     Args:
-        half_angle_deg: Half angle of the cone, degrees.
-            ``0 <= half_angle_deg <= 90``.
+        half_angle_rad: Half angle of the cone, radians.
+            ``0 <= half_angle_rad <= math.pi / 2``.
     """
 
-    half_angle_deg: float
+    half_angle_rad: float
 
     def __post_init__(self) -> None:
-        value = _real("half_angle_deg", self.half_angle_deg)
-        if not 0 <= value <= 90:
-            raise BeamError("half_angle_deg", f"must be in [0, 90], got {value!r}")
-        _set(self, half_angle_deg=value)
+        value = _real("half_angle_rad", self.half_angle_rad)
+        if not 0 <= value <= math.pi / 2:
+            raise BeamError("half_angle_rad", f"must be in [0, pi/2], got {value!r}")
+        _set(self, half_angle_rad=value)
 
     def _zero(self) -> tuple[str, str] | None:
-        if self.half_angle_deg == 0:
-            return "half_angle_deg", "must be > 0, got 0.0; use Parallel"
+        if self.half_angle_rad == 0:
+            return "half_angle_rad", "must be > 0, got 0.0; use Parallel"
         return None
 
     def to_wire(self) -> dict[str, Any]:
@@ -468,7 +468,7 @@ class UniformCone:
         return _law(self, model=False)
 
     def _out(self) -> dict[str, Any]:
-        return {"kind": "uniform_cone", "half_angle_deg": self.half_angle_deg}
+        return {"kind": "uniform_cone", "half_angle_rad": self.half_angle_rad}
 
 
 Position = Point | Line | Disk | Rectangle | GaussianPosition
@@ -520,27 +520,27 @@ class TwissPlane:
     Args:
         alpha: Twiss alpha, no unit. Finite.
         beta_m: Twiss beta, m. Greater than 0.
-        emittance_rms: RMS geometric emittance, m rad. Greater than 0.
+        emittance_rms_m_rad: RMS geometric emittance, m rad. Greater than 0.
     """
 
     alpha: float
     beta_m: float
-    emittance_rms: float
+    emittance_rms_m_rad: float
     _basis: str = field(init=False, default="rms", repr=False, compare=False)
 
     def __post_init__(self) -> None:
         alpha = _real("alpha", self.alpha)
         beta = _real("beta_m", self.beta_m)
-        eps = _real("emittance_rms", self.emittance_rms)
+        eps = _real("emittance_rms_m_rad", self.emittance_rms_m_rad)
         if not beta > 0:
             raise BeamError("beta_m", f"must be > 0, got {beta!r}")
         if not eps > 0:
-            raise BeamError("emittance_rms", f"must be > 0, got {eps!r}")
-        _set(self, alpha=alpha, beta_m=beta, emittance_rms=eps)
+            raise BeamError("emittance_rms_m_rad", f"must be > 0, got {eps!r}")
+        _set(self, alpha=alpha, beta_m=beta, emittance_rms_m_rad=eps)
 
     @classmethod
     def from_edge(
-        cls, *, alpha: float, beta_m: float, emittance_edge: float
+        cls, *, alpha: float, beta_m: float, emittance_edge_m_rad: float
     ) -> TwissPlane:
         """Build from the edge emittance of a KV beam, m rad.
 
@@ -548,10 +548,10 @@ class TwissPlane:
         is exactly 4 times the RMS emittance. A Gaussian beam has no edge, so
         :class:`Twiss` refuses a plane made here with ``profile="gaussian"``.
         """
-        edge = _real("emittance_edge", emittance_edge)
+        edge = _real("emittance_edge_m_rad", emittance_edge_m_rad)
         if not edge > 0:
-            raise BeamError("emittance_edge", f"must be > 0, got {edge!r}")
-        plane = cls(alpha=alpha, beta_m=beta_m, emittance_rms=edge / 4.0)
+            raise BeamError("emittance_edge_m_rad", f"must be > 0, got {edge!r}")
+        plane = cls(alpha=alpha, beta_m=beta_m, emittance_rms_m_rad=edge / 4.0)
         _set(plane, _basis="edge")
         return plane
 
@@ -561,29 +561,31 @@ class TwissPlane:
         *,
         alpha: float,
         beta_m: float,
-        emittance_normalised_rms: float,
+        emittance_normalised_rms_m_rad: float,
         beta_gamma: float,
     ) -> TwissPlane:
         """Build from a normalised RMS emittance, m rad.
 
-        ``emittance_rms = emittance_normalised_rms / beta_gamma``, which holds
-        for a paraxial beam of one energy. :func:`beta_gamma` gives the
+        ``emittance_rms_m_rad = emittance_normalised_rms_m_rad / beta_gamma``,
+        which holds for a paraxial beam of one energy. :func:`beta_gamma` gives the
         relativistic ``beta * gamma`` of a particle from its energy and mass.
         """
-        eps_n = _real("emittance_normalised_rms", emittance_normalised_rms)
+        eps_n = _real("emittance_normalised_rms_m_rad", emittance_normalised_rms_m_rad)
         bg = _real("beta_gamma", beta_gamma)
         if not eps_n > 0:
-            raise BeamError("emittance_normalised_rms", f"must be > 0, got {eps_n!r}")
+            raise BeamError(
+                "emittance_normalised_rms_m_rad", f"must be > 0, got {eps_n!r}"
+            )
         if not bg > 0:
             raise BeamError("beta_gamma", f"must be > 0, got {bg!r}")
-        return cls(alpha=alpha, beta_m=beta_m, emittance_rms=eps_n / bg)
+        return cls(alpha=alpha, beta_m=beta_m, emittance_rms_m_rad=eps_n / bg)
 
     def to_wire(self) -> dict[str, Any]:
-        """The wire object. ``emittance_m_rad`` is the RMS emittance."""
+        """The wire object. ``emittance_rms_m_rad`` is the RMS emittance."""
         return {
             "alpha": self.alpha,
             "beta_m": self.beta_m,
-            "emittance_m_rad": self.emittance_rms,
+            "emittance_rms_m_rad": self.emittance_rms_m_rad,
         }
 
 
@@ -698,21 +700,21 @@ class GaussianEnergy:
     """Normal kinetic energy, truncated to positive values.
 
     Args:
-        centre_ev: Centre of the normal before truncation, eV. Greater than 0.
+        center_ev: Centre of the normal before truncation, eV. Greater than 0.
         fwhm_ev: Full width at half maximum, eV. ``>= 0``.
     """
 
-    centre_ev: float
+    center_ev: float
     fwhm_ev: float
 
     def __post_init__(self) -> None:
-        centre = _real("centre_ev", self.centre_ev)
+        centre = _real("center_ev", self.center_ev)
         fwhm = _real("fwhm_ev", self.fwhm_ev)
         if not centre > 0:
-            raise BeamError("centre_ev", f"must be > 0, got {centre!r}")
+            raise BeamError("center_ev", f"must be > 0, got {centre!r}")
         if not fwhm >= 0:
             raise BeamError("fwhm_ev", f"must be >= 0, got {fwhm!r}")
-        _set(self, centre_ev=centre, fwhm_ev=fwhm)
+        _set(self, center_ev=centre, fwhm_ev=fwhm)
 
     def _zero(self) -> tuple[str, str] | None:
         if self.fwhm_ev == 0:
@@ -726,7 +728,7 @@ class GaussianEnergy:
     def _out(self) -> dict[str, Any]:
         return {
             "kind": "gaussian",
-            "centre_ev": self.centre_ev,
+            "center_ev": self.center_ev,
             "fwhm_ev": self.fwhm_ev,
         }
 
@@ -743,20 +745,20 @@ class FixedTime:
     """Every particle is born at one absolute time.
 
     Args:
-        t_s: Birth time, s. ``abs(t_s) <= 1000``.
+        value_s: Birth time, s. ``abs(value_s) <= 1000``.
     """
 
-    t_s: float
+    value_s: float
 
     def __post_init__(self) -> None:
-        _set(self, t_s=_time("t_s", self.t_s))
+        _set(self, value_s=_time("value_s", self.value_s))
 
     def to_wire(self) -> dict[str, Any]:
         """The wire object. Refuses a zero-width form (see the module text)."""
         return _law(self, model=False)
 
     def _out(self) -> dict[str, Any]:
-        return {"kind": "fixed", "t_s": self.t_s}
+        return {"kind": "fixed", "value_s": self.value_s}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -797,26 +799,26 @@ class GaussianTime:
     """Normal birth time. Not truncated; a negative time is valid.
 
     Args:
-        centre_s: Centre, s.
+        center_s: Centre, s.
         fwhm_s: Full width at half maximum, s. ``>= 0``, and
-            ``abs(centre_s) + 4 fwhm_s <= 1000``.
+            ``abs(center_s) + 4 fwhm_s <= 1000``.
     """
 
-    centre_s: float
+    center_s: float
     fwhm_s: float
 
     def __post_init__(self) -> None:
-        centre = _time("centre_s", self.centre_s)
+        centre = _time("center_s", self.center_s)
         fwhm = _real("fwhm_s", self.fwhm_s)
         if not fwhm >= 0:
             raise BeamError("fwhm_s", f"must be >= 0, got {fwhm!r}")
         if not abs(centre) + 4.0 * fwhm <= MAX_ABS_TIME_S:
             raise BeamError(
                 "fwhm_s",
-                f"abs(centre_s) + 4 fwhm_s must be <= 1000 s, got "
+                f"abs(center_s) + 4 fwhm_s must be <= 1000 s, got "
                 f"{abs(centre) + 4.0 * fwhm!r}",
             )
-        _set(self, centre_s=centre, fwhm_s=fwhm)
+        _set(self, center_s=centre, fwhm_s=fwhm)
 
     def _zero(self) -> tuple[str, str] | None:
         if self.fwhm_s == 0:
@@ -828,7 +830,7 @@ class GaussianTime:
         return _law(self, model=False)
 
     def _out(self) -> dict[str, Any]:
-        return {"kind": "gaussian", "centre_s": self.centre_s, "fwhm_s": self.fwhm_s}
+        return {"kind": "gaussian", "center_s": self.center_s, "fwhm_s": self.fwhm_s}
 
 
 Energy = FixedEnergy | UniformEnergy | GaussianEnergy
@@ -862,27 +864,27 @@ class Species:
     """The particle species of a distribution.
 
     Args:
-        mass_amu: Mass, atomic mass units. Greater than 0.
+        mass_u: Mass, atomic mass units. Greater than 0.
         charge_number: Charge, elementary charges. A non-zero 32-bit integer.
     """
 
-    mass_amu: float
+    mass_u: float
     charge_number: int
 
     def __post_init__(self) -> None:
-        mass = _real("mass_amu", self.mass_amu)
+        mass = _real("mass_u", self.mass_u)
         charge = _int("charge_number", self.charge_number)
         if not mass > 0:
-            raise BeamError("mass_amu", f"must be > 0, got {mass!r}")
+            raise BeamError("mass_u", f"must be > 0, got {mass!r}")
         if not _INT32_MIN <= charge <= _INT32_MAX:
             raise BeamError("charge_number", f"must fit in 32 bits, got {charge}")
         if charge == 0:
             raise BeamError("charge_number", "must not be 0")
-        _set(self, mass_amu=mass, charge_number=charge)
+        _set(self, mass_u=mass, charge_number=charge)
 
     def to_wire(self) -> dict[str, Any]:
         """The wire object."""
-        return {"mass_amu": self.mass_amu, "charge_number": self.charge_number}
+        return {"mass_u": self.mass_u, "charge_number": self.charge_number}
 
 
 def _norm(v: Sequence[float]) -> float:
@@ -895,33 +897,33 @@ class Frame:
 
     ``w`` is ``axis`` made unit length. ``u`` is the given ``u`` with its
     component along ``w`` removed, made unit length. ``v = w x u``. A local
-    position ``(p_u, p_v, p_w)`` is ``origin + p_u u + p_v v + p_w w`` in the
+    position ``(p_u, p_v, p_w)`` is ``origin_m + p_u u + p_v v + p_w w`` in the
     world. ``axis`` and ``u`` need not be unit vectors and need not be
     perpendicular; they are written as given.
 
     Three numbers per vector give the world frame of a run. Two numbers
-    (``origin`` and ``axis`` only, no ``u``) give the model form of an
+    (``origin_m`` and ``axis`` only, no ``u``) give the model form of an
     axisymmetric ``(r, z)`` or planar ``(x, y)`` model, which the engine lifts
     to three dimensions; :meth:`Group.to_wire` refuses that form.
 
     Args:
-        origin: Source origin, m.
+        origin_m: Source origin, m.
         axis: Beam axis. Not zero.
         u: Reference direction for ``u``, with three numbers. Not zero and
             not within ``1e-6`` of parallel to ``axis``.
     """
 
-    origin: Sequence[float]
+    origin_m: Sequence[float]
     axis: Sequence[float]
     u: Sequence[float] | None = None
 
     def __post_init__(self) -> None:
-        origin = _vector("origin", self.origin, (2, 3))
-        axis = _vector("axis", self.axis, (len(origin),))
+        origin_m = _vector("origin_m", self.origin_m, (2, 3))
+        axis = _vector("axis", self.axis, (len(origin_m),))
         if not _norm(axis) > 0:
             raise BeamError("axis", "must not be zero")
         u: tuple[float, ...] | None = None
-        if len(origin) == 2:
+        if len(origin_m) == 2:
             if self.u is not None:
                 raise BeamError("u", "is given only with a 3-number frame")
         else:
@@ -939,7 +941,7 @@ class Frame:
             basis = _unit(perp) + w
             if not all(math.isfinite(c) for c in basis):
                 raise BeamError("", "the derived frame is not finite")
-        _set(self, origin=origin, axis=axis, u=u)
+        _set(self, origin_m=origin_m, axis=axis, u=u)
 
     def basis(self) -> tuple[tuple[float, ...], tuple[float, ...], tuple[float, ...]]:
         """The unit vectors ``(u, v, w)`` in the world. Needs a 3-number frame."""
@@ -963,10 +965,14 @@ class Frame:
                 "a 2-number frame is the model form of an axisymmetric or "
                 "planar model; a run needs 3 numbers and u",
             )
-        return {"origin": list(self.origin), "axis": list(self.axis), "u": list(self.u)}
+        return {
+            "origin_m": list(self.origin_m),
+            "axis": list(self.axis),
+            "u": list(self.u),
+        }
 
     def _to_model(self) -> dict[str, Any]:
-        out: dict[str, Any] = {"origin": list(self.origin), "axis": list(self.axis)}
+        out: dict[str, Any] = {"origin_m": list(self.origin_m), "axis": list(self.axis)}
         if self.u is not None:
             out["u"] = list(self.u)
         return out
@@ -1127,35 +1133,40 @@ class ParticleListSource:
     """A source that launches the rows of a stored particle list.
 
     Args:
-        asset: The list.
+        particle_list: The list.
         max_rows: Launch only this many rows, spread evenly over the list:
             row ``floor(m N / max_rows)`` for ``m = 0 .. max_rows - 1``.
-            1 to ``asset.n_particles``. ``None`` launches every row.
+            1 to ``particle_list.n_particles``. ``None`` launches every row.
     """
 
-    asset: Asset
+    particle_list: Asset
     max_rows: int | None = None
 
     def __post_init__(self) -> None:
-        _expect("asset", self.asset, (Asset,))
+        _expect("particle_list", self.particle_list, (Asset,))
         if self.max_rows is not None:
             rows = _int("max_rows", self.max_rows)
-            if not 1 <= rows <= self.asset.n_particles:
+            if not 1 <= rows <= self.particle_list.n_particles:
                 raise BeamError(
                     "max_rows",
-                    f"must be 1 to asset.n_particles ({self.asset.n_particles}), "
-                    f"got {rows}",
+                    "must be 1 to particle_list.n_particles "
+                    f"({self.particle_list.n_particles}), got {rows}",
                 )
             _set(self, max_rows=rows)
 
     @property
     def launched(self) -> int:
         """Particles this source launches."""
-        return self.asset.n_particles if self.max_rows is None else self.max_rows
+        return (
+            self.particle_list.n_particles if self.max_rows is None else self.max_rows
+        )
 
     def to_wire(self) -> dict[str, Any]:
         """The wire object."""
-        out: dict[str, Any] = {"kind": "particle_list", "asset": self.asset.to_wire()}
+        out: dict[str, Any] = {
+            "kind": "particle_list",
+            "particle_list": self.particle_list.to_wire(),
+        }
         if self.max_rows is not None:
             out["max_rows"] = self.max_rows
         return out
@@ -1192,9 +1203,9 @@ class Group:
             ``A-Z a-z 0-9 _ -``. Needed only for :meth:`to_model`.
         enabled: Whether a stored model runs the group. ``None`` keeps the
             stored value in :func:`replace_group`, and is ``True`` otherwise.
-        colour: The colour of the group's rays and results in the app, one
-            of :data:`GroupColour`. ``None`` keeps the stored value in
-            :func:`replace_group`, and is automatic otherwise: the colour of
+        color: The color of the group's rays and results in the app, one
+            of :data:`GroupColor`. ``None`` keeps the stored value in
+            :func:`replace_group`, and is automatic otherwise: the color of
             the group's place in the beam. A stored model holds it; a run
             does not use it.
     """
@@ -1203,7 +1214,7 @@ class Group:
     source: Source
     id: str | None = None
     enabled: bool | None = None
-    colour: GroupColour | None = None
+    color: GroupColor | None = None
 
     def __post_init__(self) -> None:
         _check_name(self.name)
@@ -1216,11 +1227,11 @@ class Group:
             )
         if self.enabled is not None and not isinstance(self.enabled, bool):
             raise BeamError("enabled", f"must be true or false, got {self.enabled!r}")
-        if self.colour is not None and self.colour not in _COLOURS:
+        if self.color is not None and self.color not in _COLOURS:
             choices = ", ".join(repr(c) for c in _COLOURS)
             raise BeamError(
-                "colour",
-                f"must be one of {choices}, or None for automatic; got {self.colour!r}",
+                "color",
+                f"must be one of {choices}, or None for automatic; got {self.color!r}",
             )
 
     def to_wire(self) -> dict[str, Any]:
@@ -1234,7 +1245,7 @@ class Group:
     def to_model(self) -> dict[str, Any]:
         """The group as a stored model holds it.
 
-        ``{"id", "name", "enabled", "source"}``, and ``colour`` when it is
+        ``{"id", "name", "enabled", "source"}``, and ``color`` when it is
         set. A model frame may have two
         numbers per vector (see :class:`Frame`); a list source has no
         ``max_rows`` in a model, because the engine chooses it for each run.
@@ -1258,8 +1269,8 @@ class Group:
             "enabled": True if self.enabled is None else self.enabled,
             "source": source,
         }
-        if self.colour is not None:
-            out["colour"] = self.colour
+        if self.color is not None:
+            out["color"] = self.color
         return out
 
 
@@ -1281,7 +1292,7 @@ class Beam:
     A group with ``enabled=False`` stays in a model and is not launched. A
     run launches at least one group and at most 1,000,000 particles over its
     groups: a distribution counts ``n_particles``, a list counts ``max_rows``
-    when set, else ``asset.n_particles``. A model may hold a beam that no run
+    when set, else ``particle_list.n_particles``. A model may hold a beam that no run
     takes (no group, or more particles); :meth:`to_wire` refuses it.
 
     A distribution made with ``seed=None`` gets ``1 +`` the largest seed of
@@ -1368,7 +1379,7 @@ class Beam:
         """Build a beam from its wire object, refusing what the engine refuses.
 
         A :class:`BeamError` has the full path from ``beam``, as in
-        ``beam.groups[0].source.transverse.position.radius``.
+        ``beam.groups[0].source.transverse.position.radius_m``.
         """
         return _read_beam(data, model=False)
 
@@ -1377,7 +1388,7 @@ class Beam:
         """Build a beam from the ``beam`` object of a model.
 
         ``data`` is ``model.params["beam"]``: groups with ``id``, ``name``,
-        ``enabled``, ``colour`` and ``source``, where a frame of an
+        ``enabled``, ``color`` and ``source``, where a frame of an
         axisymmetric or planar model has two numbers per vector. Refuses what the engine
         refuses for any model; the engine also checks the vector sizes
         against the symmetry of the model, which this method does not know.
@@ -1400,8 +1411,8 @@ def replace_group(
 
     The replacement keeps the replaced group's ``id``. When ``group.enabled``
     is ``None`` it keeps the replaced group's ``enabled``, and when
-    ``group.colour`` is ``None`` its ``colour`` (to make the group automatic
-    again, delete ``"colour"`` from the returned group). When its source is
+    ``group.color`` is ``None`` its ``color`` (to make the group automatic
+    again, delete ``"color"`` from the returned group). When its source is
     a distribution with ``seed=None`` it keeps the replaced group's seed, so
     the same particles are drawn; if the replaced group had no seed it gets
     ``1 +`` the largest seed of the list.
@@ -1424,7 +1435,7 @@ def replace_group(
     enabled = group.enabled
     if enabled is None:
         enabled = old.get("enabled", True)
-    colour = group.colour if group.colour is not None else old.get("colour")
+    color = group.color if group.color is not None else old.get("color")
     source = group.source
     if isinstance(source, Distribution) and source.seed is None:
         old_source = old.get("source") or {}
@@ -1442,7 +1453,7 @@ def replace_group(
             seed = _next_seed(used)
         source = dataclasses.replace(source, seed=seed)
     out[index] = dataclasses.replace(
-        group, id=group_id, enabled=enabled, colour=colour, source=source
+        group, id=group_id, enabled=enabled, color=color, source=source
     ).to_model()
     return out
 
@@ -1450,30 +1461,30 @@ def replace_group(
 # Physics helpers ----------------------------------------------------------
 
 
-def _rest_energy_ev(mass_amu: float) -> float:
-    return mass_amu * ATOMIC_MASS_UNIT_KG * SPEED_OF_LIGHT_M_S**2 / ELEMENTARY_CHARGE_C
+def _rest_energy_ev(mass_u: float) -> float:
+    return mass_u * ATOMIC_MASS_UNIT_KG * SPEED_OF_LIGHT_M_S**2 / ELEMENTARY_CHARGE_C
 
 
-def beta_gamma(energy_ev: float, mass_amu: float) -> float:
+def beta_gamma(energy_ev: float, mass_u: float) -> float:
     """Relativistic ``beta * gamma`` of a particle.
 
     Args:
         energy_ev: Kinetic energy, eV. Greater than 0.
-        mass_amu: Mass, atomic mass units. Greater than 0.
+        mass_u: Mass, atomic mass units. Greater than 0.
     """
     energy = _real("energy_ev", energy_ev)
-    mass = _real("mass_amu", mass_amu)
+    mass = _real("mass_u", mass_u)
     if not energy > 0:
         raise BeamError("energy_ev", f"must be > 0, got {energy!r}")
     if not mass > 0:
-        raise BeamError("mass_amu", f"must be > 0, got {mass!r}")
+        raise BeamError("mass_u", f"must be > 0, got {mass!r}")
     k = energy / _rest_energy_ev(mass)
     return math.sqrt(k * (k + 2.0))
 
 
 def speed_from_energy(
     energy_ev: float,
-    mass_amu: float,
+    mass_u: float,
     *,
     mechanics: Literal["relativistic", "classical"] = "relativistic",
 ) -> float:
@@ -1488,63 +1499,65 @@ def speed_from_energy(
         raise BeamError(
             "mechanics", f"must be 'relativistic' or 'classical', got {mechanics!r}"
         )
-    bg = beta_gamma(energy_ev, mass_amu)
+    bg = beta_gamma(energy_ev, mass_u)
     if mechanics == "relativistic":
         return SPEED_OF_LIGHT_M_S * bg / math.sqrt(1.0 + bg * bg)
-    mass_kg = float(mass_amu) * ATOMIC_MASS_UNIT_KG
+    mass_kg = float(mass_u) * ATOMIC_MASS_UNIT_KG
     return math.sqrt(2.0 * float(energy_ev) * ELEMENTARY_CHARGE_C / mass_kg)
 
 
 def ray_fan(
     *,
-    origin: Sequence[float],
+    origin_m: Sequence[float],
     axis: Sequence[float],
     u: Sequence[float],
-    half_angle_deg: float,
+    half_angle_rad: float,
     n_rays: int,
     energy_ev: float,
-    mass_amu: float,
+    mass_u: float,
     charge_number: int,
-    t_s: float = 0.0,
+    value_s: float = 0.0,
     current_a: float | None = None,
     mechanics: Literal["relativistic", "classical"] = "relativistic",
 ) -> ParticleList:
     """A fan of rays from one point, evenly spaced in angle, as a particle list.
 
-    Ray ``k`` of ``n_rays`` leaves ``origin`` at the angle
-    ``-half_angle_deg + 2 half_angle_deg k / (n_rays - 1)`` from ``axis``,
+    Ray ``k`` of ``n_rays`` leaves ``origin_m`` at the angle
+    ``-half_angle_rad + 2 half_angle_rad k / (n_rays - 1)`` from ``axis``,
     turned towards ``u`` (see :class:`Frame`). One ray goes along ``axis``.
     Every ray has the same kinetic energy; :func:`speed_from_energy` gives
     its speed.
 
     Args:
-        origin: Start point, 3 numbers, m.
+        origin_m: Start point, 3 numbers, m.
         axis: Central direction, 3 numbers.
         u: Direction of positive angles, 3 numbers, not parallel to ``axis``.
-        half_angle_deg: Largest angle from ``axis``, degrees. 0 to 90.
+        half_angle_rad: Largest angle from ``axis``, radians. 0 to pi/2.
         n_rays: Number of rays, 1 to 1,000,000.
         energy_ev: Kinetic energy of each ray, eV.
-        mass_amu: Mass, atomic mass units.
+        mass_u: Mass, atomic mass units.
         charge_number: Charge, elementary charges.
-        t_s: Birth time of every ray, s.
+        value_s: Birth time of every ray, s.
         current_a: Current of each ray, A, or ``None`` for unset.
         mechanics: How energy becomes speed.
     """
-    frame = Frame(origin=_vector("origin", origin, (3,)), axis=axis, u=u)
-    half = _real("half_angle_deg", half_angle_deg)
-    if not 0 <= half <= 90:
-        raise BeamError("half_angle_deg", f"must be 0 to 90, got {half!r}")
+    frame = Frame(origin_m=_vector("origin_m", origin_m, (3,)), axis=axis, u=u)
+    half = _real("half_angle_rad", half_angle_rad)
+    if not 0 <= half <= math.pi / 2:
+        raise BeamError("half_angle_rad", f"must be 0 to pi/2, got {half!r}")
     n = _int("n_rays", n_rays)
     if not 1 <= n <= MAX_PARTICLES:
         raise BeamError("n_rays", f"must be 1 to 1000000, got {n}")
-    speed = speed_from_energy(energy_ev, mass_amu, mechanics=mechanics)
+    speed = speed_from_energy(energy_ev, mass_u, mechanics=mechanics)
     u_hat, _, w = frame.basis()
     rows = []
     for k in range(n):
-        angle = 0.0 if n == 1 else math.radians(-half + 2.0 * half * k / (n - 1))
+        angle = 0.0 if n == 1 else -half + 2.0 * half * k / (n - 1)
         c, s = math.cos(angle), math.sin(angle)
         velocity = [speed * (c * wi + s * ui) for wi, ui in zip(w, u_hat, strict=True)]
-        rows.append((*frame.origin, *velocity, t_s, mass_amu, charge_number, current_a))
+        rows.append(
+            (*frame.origin_m, *velocity, value_s, mass_u, charge_number, current_a)
+        )
     return ParticleList(rows)
 
 
@@ -1553,9 +1566,9 @@ def cartesian_product(**axes: Iterable[Any]) -> list[dict[str, Any]]:
 
     The first keyword varies slowest and the last varies fastest::
 
-        cartesian_product(energy_ev=[100, 200], angle_deg=[-1, 0, 1])
-        # [{"energy_ev": 100, "angle_deg": -1}, {"energy_ev": 100, "angle_deg": 0},
-        #  ..., {"energy_ev": 200, "angle_deg": 1}]
+        cartesian_product(energy_ev=[100, 200], angle_rad=[-1, 0, 1])
+        # [{"energy_ev": 100, "angle_rad": -1}, {"energy_ev": 100, "angle_rad": 0},
+        #  ..., {"energy_ev": 200, "angle_rad": 1}]
     """
     if not axes:
         raise ValueError("give at least one sequence of values")
@@ -1611,10 +1624,10 @@ def _kinded(
 
 _POSITION_KINDS = {
     "point": ((), ()),
-    "line": (("half_extent_uvw",), ()),
-    "disk": (("radius",), ("inner_radius",)),
-    "rectangle": (("half_width_u", "half_width_v"), ()),
-    "gaussian": (("sigma_u", "sigma_v"), ("sigma_w",)),
+    "line": (("half_extent_m",), ()),
+    "disk": (("radius_m",), ("inner_radius_m",)),
+    "rectangle": (("half_width_u_m", "half_width_v_m"), ()),
+    "gaussian": (("std_u_m", "std_v_m"), ("std_w_m",)),
 }
 _POSITION_TYPES: dict[str, Any] = {
     "point": Point,
@@ -1625,8 +1638,8 @@ _POSITION_TYPES: dict[str, Any] = {
 }
 _DIRECTION_KINDS = {
     "parallel": ((), ()),
-    "gaussian": (("sigma_slope",), ()),
-    "uniform_cone": (("half_angle_deg",), ()),
+    "gaussian": (("slope_std",), ()),
+    "uniform_cone": (("half_angle_rad",), ()),
 }
 _DIRECTION_TYPES: dict[str, Any] = {
     "parallel": Parallel,
@@ -1636,7 +1649,7 @@ _DIRECTION_TYPES: dict[str, Any] = {
 _ENERGY_KINDS = {
     "fixed": (("value_ev",), ()),
     "uniform": (("min_ev", "max_ev"), ()),
-    "gaussian": (("centre_ev", "fwhm_ev"), ()),
+    "gaussian": (("center_ev", "fwhm_ev"), ()),
 }
 _ENERGY_TYPES: dict[str, Any] = {
     "fixed": FixedEnergy,
@@ -1644,9 +1657,9 @@ _ENERGY_TYPES: dict[str, Any] = {
     "gaussian": GaussianEnergy,
 }
 _TIME_KINDS = {
-    "fixed": (("t_s",), ()),
+    "fixed": (("value_s",), ()),
     "uniform": (("start_s", "end_s"), ()),
-    "gaussian": (("centre_s", "fwhm_s"), ()),
+    "gaussian": (("center_s", "fwhm_s"), ()),
 }
 _TIME_TYPES: dict[str, Any] = {
     "fixed": FixedTime,
@@ -1665,16 +1678,14 @@ def _read_simple(path: str, value: Any, kinds: Any, types: Any, model: bool) -> 
 
 
 def _read_plane(path: str, value: Any) -> TwissPlane:
-    data = _obj(path, value, ("alpha", "beta_m", "emittance_m_rad"))
+    data = _obj(path, value, ("alpha", "beta_m", "emittance_rms_m_rad"))
     try:
         return TwissPlane(
             alpha=data["alpha"],
             beta_m=data["beta_m"],
-            emittance_rms=data["emittance_m_rad"],
+            emittance_rms_m_rad=data["emittance_rms_m_rad"],
         )
     except BeamError as err:
-        if err.path == "emittance_rms":
-            err = BeamError("emittance_m_rad", err.reason)
         raise err.under(path) from None
 
 
@@ -1732,25 +1743,30 @@ def _read_source(path: str, value: Any, *, model: bool) -> Source:
                 ),
                 ("current_a", "current_a_per_m", "revolve"),
             ),
-            "particle_list": (("asset",), () if model else ("max_rows",)),
+            "particle_list": (("particle_list",), () if model else ("max_rows",)),
         },
     )
     if kind == "particle_list":
-        asset_data = _obj(f"{path}.asset", data["asset"], ("sha256", "n_particles"))
-        asset = _build(f"{path}.asset", Asset, **asset_data)
+        asset_data = _obj(
+            f"{path}.particle_list", data["particle_list"], ("sha256", "n_particles")
+        )
+        particle_list = _build(f"{path}.particle_list", Asset, **asset_data)
         return _build(
-            path, ParticleListSource, asset=asset, max_rows=data.get("max_rows")
+            path,
+            ParticleListSource,
+            particle_list=particle_list,
+            max_rows=data.get("max_rows"),
         )
     species = _build(
         f"{path}.species",
         Species,
-        **_obj(f"{path}.species", data["species"], ("mass_amu", "charge_number")),
+        **_obj(f"{path}.species", data["species"], ("mass_u", "charge_number")),
     )
     if model:
-        frame_data = _obj(f"{path}.frame", data["frame"], ("origin", "axis"), ("u",))
+        frame_data = _obj(f"{path}.frame", data["frame"], ("origin_m", "axis"), ("u",))
     else:
-        frame_data = _obj(f"{path}.frame", data["frame"], ("origin", "axis", "u"))
-        for key in ("origin", "axis", "u"):
+        frame_data = _obj(f"{path}.frame", data["frame"], ("origin_m", "axis", "u"))
+        for key in ("origin_m", "axis", "u"):
             _vector(f"{path}.frame.{key}", frame_data[key], (3,))
     frame = _build(f"{path}.frame", Frame, **frame_data)
     return _build(
@@ -1784,7 +1800,7 @@ def _read_beam(value: Any, *, model: bool) -> Beam:
     for i, g in enumerate(groups):
         path = f"beam.groups[{i}]"
         if model:
-            group = _obj(path, g, ("id", "name", "source"), ("enabled", "colour"))
+            group = _obj(path, g, ("id", "name", "source"), ("enabled", "color"))
         else:
             group = _obj(path, g, ("name", "source"))
         source = _read_source(f"{path}.source", group["source"], model=model)
@@ -1796,7 +1812,7 @@ def _read_beam(value: Any, *, model: bool) -> Beam:
                 source=source,
                 id=group.get("id"),
                 enabled=group.get("enabled"),
-                colour=group.get("colour"),
+                color=group.get("color"),
             )
         )
     beam = _build("beam", Beam, groups=built)

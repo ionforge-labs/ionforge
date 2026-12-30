@@ -39,7 +39,7 @@
               "type": "string",
               "const": "gaussian"
             },
-            "sigma_slope": {
+            "slope_std": {
               "type": "number",
               "format": "double",
               "exclusiveMinimum": 0,
@@ -49,17 +49,17 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "sigma_slope"
+            "slope_std"
           ]
         },
         {
           "type": "object",
           "properties": {
-            "half_angle_deg": {
+            "half_angle_rad": {
               "type": "number",
               "format": "double",
               "exclusiveMinimum": 0,
-              "maximum": 90.0
+              "maximum": 1.5707963267948966
             },
             "kind": {
               "type": "string",
@@ -69,7 +69,7 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "half_angle_deg"
+            "half_angle_rad"
           ]
         }
       ]
@@ -123,7 +123,7 @@
         {
           "type": "object",
           "properties": {
-            "centre_ev": {
+            "center_ev": {
               "type": "number",
               "format": "double",
               "exclusiveMinimum": 0
@@ -141,7 +141,7 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "centre_ev",
+            "center_ev",
             "fwhm_ev"
           ]
         }
@@ -184,7 +184,7 @@
         {
           "type": "object",
           "properties": {
-            "half_extent_uvw": {
+            "half_extent_m": {
               "type": "array",
               "items": {
                 "type": "number",
@@ -201,13 +201,13 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "half_extent_uvw"
+            "half_extent_m"
           ]
         },
         {
           "type": "object",
           "properties": {
-            "inner_radius": {
+            "inner_radius_m": {
               "type": "number",
               "format": "double",
               "default": 0.0,
@@ -217,7 +217,7 @@
               "type": "string",
               "const": "disk"
             },
-            "radius": {
+            "radius_m": {
               "type": "number",
               "format": "double",
               "exclusiveMinimum": 0
@@ -226,18 +226,18 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "radius"
+            "radius_m"
           ]
         },
         {
           "type": "object",
           "properties": {
-            "half_width_u": {
+            "half_width_u_m": {
               "type": "number",
               "format": "double",
               "exclusiveMinimum": 0
             },
-            "half_width_v": {
+            "half_width_v_m": {
               "type": "number",
               "format": "double",
               "exclusiveMinimum": 0
@@ -250,8 +250,8 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "half_width_u",
-            "half_width_v"
+            "half_width_u_m",
+            "half_width_v_m"
           ]
         },
         {
@@ -261,17 +261,17 @@
               "type": "string",
               "const": "gaussian"
             },
-            "sigma_u": {
+            "std_u_m": {
               "type": "number",
               "format": "double",
               "minimum": 0.0
             },
-            "sigma_v": {
+            "std_v_m": {
               "type": "number",
               "format": "double",
               "minimum": 0.0
             },
-            "sigma_w": {
+            "std_w_m": {
               "type": "number",
               "format": "double",
               "default": 0.0,
@@ -281,8 +281,8 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "sigma_u",
-            "sigma_v"
+            "std_u_m",
+            "std_v_m"
           ]
         }
       ]
@@ -348,7 +348,7 @@
         {
           "type": "object",
           "properties": {
-            "asset": {
+            "particle_list": {
               "$ref": "#/$defs/ParticleAsset"
             },
             "kind": {
@@ -365,7 +365,7 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "asset"
+            "particle_list"
           ]
         }
       ]
@@ -382,7 +382,7 @@
             "const": 0
           }
         },
-        "mass_amu": {
+        "mass_u": {
           "type": "number",
           "format": "double",
           "exclusiveMinimum": 0
@@ -390,7 +390,7 @@
       },
       "additionalProperties": false,
       "required": [
-        "mass_amu",
+        "mass_u",
         "charge_number"
       ]
     },
@@ -403,7 +403,7 @@
               "type": "string",
               "const": "fixed"
             },
-            "t_s": {
+            "value_s": {
               "type": "number",
               "format": "double",
               "maximum": 1000.0,
@@ -413,7 +413,7 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "t_s"
+            "value_s"
           ]
         },
         {
@@ -446,7 +446,7 @@
         {
           "type": "object",
           "properties": {
-            "centre_s": {
+            "center_s": {
               "type": "number",
               "format": "double",
               "maximum": 1000.0,
@@ -466,7 +466,7 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "centre_s",
+            "center_s",
             "fwhm_s"
           ]
         }
@@ -554,7 +554,7 @@
           "maxItems": 3,
           "minItems": 3
         },
-        "origin": {
+        "origin_m": {
           "type": "array",
           "items": {
             "type": "number",
@@ -575,7 +575,7 @@
       },
       "additionalProperties": false,
       "required": [
-        "origin",
+        "origin_m",
         "axis",
         "u"
       ]
@@ -592,7 +592,7 @@
           "format": "double",
           "exclusiveMinimum": 0
         },
-        "emittance_m_rad": {
+        "emittance_rms_m_rad": {
           "type": "number",
           "format": "double",
           "exclusiveMinimum": 0
@@ -602,7 +602,7 @@
       "required": [
         "alpha",
         "beta_m",
-        "emittance_m_rad"
+        "emittance_rms_m_rad"
       ]
     },
     "TwissProfile": {

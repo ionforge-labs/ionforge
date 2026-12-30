@@ -29,7 +29,7 @@ _TERMINATE_GRACE = 3.0
 _JOIN_LIMIT = 5.0
 _GROUP_GRACE = 1.0
 _BOM = b"\xef\xbb\xbf"
-_RUN_UPDATED = "run://updated"
+_RUN_UPDATED = "run.updated"
 
 
 @dataclass(frozen=True)
@@ -41,7 +41,7 @@ class EngineEvent:
     """
 
     name: str
-    """The event name, for example ``run://updated``."""
+    """The event name, for example ``run.updated``."""
     payload: Any
     """The event payload."""
 
@@ -159,7 +159,7 @@ class Connection:
             return list(self._events)
 
     def update_count(self, run_id: str) -> int:
-        """Return how many ``run://updated`` events named *run_id* so far."""
+        """Return how many ``run.updated`` events named *run_id* so far."""
         with self._lock:
             return self._updates[run_id]
 
@@ -366,7 +366,7 @@ class Connection:
                 logger.debug("event %s has a payload this SDK cannot parse", name)
         run_id = None
         if name == _RUN_UPDATED and isinstance(message.get("payload"), dict):
-            run_id = message["payload"].get("runId")
+            run_id = message["payload"].get("run_id")
         with self._changed:
             self._events.append(EngineEvent(name, payload))
             if isinstance(run_id, str):
