@@ -10,8 +10,13 @@ IonForge is an open-source charged particle optics toolkit. The SDK lets you:
 
 - build simulation geometry from parametric primitives,
 - import/export STL meshes with quality metrics,
-- serialize geometry to/from JSON (Pydantic v2 models), and
-- drive simulations on the IonForge cloud API through a typed client.
+- serialize geometry to/from JSON (Pydantic v2 models),
+- read and write particle list files, and
+- drive the IonForge desktop app from Python (`ionforge.desktop`, engine
+  protocol 2, IonForge desktop 0.2.0-pre.12 or later).
+
+The SDK computes no physics. Every number of a simulation result comes from
+the desktop engine.
 
 ## Setup and commands
 
@@ -23,7 +28,8 @@ just check                 # lint + format-check + typecheck + test
 just test                  # run the test suite (pytest)
 just test tests/foo.py     # pass args through to pytest
 just example build_geometry  # run examples/build_geometry.py
-just codegen <openapi.json>  # regenerate the API client models (see below)
+just engine-codegen        # regenerate the desktop protocol models
+just engine-vendor <file>  # vendor a new protocol file, then regenerate
 ```
 
 Individual checks: `just lint` (ruff), `just format-check`, `just format`,
@@ -31,8 +37,7 @@ Individual checks: `just lint` (ruff), `just format-check`, `just format`,
 
 ### Package extras
 
-- `client`: the cloud API client (adds `httpx`).
-- `pandas`: DataFrame accessors for sweep/run results (adds `pandas`).
+- `pandas`: DataFrame accessors for particle lists (adds `pandas`).
 - `viz-plotly` / `viz-pyvista`: one visualization backend each.
 - `viz`: all visualization backends (matplotlib + plotly + pyvista).
 
@@ -42,7 +47,11 @@ install, use one of the `viz*` extras.
 ## Conventions
 
 - **Units are SI**: metres, volts, seconds. Beam energies are in eV (not
-  joules). Full field-by-field reference in `docs/parameters.md`.
+  joules). Angles are in radians. Mass is in u (`mass_u`). In
+  `ionforge.desktop`, every key that has a unit ends in that unit
+  (`max_time_s`, `voltage_v`, `half_angle_rad`), and the SDK converts no value.
+  `mm`, `um`, `deg` and `mrad` from `ionforge.desktop` make values readable.
+  The `params` reference is `docs/parameters.md`.
 - **z is the optical axis.** `Cylinder` and `Cone` extrude along +z;
   `geo.add(prim, z=z0)` places the base at `z = z0`. `AnnularDisk` lies flat at
   `z = z0`; `Sphere` is centred at `z = z0`.
@@ -69,42 +78,33 @@ the subpackages:
   in `ionforge.geometry.stl_import` (`load_stl`, `mesh_stats`, `write_stl`);
   3-D rendering in `ionforge.geometry.visualization` (`render`, or
   `geo.visualize(...)`).
-- `ionforge.client`: `IonForge` and `AsyncIonForge` clients. Resources:
-  `projects`, `geometries`, `models`, `runs`, `sweeps`, `uploads`. Convenience
-  methods: `upload_geometry`, `run_simulation`, `run_sweep`,
-  `download_results`. Supports run/sweep polling and result pagination. Typed
-  exceptions (`APIError`, `AuthenticationError`, `NotFoundError`, ...).
-  Tabular analysis via the `pandas` extra: `sweeps.list_results(...)` returns a
-  `SweepResults` collection with `.to_dataframe()` (one row per point, swept
-  params as `param.`-prefixed dot-path columns), and `runs.to_dataframe(...)`
-  lists runs.
-- `ionforge.results`: `load_result(path)` parses a downloaded result
-  file into a `RunResultData` (scalar `.summary`, numpy exit/input arrays,
-  optional `.trajectories`); stable `.particles_dataframe()` /
-  `.exits_dataframe()` accessors (fixed shape), the adaptive `.to_dataframe()`,
-  and `.transmission_curve_dataframe()` need the `pandas` extra.
-  `client.load_results` downloads and parses in one call. Needs no `client`
-  extra; `ionforge.client.results_io` still re-exports it.
+- `ionforge.particles`: `ParticleList` and `Particle` read and write the
+  `ionforge-particles 1` text format; numpy conversion, and DataFrame
+  conversion with the `pandas` extra. `ParticleListError` for a bad file.
 - `ionforge.desktop`: `Engine(library, executable=None)` runs the installed
   desktop app as a windowless engine on a library folder (one process per
-  folder) and exposes `projects`, `geometries`, `models`, `runs`; models and
-  runs carry methods (`update`, `set_voltage`, `run`, `export`, `wait`, `cancel`,
-  `result`, `raise_for_status`, `export_result_file`). Standard library,
-  pydantic and numpy only. Its models in `ionforge/desktop/_generated.py` are
-  generated from the vendored `_protocol/engine-protocol.json`: run
-  `just engine-codegen`, or `just engine-vendor <file>` for a new protocol
-  file; never edit either by hand. Hand-written code imports only the
-  path-derived names (`RunsGetOutput`, `ModelsRunsCreateParams`, ...).
-- `ionforge._types._generated`: request/response and parameter models
-  (`ModelParams`, `BeamParams`, `SolverParams`, `IntegratorParams`, ...)
-  generated from the public OpenAPI spec. Regenerate with
-  `just codegen <spec>`; do not hand-edit this file.
+  folder) and exposes `projects`, `models`, `runs`, `particle_lists`. Models
+  and runs carry methods (`update`, `set_params`, `set_voltage`,
+  `get_geometry`, `set_geometry`, `check`, `run`, `export_file`, `wait`,
+  `cancel`, `result`, `raise_for_status`, `export_result`, `export_field`,
+  `export_particles`, `export_scene`). `run.result()` returns a `Result` that
+  raises `UnusableResult` when its verdict is not usable. Beam builders are in
+  `ionforge.desktop.beam`; the generated reply models are in
+  `ionforge.desktop.types`. Standard library, pydantic and numpy only. The
+  models in `ionforge/desktop/_generated.py` are generated from the vendored
+  `_protocol/engine-protocol.json`: run `just engine-codegen`, or
+  `just engine-vendor <file>` for a new protocol file; never edit either by
+  hand. Hand-written code imports only the path-derived names
+  (`RunsGetOutput`, `RunsStartInput`, ...).
 
 ## Pointers
 
 - `README.md`: quickstart and worked snippets for every feature.
-- `docs/parameters.md`: full simulation parameter reference (types, defaults,
-  units, physical meaning).
+- `docs/parameters.md`: the `params` object of a desktop model (keys, units,
+  allowed values).
+- `docs/upgrading-to-0.10.md`: every change from 0.9 to 0.10, with the table
+  of old and new names.
+- `CHANGELOG.md`: changes by version.
 - `examples/`: each runnable via `just example <name>`:
   - `build_geometry`: assemble a lens column from primitives.
   - `stl_round_trip`: load an STL, inspect mesh quality, re-export.
@@ -112,20 +112,37 @@ the subpackages:
   - `export_schema`: emit the JSON Schema for `SerializedGeometry`.
   - `visualize_geometry`: CLI viewer with `--backend`/`--color-by`.
   - `viz_matplotlib` / `viz_plotly` / `viz_pyvista`: one backend each.
-  - `run_simulation`: end-to-end build, upload, run, download results.
+- `examples/desktop/`: scripts for the desktop app (each needs the app
+  installed), runnable via `just example desktop/<name>`:
+  - `quickstart`: copy a template, run it and read its exported field.
+  - `build_geometry`: an Einzel lens from `RzRect` rings, created and run.
+  - `voltage_scan`: transmission and spot size over a list of voltages.
+  - `voltage_search`: a golden-section search for the smallest spot.
+  - `handle_errors`: the errors a script meets and how to handle them.
+  - `two_species`: a beam of two ion species from the beam builders.
+  - `particle_list_round_trip`: a particle list imported, launched and
+    continued in a second run.
 
 ## Common pitfalls
 
 - There is no top-level `ionforge` import surface. Import from
-  `ionforge.geometry` / `ionforge.client`, not `import ionforge`.
-- The client needs the `client` extra and an API key: set `IONFORGE_API_KEY`
-  (or pass `api_key=`). Optionally override the endpoint with `IONFORGE_BASE_URL`.
-- The DataFrame accessors (`to_dataframe`) need the `pandas` extra; without it
-  they raise `ImportError` naming `ionforge[pandas]`. pandas is imported lazily,
-  so the client itself never requires it.
-- `ionforge/_types/_generated.py` is generated. Change the codegen inputs and
-  rerun `just codegen`, never edit the file directly.
+  `ionforge.geometry`, `ionforge.particles` or `ionforge.desktop`, not
+  `import ionforge`.
+- There is no cloud client in 0.10. `ionforge.client` and `ionforge.results`
+  were removed; see `docs/upgrading-to-0.10.md`.
+- Keep `ionforge.geometry` safe for Pyodide: no scipy imports.
 - `Cylinder` has no end caps (it is an open lateral surface). Add `AnnularDisk`
   plates to cap the ends if a solid boundary is needed.
-- Mark rotationally symmetric geometries `symmetry="axisymmetric"` and pair
-  them with an axisymmetric solver (`bem_axisym` or `fd`).
+- Mark rotationally symmetric geometries `symmetry="axisymmetric"`. An
+  axisymmetric model needs R-Z primitives (`RzRect`, `RzLine`, `RzPolygon`).
+  The symmetry is on the geometry; `params["solver"]["kind"]` is `bem` or `fd`.
+- `model.update(params=...)` is a patch, and a list (such as `beam.groups`)
+  replaces the stored list: send every group. `model.set_params` replaces all
+  of `params`.
+- Copy a template with `engine.models.copy(...)` before you change or run it.
+- Read numbers through the verdict: `result.summary` raises `UnusableResult`
+  when the result is not usable. Do not pass `allow_unusable=True` to get a
+  number for a report.
+- Branch on `EngineCallError.reason` (or `matches(...)`), not on `message`.
+- A script cannot read the voltages a run used. Record each voltage beside the
+  run id when you start the run.

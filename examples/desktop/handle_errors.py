@@ -3,7 +3,7 @@
 1. ``LibraryBusy``: a second engine on a library folder that is already open.
 2. ``EngineTimeout`` on ``wait``, then ``cancel``: a long run.
 3. ``RunFailed`` from ``raise_for_status`` on that cancelled run.
-4. ``BadRequestError``: exporting a file into the library folder.
+4. ``InvalidError``: exporting a file into the library folder.
 
 Every error the SDK raises for the engine is an ``EngineError``.
 
@@ -20,10 +20,10 @@ import sys
 from pathlib import Path
 
 from ionforge.desktop import (
-    BadRequestError,
     Engine,
     EngineError,
     EngineTimeout,
+    InvalidError,
     LibraryBusy,
     RunFailed,
 )
@@ -35,7 +35,7 @@ def main() -> int:
     parser.add_argument("--engine", help="path of the IonForge app executable")
     args = parser.parse_args()
     Path(args.library).mkdir(exist_ok=True)
-    seen = []
+    seen: list[int] = []
 
     with Engine(args.library, executable=args.engine) as engine:
         try:
@@ -45,8 +45,8 @@ def main() -> int:
             seen.append(1)
 
         project = engine.projects.create(name="Errors")
-        templates = {t.name: t for t in engine.models.list_templates()}
-        model = engine.models.clone(
+        templates = {t.name: t for t in engine.models.list_autopaginate(template=True)}
+        model = engine.models.copy(
             template_id=templates["Einzel Lens"].id, project_id=project.id, name="E"
         )
         # A beam override of one run is the whole list of groups, each in full.
@@ -69,9 +69,9 @@ def main() -> int:
 
         done = model.run().wait(timeout=600)
         try:
-            done.export_result_file("result", engine.library / "result.json")
-        except BadRequestError as exc:
-            print(f"4. BadRequestError ({exc.code}): {exc.message}")
+            done.export_result(engine.library / "result.json")
+        except InvalidError as exc:
+            print(f"4. InvalidError ({exc.code}): {exc.message}")
             seen.append(4)
 
     if seen != [1, 2, 3, 4]:

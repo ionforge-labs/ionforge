@@ -18,19 +18,22 @@ import argparse
 import sys
 from pathlib import Path
 
-from ionforge.desktop import Engine, EngineError
+from ionforge.desktop import Engine, EngineError, mm, um
 from ionforge.geometry import Geometry, RzRect
 
 
 def einzel_lens(focus_volts: float) -> Geometry:
     # The outline is revolved about z, so x and y are the domain's diameter.
-    geo = Geometry(bounding_box=(0.04, 0.04, 0.06), symmetry="axisymmetric")
+    geo = Geometry(bounding_box=(40 * mm, 40 * mm, 60 * mm), symmetry="axisymmetric")
     for name, z0, volts in [
-        ("entry", -0.011, 0.0),
-        ("focus", -0.003, focus_volts),
-        ("exit", 0.005, 0.0),
+        ("entry", -11 * mm, 0.0),
+        ("focus", -3 * mm, focus_volts),
+        ("exit", 5 * mm, 0.0),
     ]:
-        geo.add(RzRect(r=(0.005, 0.015), z=(z0, z0 + 0.005), voltage=volts, name=name))
+        ring = RzRect(
+            r=(5 * mm, 15 * mm), z=(z0, z0 + 5 * mm), voltage=volts, name=name
+        )
+        geo.add(ring)
     return geo
 
 
@@ -45,20 +48,17 @@ def main() -> int:
 
     with Engine(args.library, executable=args.engine) as engine:
         project = engine.projects.create(name="Built in Python")
-        geometry = engine.geometries.create(
-            project_id=project.id, name="Einzel (R-Z)", geometry_data=einzel_lens(-700)
-        )
-        templates = {t.name: t for t in engine.models.list_templates()}
+        templates = {t.name: t for t in engine.models.list_autopaginate(template=True)}
         params = dict(templates["Einzel Lens"].params or {})
         # A 1 keV ion needs about 0.7 us to cross this 6 cm domain; allow 2 us.
-        params["integrator"] = dict(params.get("integrator") or {}, t_max=2e-6)
+        params["integrator"] = dict(params.get("integrator") or {}, max_time_s=2e-6)
         model = engine.models.create(
             project_id=project.id,
             name="Einzel (R-Z)",
-            geometry_id=geometry.id,
+            geometry=einzel_lens(-700),
             params=params,
         )
-        print(f"geometry {geometry.name}: {geometry.group_count} electrodes")
+        print(f"{model.name}: {model.get_geometry().n_electrodes} electrodes")
 
         run = model.run().wait(timeout=600)
         run.raise_for_status()
@@ -66,8 +66,8 @@ def main() -> int:
         if summary is None:
             raise SystemExit(f"run {run.id} has no summary")
         print(f"transmission: {summary.transmission:.3f}")
-        if summary.spot_fwhm_m is not None:
-            print(f"spot size (FWHM): {summary.spot_fwhm_m * 1e6:.1f} um")
+        if summary.spot_fwhm_gaussian_m is not None:
+            print(f"spot size (FWHM): {summary.spot_fwhm_gaussian_m / um:.1f} um")
     return 0
 
 

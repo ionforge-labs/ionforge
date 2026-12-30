@@ -1,8 +1,8 @@
 """Find the focus voltage that gives the smallest spot, with a 1-D search.
 
 Objective: the spot size at the exit plane, the FWHM of the transmitted beam
-(``spot_fwhm_m`` in the run summary), as a function of the focus electrode
-voltage of the Einzel lens template. A golden-section search narrows the
+(``spot_fwhm_gaussian_m`` in the run summary), as a function of the focus
+electrode voltage of the Einzel lens template. A golden-section search narrows the
 bracket [--low, --high] until it is shorter than --tolerance volts or
 --max-runs runs are spent. It assumes one minimum inside the bracket.
 
@@ -11,9 +11,9 @@ statistical noise. Each beam group has a fixed random seed, so the same voltage
 gives the same answer and the objective is smooth; with more particles the
 minimum moves less between seeds, and each run takes longer.
 
-The particle count is a field of each beam group. A change to the beam sends
-the whole list of groups, every group in full, so the script reads the
-model's groups, changes the count in each, and sends them all back.
+The particle count is a field of each beam group. ``beam.groups`` is
+replaced whole by a patch, so the script reads the model's groups, changes
+the count in each, and sends them all back.
 
 Needs the IonForge desktop app installed. Run::
 
@@ -28,20 +28,20 @@ import math
 import sys
 from pathlib import Path
 
-from ionforge.desktop import Engine, EngineError, Model
+from ionforge.desktop import Engine, EngineError, Model, um
 
 INVPHI = (math.sqrt(5) - 1) / 2
 
 
 def spot_size(model: Model, volts: float) -> float:
     model.set_voltage("Focus Electrode", volts)
-    run = model.run().wait(timeout=600)
+    run = model.run(expected_revision=model.revision).wait(timeout=600)
     run.raise_for_status()
     summary = run.result().summary
-    if summary is None or summary.spot_fwhm_m is None:
+    if summary is None or summary.spot_fwhm_gaussian_m is None:
         raise SystemExit(f"run {run.id} has no spot size: too few particles passed")
-    spot = summary.spot_fwhm_m
-    print(f"  focus {volts:9.1f} V -> spot FWHM {spot * 1e6:8.2f} um")
+    spot = summary.spot_fwhm_gaussian_m
+    print(f"  focus {volts:9.1f} V -> spot FWHM {spot / um:8.2f} um")
     return spot
 
 
@@ -61,15 +61,15 @@ def main() -> int:
 
     with Engine(args.library, executable=args.engine) as engine:
         project = engine.projects.create(name="Voltage search")
-        templates = {t.name: t for t in engine.models.list_templates()}
-        model = engine.models.clone(
+        templates = {t.name: t for t in engine.models.list_autopaginate(template=True)}
+        model = engine.models.copy(
             template_id=templates["Einzel Lens"].id, project_id=project.id, name="E"
         )
-        params = copy.deepcopy(model.params)
-        for group in params["beam"]["groups"]:
+        groups = copy.deepcopy(model.params["beam"]["groups"])
+        for group in groups:
             if group["source"]["kind"] == "distribution":
                 group["source"]["n_particles"] = args.particles
-        model = model.update(params=params)
+        model = model.update(params={"beam": {"groups": groups}})
 
         a, b = args.low, args.high
         c, d = b - INVPHI * (b - a), a + INVPHI * (b - a)
@@ -88,7 +88,7 @@ def main() -> int:
         best, spot = (c, fc) if fc < fd else (d, fd)
 
     print(f"best focus voltage: {best:.0f} V (bracket now [{a:.0f}, {b:.0f}] V)")
-    print(f"spot FWHM there: {spot * 1e6:.2f} um after {runs} runs")
+    print(f"spot FWHM there: {spot / um:.2f} um after {runs} runs")
     return 0
 
 
