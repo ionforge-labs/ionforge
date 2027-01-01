@@ -14,7 +14,8 @@ Python 3.11 or later is required.
 
 To drive the desktop app, install the SDK version made for your app version:
 
-- `ionforge` 0.10.0 needs IonForge desktop 0.2.0-pre.12 or later. It speaks engine protocol 2.
+- `ionforge` 0.11.0 needs IonForge desktop 0.2.0-pre.15 or later. It speaks engine protocol 2.2.
+- `ionforge` 0.10.0 is the version for IonForge desktop 0.2.0-pre.12 to 0.2.0-pre.14: `pip install "ionforge==0.10.0"`.
 - `ionforge` 0.9.1 is the last version for IonForge desktop 0.2.0-pre.11: `pip install "ionforge==0.9.1"`.
 
 0.10.0 removes the cloud API client (`ionforge.client` and `ionforge.results`). To update a script from 0.9, read [Upgrading to ionforge 0.10](docs/upgrading-to-0.10.md). The changes are in the [changelog](CHANGELOG.md). Then go to [Drive the desktop app from Python](#drive-the-desktop-app-from-python).
@@ -259,7 +260,7 @@ errors = geo.validate_consistency()  # [] if valid
 
 ## Drive the desktop app from Python
 
-`ionforge.desktop` runs the installed IonForge desktop app without its window, as an *engine* on a library folder, and drives it from Python. It needs no extra dependencies and no network. This version speaks engine protocol 2: it needs IonForge desktop 0.2.0-pre.12 or later.
+`ionforge.desktop` runs the installed IonForge desktop app without its window, as an *engine* on a library folder, and drives it from Python. It needs no extra dependencies and no network. This version speaks engine protocol 2.2: it needs IonForge desktop 0.2.0-pre.15 or later.
 
 The SDK computes no physics. Every number of a result comes from the engine.
 
@@ -463,7 +464,7 @@ except ConflictError as exc:
 
 Limits:
 
-- This version of `ionforge.desktop` needs IonForge desktop 0.2.0-pre.12 or later. For 0.2.0-pre.11, install `ionforge` 0.9.1.
+- This version of `ionforge.desktop` needs IonForge desktop 0.2.0-pre.15 or later. For 0.2.0-pre.12 to 0.2.0-pre.14, install `ionforge` 0.10.0. For 0.2.0-pre.11, install `ionforge` 0.9.1.
 - The engine protocol is not stable yet: when you update the app, check that the SDK supports it.
 - The desktop app must be installed; the SDK does not download or install it.
 - Built-in templates are read-only: copy one with `models.copy` before you change or run it.

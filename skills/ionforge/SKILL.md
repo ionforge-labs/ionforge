@@ -26,7 +26,7 @@ Run `ionforge-cli agent-guide` and `ionforge-cli help` (or `help --json`). Use `
 - Hand the result to the human: `open MODEL --runs` opens the model in the app.
 
 ## Python SDK
-- Package `ionforge`, module `ionforge.desktop`. Use the SDK release made for the app version: `ionforge` 0.10.0 for app 0.2.0-pre.12 or later, `pip install "ionforge==0.9.1"` for app 0.2.0-pre.11. A mismatch raises `ProtocolMismatch`, and its message says which side to update.
+- Package `ionforge`, module `ionforge.desktop`. Use the SDK release made for the app version: `ionforge` 0.11.0 for app 0.2.0-pre.15 or later, `pip install "ionforge==0.10.0"` for app 0.2.0-pre.12 to 0.2.0-pre.14, `pip install "ionforge==0.9.1"` for app 0.2.0-pre.11. A mismatch raises `ProtocolMismatch`, and its message says which side to update.
 - `with Engine(library) as engine:` starts the engine on the library and stops it when the block ends.
 - Copy a template: `engine.models.copy(template_id="tpl-einzel-lens", project_id=..., name=...)`. `engine.models.list(template=True)` lists the templates.
 - An axisymmetric geometry needs R-Z shapes such as `RzRect` in `Geometry(..., symmetry="axisymmetric")`. Pass it to `engine.models.create(project_id=..., name=..., geometry=geo, params=...)`, with params copied from a template.
