@@ -21,7 +21,8 @@ from .conftest import StartFake, gone_within
 
 HELLO = Path(__file__).with_name("data") / "handshake"
 UPDATE_APP = (
-    "Update the IonForge desktop app to 0.2.0-pre.12 or later. "
+    "Update the IonForge desktop app to 0.2.0-pre.15 or later. "
+    "For IonForge desktop 0.2.0-pre.12 to 0.2.0-pre.14, install ionforge 0.10.0. "
     "For IonForge desktop 0.2.0-pre.11, install ionforge 0.9.1."
 )
 UPDATE_SDK = "Update the SDK: pip install --upgrade ionforge."
@@ -43,7 +44,7 @@ def _refusal(start_fake: StartFake, name: str) -> ProtocolMismatch:
 
 def test_this_sdk_speaks_the_protocol_of_its_protocol_file() -> None:
     assert SUPPORTED_PROTOCOLS == (gen.PROTOCOL,) == (2,)
-    assert gen.PROTOCOL_MINOR == 0
+    assert gen.PROTOCOL_MINOR == 2
 
 
 def test_the_matching_fixture_names_the_vendored_protocol_file() -> None:
@@ -60,10 +61,10 @@ def test_an_app_of_the_same_protocol_connects(start_fake: StartFake) -> None:
     engine = start_fake(_flag("app-matching"))
     hello = _hello("app-matching")
     assert engine.info.protocol == 2
-    assert engine.info.protocol_minor == 0
+    assert engine.info.protocol_minor == 2
     assert engine.info.capabilities == frozenset(hello["capabilities"])
     assert engine.info.protocol_sha256 == gen.PROTOCOL_SHA256
-    assert engine.info.app_version == "0.2.0-pre.12"
+    assert engine.info.app_version == "0.2.0-pre.15"
     assert engine.info.solver == hello["solver"]
 
 
@@ -84,7 +85,7 @@ def test_an_app_with_another_protocol_file_of_the_same_version_connects(
     start_fake: StartFake,
 ) -> None:
     hello = _hello("app-other-build")
-    assert (hello["protocol"], hello["protocol_minor"]) == (2, 0)
+    assert (hello["protocol"], hello["protocol_minor"]) == (2, 2)
     assert hello["protocol_sha256"] != gen.PROTOCOL_SHA256
     engine = start_fake(_flag("app-other-build"))
     assert engine.info.protocol_sha256 == hello["protocol_sha256"]
@@ -105,11 +106,11 @@ def test_an_app_of_protocol_1_is_told_to_update_the_app(
     assert error.engine_protocol == 1
     assert error.protocol_minor is None
     assert error.supported == (2,)
-    assert error.required_minor == 0
+    assert error.required_minor == 2
     assert error.app_version == "0.2.0-pre.11"
     text = str(error)
     assert "IonForge desktop 0.2.0-pre.11 speaks engine protocol 1." in text
-    assert "needs protocol 2.0 or a later minor of protocol 2." in text
+    assert "needs protocol 2.2 or a later minor of protocol 2." in text
     assert text.endswith(UPDATE_APP)
 
 
@@ -126,16 +127,16 @@ def test_an_app_of_a_later_major_is_told_to_update_the_sdk(
 
 
 def test_an_app_of_a_lower_minor_is_told_to_update_the_app(
-    start_fake: StartFake, monkeypatch: pytest.MonkeyPatch
+    start_fake: StartFake,
 ) -> None:
-    monkeypatch.setattr(engine_module, "PROTOCOL_MINOR", 1)
-    error = _refusal(start_fake, "app-matching")
+    error = _refusal(start_fake, "app-lower-minor")
     assert error.engine_protocol == 2
     assert error.protocol_minor == 0
-    assert error.required_minor == 1
+    assert error.required_minor == 2
+    assert error.app_version == "0.2.0-pre.12"
     text = str(error)
-    assert "speaks engine protocol 2.0." in text
-    assert "needs protocol 2.1 or a later minor of protocol 2." in text
+    assert "IonForge desktop 0.2.0-pre.12 speaks engine protocol 2.0." in text
+    assert "needs protocol 2.2 or a later minor of protocol 2." in text
     assert text.endswith(UPDATE_APP)
 
 

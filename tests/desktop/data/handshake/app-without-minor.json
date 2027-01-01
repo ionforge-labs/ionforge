@@ -3,6 +3,7 @@
   "capabilities": [
     "engine.get_protocol",
     "engine.hello",
+    "licence.get",
     "models.check",
     "models.copy",
     "models.copy_run_inputs",
@@ -42,7 +43,7 @@
     "runs.start",
     "runs.update"
   ],
-  "protocol_sha256": "4fe107bb21961d1a1ecc170ee5242482ccb29b12406bcdf8706ea98249406ca7",
-  "app_version": "0.2.0-pre.12",
+  "protocol_sha256": "2f6063c3664fd26844f415e76b02419d0d2554573b80093289221a1858c3e956",
+  "app_version": "0.2.0-pre.15",
   "solver": "example"
 }

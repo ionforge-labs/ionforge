@@ -1,7 +1,7 @@
 {
 	"jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
 	"protocol": 2,
-	"protocol_minor": 0,
+	"protocol_minor": 2,
 	"frames": {
 		"request": {
 			"type": "object",
@@ -347,6 +347,74 @@
 			},
 			"output": {
 				"type": "object"
+			}
+		},
+		"licence.get": {
+			"input": {
+				"additionalProperties": false,
+				"title": "Input",
+				"type": "object"
+			},
+			"output": {
+				"$defs": {
+					"LicenceState": {
+						"type": "string",
+						"enum": [
+							"valid",
+							"ends_soon",
+							"ended",
+							"clock_behind",
+							"invalid",
+							"none"
+						]
+					}
+				},
+				"title": "Output",
+				"type": "object",
+				"properties": {
+					"state": {
+						"$ref": "#/$defs/LicenceState"
+					},
+					"can_solve": {
+						"type": "boolean"
+					},
+					"reason": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"message": {
+						"type": "string"
+					},
+					"notice": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"licensee": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"expires_at": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"state",
+					"can_solve",
+					"reason",
+					"message",
+					"notice",
+					"licensee",
+					"expires_at"
+				]
 			}
 		},
 		"models.check": {
@@ -2537,6 +2605,12 @@
 									"string",
 									"null"
 								]
+							},
+							"confirm_limits": {
+								"type": "array",
+								"items": {
+									"$ref": "#/$defs/CostLimit"
+								}
 							}
 						},
 						"required": [
@@ -2550,7 +2624,8 @@
 							"warning",
 							"memory_warning",
 							"note",
-							"field_note"
+							"field_note",
+							"confirm_limits"
 						]
 					},
 					"CostLevel": {
@@ -2559,6 +2634,34 @@
 							"ok",
 							"warn",
 							"refuse"
+						]
+					},
+					"CostLimit": {
+						"type": "object",
+						"properties": {
+							"kind": {
+								"$ref": "#/$defs/CostLimitKind"
+							},
+							"bytes": {
+								"type": "integer",
+								"format": "uint64",
+								"minimum": 0
+							},
+							"text": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"kind",
+							"bytes",
+							"text"
+						]
+					},
+					"CostLimitKind": {
+						"type": "string",
+						"enum": [
+							"result_files",
+							"memory"
 						]
 					},
 					"MeshStatus": {
@@ -2573,6 +2676,151 @@
 						},
 						"required": [
 							"fits",
+							"message"
+						]
+					},
+					"FieldInputs": {
+						"type": "object",
+						"properties": {
+							"path": {
+								"$ref": "#/$defs/FieldPath"
+							},
+							"reason": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"solve_on": {
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							"voltages": {
+								"$ref": "#/$defs/VoltageEffect"
+							}
+						},
+						"required": [
+							"path",
+							"reason",
+							"solve_on",
+							"voltages"
+						]
+					},
+					"FieldPath": {
+						"type": "string",
+						"enum": [
+							"unit",
+							"plain"
+						]
+					},
+					"VoltageEffect": {
+						"type": "string",
+						"enum": [
+							"live",
+							"solve"
+						]
+					},
+					"LiveOutlook": {
+						"type": "object",
+						"properties": {
+							"preview": {
+								"$ref": "#/$defs/PreviewLevel"
+							},
+							"reason": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"statistics": {
+								"items": {
+									"$ref": "#/$defs/LiveStatistic"
+								},
+								"type": "array"
+							}
+						},
+						"required": [
+							"preview",
+							"reason",
+							"statistics"
+						]
+					},
+					"PreviewLevel": {
+						"type": "string",
+						"enum": [
+							"rays",
+							"field",
+							"none"
+						]
+					},
+					"LiveStatistic": {
+						"type": "object",
+						"properties": {
+							"key": {
+								"$ref": "#/$defs/StatisticKey"
+							},
+							"label": {
+								"type": "string"
+							},
+							"unit": {
+								"type": "string"
+							},
+							"absent": {
+								"anyOf": [
+									{
+										"$ref": "#/$defs/QuantityAbsent"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"required": [
+							"key",
+							"label",
+							"unit",
+							"absent"
+						]
+					},
+					"StatisticKey": {
+						"type": "string",
+						"enum": [
+							"n_launched",
+							"n_transmitted",
+							"transmission",
+							"launched_current_a",
+							"transmitted_current_a",
+							"net_transmitted_current_a",
+							"exit_energy_mean_ev",
+							"exit_energy_std_ev",
+							"exit_energy_fwhm_gaussian_ev",
+							"spot_mean_m",
+							"spot_std_m",
+							"spot_fwhm_gaussian_m",
+							"spot_std_xyz_m",
+							"spot_radius_rms_m",
+							"spot_radius_std_m",
+							"tof_mean_s",
+							"tof_std_s",
+							"arrival_time_mean_s",
+							"arrival_time_std_s"
+						]
+					},
+					"QuantityAbsent": {
+						"type": "object",
+						"properties": {
+							"reason": {
+								"type": "string"
+							},
+							"message": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"reason",
 							"message"
 						]
 					}
@@ -2615,13 +2863,35 @@
 								"type": "null"
 							}
 						]
+					},
+					"field_inputs": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/FieldInputs"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"live": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/LiveOutlook"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"required": [
 					"refusal",
 					"checks",
 					"cost",
-					"mesh"
+					"mesh",
+					"field_inputs",
+					"live"
 				]
 			}
 		},

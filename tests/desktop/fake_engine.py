@@ -1474,6 +1474,8 @@ def models_check(inp: dict[str, Any]) -> Any:
         "checks": [],
         "cost": None,
         "mesh": None,
+        "field_inputs": None,
+        "live": None,
     }
 
 
