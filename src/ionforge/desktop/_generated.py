@@ -343,6 +343,13 @@ class InputRefVoltage(EngineModel):
     electrode: str
 
 
+class LicenceGetInput(EngineModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+
+
 class MeshStatus(EngineModel):
     fits: bool
     message: str
@@ -1123,20 +1130,6 @@ class RunCheck(EngineModel):
     group_ids: list[str]
 
 
-class RunCostText(EngineModel):
-    level: str
-    plan: str | None
-    trajectories: str
-    result_files: str
-    result_files_bound: str | None
-    time: str | None
-    memory: str | None
-    warning: str | None
-    memory_warning: str | None
-    note: str | None
-    field_note: str | None
-
-
 class RunLimits(EngineModel):
     max_wall_time_s: int | None
 
@@ -1595,6 +1588,12 @@ class AxisymWallsInput(EngineModel):
     z_max: Literal["grounded", "mirror"]
 
 
+class CostLimit(EngineModel):
+    kind: str
+    bytes: Annotated[int, Field(ge=0)]
+    text: str
+
+
 class EngineErrorBody(EngineModel):
     code: str
     reason: Annotated[
@@ -1628,6 +1627,13 @@ class ErrorEngineError(EngineModel):
     path: str | None = None
     data: dict[str, Any]
     also: list[ErrorAlsoEntry]
+
+
+class FieldInputs(EngineModel):
+    path: str
+    reason: str | None
+    solve_on: list[str]
+    voltages: str
 
 
 class GeometryImportSourceInput(RootModel[GeometryImportSourceStlInput]):
@@ -1709,6 +1715,23 @@ class KeptNotice(EngineModel):
     kind: Literal["outer_boundary_changed", "removed_setting"]
 
 
+class LicenceGetOutput(EngineModel):
+    state: str
+    can_solve: bool
+    reason: str | None
+    message: str
+    notice: str | None
+    licensee: str | None
+    expires_at: str | None
+
+
+class LiveStatistic(EngineModel):
+    key: str
+    label: str
+    unit: str
+    absent: QuantityAbsent | None
+
+
 class MagneticFieldParams(EngineModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1730,13 +1753,6 @@ class ModelNoticeRemovedSetting(EngineModel):
     kind: Literal["removed_setting"]
     keys: list[RemovedKey]
     message: str
-
-
-class ModelsCheckOutput(EngineModel):
-    refusal: EngineErrorBody | None
-    checks: list[RunCheck]
-    cost: RunCostText | None
-    mesh: MeshStatus | None
 
 
 class ModelsExportSceneOutput(EngineModel):
@@ -1980,6 +1996,21 @@ class ResultWarning(EngineModel):
     value: float | None = None
 
 
+class RunCostText(EngineModel):
+    level: str
+    plan: str | None
+    trajectories: str
+    result_files: str
+    result_files_bound: str | None
+    time: str | None
+    memory: str | None
+    warning: str | None
+    memory_warning: str | None
+    note: str | None
+    field_note: str | None
+    confirm_limits: list[CostLimit]
+
+
 class RunsExportSceneOutput(EngineModel):
     path: str
     size_bytes: Annotated[int, Field(ge=0, le=9007199254740991)]
@@ -2130,6 +2161,21 @@ class Draft(EngineModel):
     )
     geometry: SerializedGeometryInput
     params: Any
+
+
+class LiveOutlook(EngineModel):
+    preview: str
+    reason: str | None
+    statistics: list[LiveStatistic]
+
+
+class ModelsCheckOutput(EngineModel):
+    refusal: EngineErrorBody | None
+    checks: list[RunCheck]
+    cost: RunCostText | None
+    mesh: MeshStatus | None
+    field_inputs: FieldInputs | None
+    live: LiveOutlook | None
 
 
 class ModelsGetGeometryOutput(EngineModel):
@@ -2773,8 +2819,8 @@ RunsStartParams = ParamsPatch
 RunsUpdateOutput = Run
 
 PROTOCOL = 2
-PROTOCOL_MINOR = 0
-PROTOCOL_SHA256 = "4fe107bb21961d1a1ecc170ee5242482ccb29b12406bcdf8706ea98249406ca7"
+PROTOCOL_MINOR = 2
+PROTOCOL_SHA256 = "2f6063c3664fd26844f415e76b02419d0d2554573b80093289221a1858c3e956"
 ERROR_CODES: dict[str, int] = {
     "invalid": 400,
     "not_found": 404,
@@ -2786,6 +2832,7 @@ EXIT_CODES: dict[str, int] = {"clean": 0, "refused": 2, "unclean": 3}
 
 PROCEDURES: dict[str, tuple[type[BaseModel], type[BaseModel]]] = {
     "engine.get_protocol": (EngineGetProtocolInput, EngineGetProtocolOutput),
+    "licence.get": (LicenceGetInput, LicenceGetOutput),
     "models.check": (ModelsCheckInput, ModelsCheckOutput),
     "models.copy": (ModelsCopyInput, Model),
     "models.copy_run_inputs": (ModelsCopyRunInputsInput, Model),
@@ -2853,6 +2900,7 @@ __all__ = [
     "CoilCircularLoop",
     "CoilHelmholtz",
     "CoilSolenoid",
+    "CostLimit",
     "Coverage",
     "CoverageComplete",
     "CoveragePartial",
@@ -2884,6 +2932,7 @@ __all__ = [
     "Face",
     "FaceInput",
     "Faces",
+    "FieldInputs",
     "GeometryImportSource",
     "GeometryImportSourceInput",
     "GeometryImportSourceStl",
@@ -2916,7 +2965,11 @@ __all__ = [
     "IntegratorParams",
     "IonOpticsParams",
     "KeptNotice",
+    "LicenceGetInput",
+    "LicenceGetOutput",
     "ListPage",
+    "LiveOutlook",
+    "LiveStatistic",
     "MagneticField",
     "MagneticFieldParams",
     "MaxIterations",

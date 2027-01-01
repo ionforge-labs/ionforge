@@ -4,6 +4,7 @@
   "capabilities": [
     "engine.get_protocol",
     "engine.hello",
+    "licence.get",
     "models.check",
     "models.copy",
     "models.copy_run_inputs",

@@ -2,6 +2,19 @@
 
 Earlier versions are in the [GitHub releases](https://github.com/ionforge-labs/ionforge/releases).
 
+## 0.11.0
+
+`ionforge.desktop` speaks engine protocol 2.2. This version needs IonForge desktop 0.2.0-pre.15 or later. `ionforge` 0.10.0 is the version for IonForge desktop 0.2.0-pre.12 to 0.2.0-pre.14.
+
+### Breaking changes
+
+- **Protocol 2.2.** An app that speaks protocol 2.0 or 2.1 raises `ProtocolMismatch`. Its message says which app or SDK version to install.
+
+### New
+
+- `models.check` replies have `field_inputs` and `live`, and the cost text has `confirm_limits`. Read them from the `ModelsCheckOutput` type.
+- The protocol has the procedure `licence.get`. The SDK has no method for it yet.
+
 ## 0.10.0
 
 `ionforge.desktop` speaks engine protocol 2. This version needs IonForge desktop 0.2.0-pre.12 or later. `ionforge` 0.9.1 is the last version for IonForge desktop 0.2.0-pre.11. Python 3.11 or later.

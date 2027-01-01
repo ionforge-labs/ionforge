@@ -918,7 +918,7 @@ CASES: dict[str, Case] = {
 }
 
 NOT_ON_THE_WIRE = {"Run.raise_for_status"}
-NOT_WRAPPED: set[str] = set()
+NOT_WRAPPED = {"licence.get"}
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -977,7 +977,7 @@ def test_every_public_method_has_a_wire_case() -> None:
 def test_every_protocol_procedure_is_wrapped() -> None:
     wrapped = {case.path for case in CASES.values()}
     assert set(SPEC["procedures"]) - wrapped == NOT_WRAPPED
-    assert len(SPEC["procedures"]) == 39
+    assert len(SPEC["procedures"]) == 40
 
 
 def _procedure_names_in_source() -> set[str]:

@@ -1,9 +1,10 @@
 {
   "protocol": 2,
-  "protocol_minor": 0,
+  "protocol_minor": 2,
   "capabilities": [
     "engine.get_protocol",
     "engine.hello",
+    "licence.get",
     "models.check",
     "models.copy",
     "models.copy_run_inputs",
@@ -44,6 +45,6 @@
     "runs.update"
   ],
   "protocol_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
-  "app_version": "0.2.0-pre.12",
+  "app_version": "0.2.0-pre.15",
   "solver": "example"
 }
