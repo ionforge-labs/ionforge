@@ -1,7 +1,7 @@
 {
 	"jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
 	"protocol": 2,
-	"protocol_minor": 2,
+	"protocol_minor": 3,
 	"frames": {
 		"request": {
 			"type": "object",
@@ -2670,12 +2670,16 @@
 							"fits": {
 								"type": "boolean"
 							},
+							"fitted": {
+								"type": "boolean"
+							},
 							"message": {
 								"type": "string"
 							}
 						},
 						"required": [
 							"fits",
+							"fitted",
 							"message"
 						]
 					},

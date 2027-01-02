@@ -260,7 +260,7 @@ errors = geo.validate_consistency()  # [] if valid
 
 ## Drive the desktop app from Python
 
-`ionforge.desktop` runs the installed IonForge desktop app without its window, as an *engine* on a library folder, and drives it from Python. It needs no extra dependencies and no network. This version speaks engine protocol 2.2: it needs IonForge desktop 0.2.0-pre.15 or later.
+`ionforge.desktop` runs the installed IonForge desktop app without its window, as an *engine* on a library folder, and drives it from Python. It needs no extra dependencies and no network. This version speaks engine protocol 2.3: it needs IonForge desktop 0.2.0-pre.17 or later.
 
 The SDK computes no physics. Every number of a result comes from the engine.
 
@@ -464,7 +464,7 @@ except ConflictError as exc:
 
 Limits:
 
-- This version of `ionforge.desktop` needs IonForge desktop 0.2.0-pre.15 or later. For 0.2.0-pre.12 to 0.2.0-pre.14, install `ionforge` 0.10.0. For 0.2.0-pre.11, install `ionforge` 0.9.1.
+- This version of `ionforge.desktop` needs IonForge desktop 0.2.0-pre.17 or later. For 0.2.0-pre.15 to 0.2.0-pre.16, install `ionforge` 0.11.0. For 0.2.0-pre.12 to 0.2.0-pre.14, install `ionforge` 0.10.0. For 0.2.0-pre.11, install `ionforge` 0.9.1.
 - The engine protocol is not stable yet: when you update the app, check that the SDK supports it.
 - The desktop app must be installed; the SDK does not download or install it.
 - Built-in templates are read-only: copy one with `models.copy` before you change or run it.

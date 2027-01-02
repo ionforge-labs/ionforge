@@ -2,6 +2,18 @@
 
 Earlier versions are in the [GitHub releases](https://github.com/ionforge-labs/ionforge/releases).
 
+## Unreleased
+
+`ionforge.desktop` speaks engine protocol 2.3. This version needs IonForge desktop 0.2.0-pre.17 or later. `ionforge` 0.11.0 is the version for IonForge desktop 0.2.0-pre.15 to 0.2.0-pre.16.
+
+### Breaking changes
+
+- **Protocol 2.3.** An app that speaks protocol 2.2 or lower raises `ProtocolMismatch`. Its message says which app or SDK version to install.
+
+### New
+
+- The `mesh` of a `models.check` reply has `fitted`: `True` when the app fitted the 3D mesh to its panel limit. `mesh.message` then holds the app's warning. Read it from the `MeshStatus` type.
+
 ## 0.11.0
 
 `ionforge.desktop` speaks engine protocol 2.2. This version needs IonForge desktop 0.2.0-pre.15 or later. `ionforge` 0.10.0 is the version for IonForge desktop 0.2.0-pre.12 to 0.2.0-pre.14.

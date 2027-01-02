@@ -1,6 +1,6 @@
 {
   "protocol": 2,
-  "protocol_minor": 2,
+  "protocol_minor": 3,
   "capabilities": [
     "engine.get_protocol",
     "engine.hello",
@@ -44,7 +44,7 @@
     "runs.start",
     "runs.update"
   ],
-  "protocol_sha256": "2f6063c3664fd26844f415e76b02419d0d2554573b80093289221a1858c3e956",
-  "app_version": "0.2.0-pre.15",
+  "protocol_sha256": "436363743c39f312fc8f0f33c9696adf11e5d072d45ca048587a4bb49d576ccb",
+  "app_version": "0.2.0-pre.17",
   "solver": "example"
 }

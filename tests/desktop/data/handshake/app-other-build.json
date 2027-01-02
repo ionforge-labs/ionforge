@@ -1,6 +1,6 @@
 {
   "protocol": 2,
-  "protocol_minor": 2,
+  "protocol_minor": 3,
   "capabilities": [
     "engine.get_protocol",
     "engine.hello",
@@ -45,6 +45,6 @@
     "runs.update"
   ],
   "protocol_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
-  "app_version": "0.2.0-pre.15",
+  "app_version": "0.2.0-pre.17",
   "solver": "example"
 }
