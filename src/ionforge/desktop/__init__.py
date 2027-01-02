@@ -17,8 +17,8 @@ constants ``mm``, ``um``, ``deg`` and ``mrad`` make a value readable
 The generated data models of every engine procedure are in
 :mod:`ionforge.desktop.types`. This module needs no extra dependencies.
 
-This version speaks engine protocol 2.2: it needs IonForge desktop
-0.2.0-pre.15 or later.
+This version speaks engine protocol 2.3: it needs IonForge desktop
+0.2.0-pre.17 or later.
 """
 
 from ._connection import EngineEvent

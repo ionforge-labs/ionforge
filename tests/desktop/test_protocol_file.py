@@ -242,6 +242,22 @@ def test_integral_floats_read_as_integers_and_integers_are_sent() -> None:
         gen.ModelsCreateParams.model_validate({"integrator": {"max_steps": 50.0}})
 
 
+def test_a_check_reply_reads_mesh_fitted_into_its_field() -> None:
+    reply = gen.ModelsCheckOutput.model_validate(
+        {
+            "refusal": None,
+            "checks": [],
+            "cost": None,
+            "mesh": {"fits": True, "fitted": True, "message": "mesh fitted"},
+            "field_inputs": None,
+            "live": None,
+        }
+    )
+    assert reply.mesh is not None
+    assert reply.mesh.fitted is True
+    assert not reply.mesh.model_extra
+
+
 def test_generated_names_do_not_shadow_the_public_api() -> None:
     import ionforge.desktop as desktop
     from ionforge.desktop import types

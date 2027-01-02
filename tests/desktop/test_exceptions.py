@@ -301,7 +301,8 @@ def test_protocol_mismatch_with_an_older_app_says_to_update_the_app() -> None:
     text = str(exc)
     assert "0.2.0-pre.11" in text
     assert "protocol 1." in text
-    assert "Update the IonForge desktop app to 0.2.0-pre.15 or later" in text
+    assert "Update the IonForge desktop app to 0.2.0-pre.17 or later" in text
+    assert "ionforge 0.11.0" in text
     assert "ionforge 0.10.0" in text
     assert "ionforge 0.9.1" in text
     assert exc.engine_protocol == 1

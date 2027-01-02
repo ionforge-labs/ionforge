@@ -81,9 +81,11 @@ class ProtocolMismatch(EngineError):
             advice = "Update the SDK: pip install --upgrade ionforge."
         else:
             advice = (
-                "Update the IonForge desktop app to 0.2.0-pre.15 or later. "
-                "For IonForge desktop 0.2.0-pre.12 to 0.2.0-pre.14, install "
-                "ionforge 0.10.0. For IonForge desktop 0.2.0-pre.11, install "
+                "Update the IonForge desktop app to 0.2.0-pre.17 or later. "
+                "For IonForge desktop 0.2.0-pre.15 to 0.2.0-pre.16, install "
+                "ionforge 0.11.0. For IonForge desktop 0.2.0-pre.12 to "
+                "0.2.0-pre.14, install ionforge 0.10.0. For IonForge desktop "
+                "0.2.0-pre.11, install "
                 "ionforge 0.9.1."
             )
         reported = (

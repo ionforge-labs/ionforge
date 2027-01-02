@@ -13,7 +13,7 @@ IonForge is an open-source charged particle optics toolkit. The SDK lets you:
 - serialize geometry to/from JSON (Pydantic v2 models),
 - read and write particle list files, and
 - drive the IonForge desktop app from Python (`ionforge.desktop`, engine
-  protocol 2.2, IonForge desktop 0.2.0-pre.15 or later).
+  protocol 2.3, IonForge desktop 0.2.0-pre.17 or later).
 
 The SDK computes no physics. Every number of a simulation result comes from
 the desktop engine.

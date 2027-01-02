@@ -352,6 +352,7 @@ class LicenceGetInput(EngineModel):
 
 class MeshStatus(EngineModel):
     fits: bool
+    fitted: bool
     message: str
 
 
@@ -2819,8 +2820,8 @@ RunsStartParams = ParamsPatch
 RunsUpdateOutput = Run
 
 PROTOCOL = 2
-PROTOCOL_MINOR = 2
-PROTOCOL_SHA256 = "2f6063c3664fd26844f415e76b02419d0d2554573b80093289221a1858c3e956"
+PROTOCOL_MINOR = 3
+PROTOCOL_SHA256 = "436363743c39f312fc8f0f33c9696adf11e5d072d45ca048587a4bb49d576ccb"
 ERROR_CODES: dict[str, int] = {
     "invalid": 400,
     "not_found": 404,
